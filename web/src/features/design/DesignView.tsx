@@ -218,8 +218,8 @@ export default function DesignView({ tab, profiles }: { tab: QueryTab; profiles:
   const confirmThen = (title: string, fn: () => void) =>
     dirty ? modal.confirm({ title, okType: 'danger', onOk: fn }) : fn()
 
-  if (modelQ.error) return <Alert type="error" style={{ margin: 12 }} message={(modelQ.error as Error).message} />
-  if (loadError) return <Alert type="error" style={{ margin: 12 }} message={loadError} action={<Button onClick={() => void load()}>{t('design.toolbar.reload')}</Button>} />
+  if (modelQ.error) return <Alert type="error" style={{ margin: 12 }} title={(modelQ.error as Error).message} />
+  if (loadError) return <Alert type="error" style={{ margin: 12 }} title={loadError} action={<Button onClick={() => void load()}>{t('design.toolbar.reload')}</Button>} />
   if (!state || (modelPath ? !modelQ.data : !profile)) return <Spin style={{ margin: 48 }} />
 
   const count = (p: Pane) => issues.counts[p] ?? 0
@@ -375,10 +375,10 @@ export default function DesignView({ tab, profiles }: { tab: QueryTab; profiles:
                   <Spin />
                 ) : (
                   <>
-                    {mp.conflict && <Alert type="error" message={t('model.design.conflict')} action={<Button size="small" onClick={() => void load()}>{t('design.toolbar.reload')}</Button>} />}
-                    {mp.errors.length > 0 && <Alert type="error" message={t('design.sql.errors', { count: mp.errors.length })} />}
+                    {mp.conflict && <Alert type="error" title={t('model.design.conflict')} action={<Button size="small" onClick={() => void load()}>{t('design.toolbar.reload')}</Button>} />}
+                    {mp.errors.length > 0 && <Alert type="error" title={t('design.sql.errors', { count: mp.errors.length })} />}
                     {mp.warnings.map((w) => (
-                      <Alert key={w} type="warning" showIcon message={w} />
+                      <Alert key={w} type="warning" showIcon title={w} />
                     ))}
                     <ul className="design-changes">
                       {mp.changes.flatMap((c) => describeChange(c)).map((line, i) => (
@@ -400,16 +400,16 @@ export default function DesignView({ tab, profiles }: { tab: QueryTab; profiles:
                   <Spin />
                 ) : (
                   <>
-                    {p.errors.length > 0 && <Alert type="error" message={t('design.sql.errors', { count: p.errors.length })} />}
+                    {p.errors.length > 0 && <Alert type="error" title={t('design.sql.errors', { count: p.errors.length })} />}
                     {p.rebuild.active && (
-                      <Alert type="warning" message={t('design.sql.rebuild')} description={p.rebuild.reasons.join(' · ') || undefined} />
+                      <Alert type="warning" title={t('design.sql.rebuild')} description={p.rebuild.reasons.join(' · ') || undefined} />
                     )}
-                    {p.rebuild.refused && <Alert type="error" message={t('design.sql.refused', { reason: p.rebuild.refused })} />}
+                    {p.rebuild.refused && <Alert type="error" title={t('design.sql.refused', { reason: p.rebuild.refused })} />}
                     {p.warnings.map((w) => (
-                      <Alert key={w} type="warning" showIcon message={w} />
+                      <Alert key={w} type="warning" showIcon title={w} />
                     ))}
                     {p.statements.length > 0 && (
-                      <Alert type="info" showIcon message={t(p.transactional ? 'design.sql.transactional' : 'design.sql.autocommit')} />
+                      <Alert type="info" showIcon title={t(p.transactional ? 'design.sql.transactional' : 'design.sql.autocommit')} />
                     )}
                     <SqlBox sql={scriptOf(p.statements, profile!.driver)} driver={profile!.driver} height="calc(100vh - 360px)" />
                   </>
@@ -439,7 +439,7 @@ export default function DesignView({ tab, profiles }: { tab: QueryTab; profiles:
               style={{ flex: 1 }}
               closable
               onClose={() => setTask(null)}
-              message={task.state === 'cancelled' ? t('design.run.cancelled') : t('design.run.failed')}
+              title={task.state === 'cancelled' ? t('design.run.cancelled') : t('design.run.failed')}
               description={
                 <>
                   {task.failures[0] && (

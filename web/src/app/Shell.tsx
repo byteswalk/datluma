@@ -148,20 +148,29 @@ export default function Shell() {
       <div className="row grow" style={{ alignItems: 'stretch', minHeight: 0 }}>
         <div className="activity">
           {SIDES.filter(({ key }) => !hidden?.(`side:${key}`)).map(({ key, icon: Icon }) => (
-            <span
+            <button
+              type="button"
               key={key}
               className={`a${side === key ? ' on' : ''}`}
               title={t(`app.side.${key}` as const)}
+              aria-label={t(`app.side.${key}` as const)}
+              aria-pressed={side === key}
               onClick={() => toggleSide(key)}
             >
-              <Icon size={20} />
-            </span>
+              <Icon size={20} aria-hidden />
+            </button>
           ))}
           <span className="grow" />
           {!hidden?.('settings') && (
-            <span className="a" title={t('app.settings.title')} onClick={() => setSettingsOpen(true)}>
-              <IconSettings size={20} />
-            </span>
+            <button
+              type="button"
+              className="a"
+              title={t('app.settings.title')}
+              aria-label={t('app.settings.title')}
+              onClick={() => setSettingsOpen(true)}
+            >
+              <IconSettings size={20} aria-hidden />
+            </button>
           )}
         </div>
         <Group orientation="horizontal" className="grow" {...layout}>

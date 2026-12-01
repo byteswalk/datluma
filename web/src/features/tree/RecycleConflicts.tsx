@@ -18,7 +18,7 @@ export default function RecycleConflicts({ conflicts, value, onChange, choices }
     <Alert
       type="warning"
       showIcon
-      message={t('tree.recycle.conflictTitle')}
+      title={t('tree.recycle.conflictTitle')}
       description={
         <div>
           <div>{t('tree.recycle.conflictDesc')}</div>
@@ -32,7 +32,7 @@ export default function RecycleConflicts({ conflicts, value, onChange, choices }
             ))}
           </ul>
           <Radio.Group value={value} onChange={(e) => onChange(e.target.value as RecycleChoice)}>
-            <Space direction="vertical" size={4}>
+            <Space orientation="vertical" size={4}>
               {choices.map((c) => (
                 <Radio key={c} value={c}>
                   {t(`tree.recycle.${c}`)}

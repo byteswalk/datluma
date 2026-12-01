@@ -30,7 +30,7 @@ type FormKind = 'new_user' | 'new_role' | 'password'
 function CoverageNote({ coverage }: { coverage: Coverage | undefined }) {
   const { t } = useTranslation()
   if (coverage?.state !== 'partial') return null
-  return <Alert type="warning" showIcon banner message={t('privilege.partial', { detail: coverage.missing.join(' · ') })} />
+  return <Alert type="warning" showIcon banner title={t('privilege.partial', { detail: coverage.missing.join(' · ') })} />
 }
 
 function Notes({ notes }: { notes: PrivNote[] }) {

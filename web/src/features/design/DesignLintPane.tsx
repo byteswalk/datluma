@@ -62,7 +62,7 @@ export default function DesignLintPane({
         <span style={{ color: '#888', fontSize: 12 }}>{t('design.lint.hint')}</span>
       </div>
       {lint.hits.error ? (
-        <Alert type="error" message={lint.hits.error.message} />
+        <Alert type="error" title={lint.hits.error.message} />
       ) : rows.length ? (
         <Table<Row>
           size="small"

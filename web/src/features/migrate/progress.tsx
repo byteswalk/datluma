@@ -77,7 +77,7 @@ export function UnfinishedList({ onResume }: { onResume(task: string): void }) {
     <Alert
       type="info"
       showIcon
-      message={t('migrate.unfinished.title')}
+      title={t('migrate.unfinished.title')}
       description={data.map((m) => (
         <div key={m.id} className="row" style={{ gap: 8 }}>
           <span className="grow">

@@ -134,7 +134,7 @@ export default function ExportDialog() {
       onCancel={close}
       destroyOnHidden
     >
-      {draft?.inTransaction && <Alert type="warning" showIcon message={t('results.export.uncommitted')} style={{ marginBottom: 12 }} />}
+      {draft?.inTransaction && <Alert type="warning" showIcon title={t('results.export.uncommitted')} style={{ marginBottom: 12 }} />}
       <Form layout="vertical">
         <Form.Item label={t('results.export.format')}>
           <Radio.Group
@@ -195,7 +195,7 @@ export default function ExportDialog() {
         {format === 'xlsx' && <div className="muted">{t('results.export.xlsxNote')}</div>}
         {format === 'json' && <div className="muted">{t('results.export.jsonNote')}</div>}
       </Form>
-      {error && <Alert type="error" showIcon message={error} style={{ marginTop: 12 }} />}
+      {error && <Alert type="error" showIcon title={error} style={{ marginTop: 12 }} />}
     </Modal>
   )
 }

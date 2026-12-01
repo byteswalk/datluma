@@ -154,7 +154,7 @@ export default function ObjectAccessMatrix({ tab, principals, caps, privCatalog,
         <strong>{t('privilege.object.title', { target: `${schemaLabel(focus.schema)}.${focus.object}` })}</strong>
       </div>
       {(coverage?.state === 'partial' || data?.coverage.state === 'partial') && (
-        <Alert type="warning" showIcon banner message={t('privilege.partial', { detail: [...(data?.coverage.state === 'partial' ? data.coverage.missing : [])].join(' · ') })} />
+        <Alert type="warning" showIcon banner title={t('privilege.partial', { detail: [...(data?.coverage.state === 'partial' ? data.coverage.missing : [])].join(' · ') })} />
       )}
       {error && <div className="err" style={{ padding: 12 }}>{t('privilege.error', { detail: (error as Error).message })}</div>}
       <div className="row" style={{ padding: '0 12px 8px', gap: 8 }}>

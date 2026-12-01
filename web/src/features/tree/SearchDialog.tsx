@@ -93,8 +93,8 @@ export default function SearchDialog() {
           allowClear
         />
       </div>
-      {hits.error && <Alert type="error" message={(hits.error as Error).message} style={{ marginBottom: 8 }} />}
-      {hits.data?.length === LIMIT && <Alert type="info" message={t('tree.search.limit')} style={{ marginBottom: 8 }} />}
+      {hits.error && <Alert type="error" title={(hits.error as Error).message} style={{ marginBottom: 8 }} />}
+      {hits.data?.length === LIMIT && <Alert type="info" title={t('tree.search.limit')} style={{ marginBottom: 8 }} />}
       <Table<SearchHit>
         size="small"
         rowKey={(h) => `${h.table}\u0000${h.column ?? ''}`}

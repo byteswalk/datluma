@@ -71,15 +71,15 @@ export function ChangeDialog({ profileId, catalog, change, cascadable, onClose, 
         <Button key="run" type="primary" disabled={blocked} loading={running} onClick={() => void run()}>{t('privilege.change.run')}</Button>,
       ]}
     >
-      {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 8 }} />}
+      {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 8 }} />}
       {!preview && !error && !finished && <Spin style={{ display: 'block', margin: '24px auto' }} />}
       {preview && !finished && (
         <>
           <div className="muted" style={{ marginBottom: 4 }}>{t('privilege.change.connection', { name: preview.profile_name })}</div>
           <pre style={SQL_STYLE}>{preview.statements.join(';\n')}</pre>
           {preview.statements.length > 1 && <div className="muted" style={{ marginBottom: 8 }}>{t('privilege.change.notAtomic')}</div>}
-          {preview.own_account && <Alert type="warning" showIcon message={t('privilege.change.ownAccount')} style={{ marginBottom: 8 }} />}
-          {preview.confirm.map((m) => <Alert key={m} type="warning" showIcon message={m} style={{ marginBottom: 8 }} />)}
+          {preview.own_account && <Alert type="warning" showIcon title={t('privilege.change.ownAccount')} style={{ marginBottom: 8 }} />}
+          {preview.confirm.map((m) => <Alert key={m} type="warning" showIcon title={m} style={{ marginBottom: 8 }} />)}
           {preview.owned.length > 0 && (
             <div className="muted" style={{ marginBottom: 8 }}>{t('privilege.change.owned', { list: preview.owned.join(', ') })}</div>
           )}
@@ -100,7 +100,7 @@ export function ChangeDialog({ profileId, catalog, change, cascadable, onClose, 
               <pre style={SQL_STYLE}>{result.done.join(';\n')}</pre>
             </>
           )}
-          {result.error && <Alert type="error" showIcon message={t('privilege.change.failed', { statement: result.failed })} description={result.error} />}
+          {result.error && <Alert type="error" showIcon title={t('privilege.change.failed', { statement: result.failed })} description={result.error} />}
         </>
       )}
     </Modal>

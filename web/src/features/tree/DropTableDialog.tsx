@@ -66,9 +66,9 @@ export default function DropTableDialog({ profileId, schema, name, prod, onClose
           <span className="muted">{t('tree.dropTable.checking')}</span>
         </Space>
       ) : (
-        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           <div>{intoBin ? t('tree.dropTable.binOn') : t('tree.dropTable.content')}</div>
-          {check?.skips_recyclebin && <Alert type="warning" showIcon message={t('tree.dropTable.skipsBin')} />}
+          {check?.skips_recyclebin && <Alert type="warning" showIcon title={t('tree.dropTable.skipsBin')} />}
           {check?.recyclebin && !check.skips_recyclebin && (
             <Checkbox checked={purge} onChange={(e) => setPurge(e.target.checked)}>
               {t('tree.dropTable.purge')}

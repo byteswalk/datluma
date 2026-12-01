@@ -161,6 +161,8 @@ export class ExecSocket {
       this.ws.addEventListener('open', () => resolve(), { once: true })
       this.ws.addEventListener('error', () => reject(new Error(t('app.exec.socketFailed'))), { once: true })
     })
+    // 连不上时若还没人发消息，这个失败没人接，会成为未处理的拒绝；发消息时仍会拿到这个错误
+    this.ready.catch(() => {})
     this.ws.addEventListener('message', (m) => onEvent(JSON.parse(m.data as string) as ServerEvent))
     this.ws.addEventListener('close', onClose)
   }
@@ -182,12 +184,13 @@ export class ExecSocket {
     })
   }
 
+  // 续取和取消都是顺手发的：连接已经断了就没有可续取、可取消的，失败不必报
   fetchMore(maxRows = DEFAULT_MAX_ROWS) {
-    return this.send({ type: 'fetch_more', max_rows: maxRows })
+    return this.send({ type: 'fetch_more', max_rows: maxRows }).catch(() => {})
   }
 
   cancel() {
-    return this.send({ type: 'cancel' })
+    return this.send({ type: 'cancel' }).catch(() => {})
   }
 
   close() {

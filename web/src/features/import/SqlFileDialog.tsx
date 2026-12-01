@@ -142,8 +142,8 @@ export default function SqlFileDialog() {
           {transaction && <div className="muted">{t('import.sql.transactionNote')}</div>}
         </div>
         <div className="muted">{t('import.sql.scanNote')}</div>
-        {profile?.environment === 'prod' && <Alert type="error" showIcon message={t('import.sql.prodNote')} />}
-        {error && <Alert type="error" showIcon message={error} />}
+        {profile?.environment === 'prod' && <Alert type="error" showIcon title={t('import.sql.prodNote')} />}
+        {error && <Alert type="error" showIcon title={error} />}
       </div>
     </Modal>
   )

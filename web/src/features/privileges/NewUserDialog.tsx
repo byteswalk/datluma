@@ -173,9 +173,9 @@ export default function NewUserDialog({ profileId, catalog, caps, privCatalog, p
           )}
         </div>
       </div>
-      {error && <Alert type="error" showIcon message={error} style={{ marginTop: 8 }} />}
-      {result?.error && <Alert type="error" showIcon style={{ marginTop: 8 }} message={t('privilege.change.failed', { statement: result.failed })} description={result.error} />}
-      {preview?.confirm.map((m) => <Alert key={m} type="warning" showIcon message={m} style={{ marginTop: 8 }} />)}
+      {error && <Alert type="error" showIcon title={error} style={{ marginTop: 8 }} />}
+      {result?.error && <Alert type="error" showIcon style={{ marginTop: 8 }} title={t('privilege.change.failed', { statement: result.failed })} description={result.error} />}
+      {preview?.confirm.map((m) => <Alert key={m} type="warning" showIcon title={m} style={{ marginTop: 8 }} />)}
       {preview?.confirm_name != null && (
         <div style={{ marginTop: 8 }}>
           <div style={{ marginBottom: 4 }}>{t('privilege.change.typeName', { name: preview.confirm_name })}</div>

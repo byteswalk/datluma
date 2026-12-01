@@ -228,7 +228,7 @@ export default function ImportDialog() {
         }}
         filters={[{ name: t('import.file.filter'), extensions: IMPORT_EXTENSIONS }]}
       />
-      {file && fileFormat(file.name) === null && <Alert type="warning" showIcon message={t('import.file.unknownFormat')} />}
+      {file && fileFormat(file.name) === null && <Alert type="warning" showIcon title={t('import.file.unknownFormat')} />}
       {file && opts.format === 'csv' && (
         <div className="row" style={{ gap: 16, flexWrap: 'wrap' }}>
           <span>
@@ -289,14 +289,14 @@ export default function ImportDialog() {
           <span className="muted">{t('import.file.excelNote')}</span>
         </div>
       )}
-      {preview.error && <Alert type="error" showIcon message={(preview.error as Error).message} />}
+      {preview.error && <Alert type="error" showIcon title={(preview.error as Error).message} />}
       {pv && (
         <>
           {(pv.warnings.ragged_rows > 0 || pv.warnings.bad_encoding > 0 || pv.warnings.error_cells > 0) && (
             <Alert
               type="warning"
               showIcon
-              message={[
+              title={[
                 pv.warnings.ragged_rows ? t('import.file.ragged', { count: pv.warnings.ragged_rows }) : '',
                 pv.warnings.bad_encoding ? t('import.file.badEncoding', { count: pv.warnings.bad_encoding }) : '',
                 pv.warnings.error_cells ? t('import.file.errorCells', { count: pv.warnings.error_cells }) : '',
@@ -482,9 +482,9 @@ export default function ImportDialog() {
               },
             ]}
           />
-          {problem && <Alert type="error" showIcon message={t(`import.target.problem.${problem}`)} />}
+          {problem && <Alert type="error" showIcon title={t(`import.target.problem.${problem}`)} />}
           {ddl.data && <pre className="mono ddl-preview">{ddl.data}</pre>}
-          {ddl.error && <Alert type="error" showIcon message={(ddl.error as Error).message} />}
+          {ddl.error && <Alert type="error" showIcon title={(ddl.error as Error).message} />}
         </>
       )}
     </div>
@@ -555,7 +555,7 @@ export default function ImportDialog() {
           ]}
         />
       </div>
-      {prod && <Alert type="error" showIcon message={t('import.options.prodNote')} />}
+      {prod && <Alert type="error" showIcon title={t('import.options.prodNote')} />}
     </div>
   )
 
@@ -587,7 +587,7 @@ export default function ImportDialog() {
       {step === 0 && fileStep}
       {step === 1 && targetStep}
       {step === 2 && optionsStep}
-      {error && <Alert type="error" showIcon message={error} style={{ marginTop: 12 }} />}
+      {error && <Alert type="error" showIcon title={error} style={{ marginTop: 12 }} />}
     </Modal>
   )
 }

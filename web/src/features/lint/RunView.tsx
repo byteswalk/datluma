@@ -132,7 +132,7 @@ export default function RunView({ tab }: { tab: QueryTab }) {
 
   return (
     <div style={{ padding: '12px 16px', overflow: 'auto', flex: 1, minHeight: 0 }}>
-      <Space direction="vertical" size="small" style={{ width: '100%' }}>
+      <Space orientation="vertical" size="small" style={{ width: '100%' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <div>
             <div style={{ fontSize: 18, fontWeight: 600 }}>{run.target}</div>
@@ -161,7 +161,7 @@ export default function RunView({ tab }: { tab: QueryTab }) {
           </Space>
         </div>
 
-        {run.table_count === 0 && <Alert type="warning" showIcon message={t('lint.run.no_tables')} />}
+        {run.table_count === 0 && <Alert type="warning" showIcon title={t('lint.run.no_tables')} />}
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'baseline' }}>
           {s.passRate !== null && run.table_count !== 0 && (
@@ -270,7 +270,7 @@ function Issues({ result, actions }: { result: LintClauseResult; actions: WaiveA
   const [target, setTarget] = useState<string | null>(null)
   const waived = result.waived ?? []
   return (
-    <Space direction="vertical" size={8} style={{ width: '100%' }}>
+    <Space orientation="vertical" size={8} style={{ width: '100%' }}>
       {result.issues.length > 0 && (
         <Dropdown
           trigger={['contextMenu']}
@@ -377,7 +377,7 @@ function ReviewCell({
   const [note, setNote] = useState(result.review?.note ?? '')
   const choices: LintVerdict[] = ['pass', 'fail', 'not_applicable']
   return (
-    <Space direction="vertical" size={4} style={{ width: '100%' }}>
+    <Space orientation="vertical" size={4} style={{ width: '100%' }}>
       <VerdictTag v={effectiveVerdict(result)} />
       <Space.Compact>
         <Select

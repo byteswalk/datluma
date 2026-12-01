@@ -2,7 +2,7 @@
 // 审计版由管理员固定配置，这里只显示状态。
 
 import { useQueryClient } from '@tanstack/react-query'
-import { Alert, App, AutoComplete, Button, Form, Input, InputNumber, Radio, Switch } from 'antd'
+import { Alert, App, AutoComplete, Button, Form, Input, InputNumber, Radio, Space, Switch } from 'antd'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -36,14 +36,14 @@ export default function AiSettings() {
     if (view.data) setCfg({ ...DEFAULT, ...view.data.config })
   }, [view.data])
 
-  if (view.isError) return <Alert type="warning" message={t('ai.settings.unavailable')} />
+  if (view.isError) return <Alert type="warning" title={t('ai.settings.unavailable')} />
   const v = view.data
   if (!v) return null
   if (!v.configurable) {
     return (
       <Alert
         type="info"
-        message={v.config.enabled ? t('ai.settings.managedOn') : t('ai.settings.managedOff')}
+        title={v.config.enabled ? t('ai.settings.managedOn') : t('ai.settings.managedOff')}
         description={t('ai.settings.managedHint')}
       />
     )
@@ -145,14 +145,16 @@ export default function AiSettings() {
         </>
       )}
       <Form.Item label={t('ai.settings.timeout')}>
-        <InputNumber
-          min={5}
-          max={1800}
-          value={cfg.timeout_secs}
-          onChange={(n) => set({ timeout_secs: n ?? 120 })}
-          addonAfter={t('ai.settings.seconds')}
-          style={{ width: 160 }}
-        />
+        <Space.Compact>
+          <InputNumber
+            min={5}
+            max={1800}
+            value={cfg.timeout_secs}
+            onChange={(n) => set({ timeout_secs: n ?? 120 })}
+            style={{ width: 110 }}
+          />
+          <Space.Addon>{t('ai.settings.seconds')}</Space.Addon>
+        </Space.Compact>
       </Form.Item>
       <Form.Item wrapperCol={{ offset: 6 }}>
         <div className="row" style={{ gap: 8 }}>
@@ -167,7 +169,7 @@ export default function AiSettings() {
           <Alert
             style={{ marginTop: 8 }}
             type={test.ok ? 'success' : 'error'}
-            message={test.ok ? t('ai.settings.testOk', { reply: test.text }) : test.text}
+            title={test.ok ? t('ai.settings.testOk', { reply: test.text }) : test.text}
           />
         )}
       </Form.Item>

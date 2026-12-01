@@ -100,7 +100,7 @@ export default function AiDialog() {
         <Alert
           type="error"
           showIcon
-          message={err}
+          title={err}
           action={
             notConfigured ? (
               <Button
@@ -129,7 +129,7 @@ function Answer({ r, onCopy }: { r: AiAskResponse; onCopy(text: string): void })
   const { t } = useTranslation()
   if (r.comments) {
     return r.comments.every((c) => !c.comment && !Object.keys(c.columns).length) ? (
-      <Alert type="info" message={t('ai.comments.none')} />
+      <Alert type="info" title={t('ai.comments.none')} />
     ) : (
       <div className="ai-answer">
         {r.comments.map((c) => (

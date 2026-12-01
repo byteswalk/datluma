@@ -90,14 +90,14 @@ export default function SaveDialog({ profile, request: draftRequest, onRebuild, 
       {isFetching && !p ? (
         <Spin style={{ margin: 48 }} />
       ) : error ? (
-        <Alert type="error" message={(error as Error).message} />
+        <Alert type="error" title={(error as Error).message} />
       ) : p ? (
         <div className="design-save">
-          {profile.environment === 'prod' && <Alert type="error" banner message={t('design.save.prod')} />}
+          {profile.environment === 'prod' && <Alert type="error" banner title={t('design.save.prod')} />}
           {p.conflict && (
             <Alert
               type="error"
-              message={t('design.save.conflict')}
+              title={t('design.save.conflict')}
               action={
                 <Button size="small" onClick={onReload}>
                   {t('design.toolbar.reload')}
@@ -105,9 +105,9 @@ export default function SaveDialog({ profile, request: draftRequest, onRebuild, 
               }
             />
           )}
-          {p.errors.length > 0 && <Alert type="error" message={t('design.sql.errors', { count: p.errors.length })} />}
-          {p.denied && <Alert type="error" message={t('design.save.denied', { reason: p.denied })} />}
-          {p.rebuild.refused && <Alert type="error" message={t('design.sql.refused', { reason: p.rebuild.refused })} />}
+          {p.errors.length > 0 && <Alert type="error" title={t('design.sql.errors', { count: p.errors.length })} />}
+          {p.denied && <Alert type="error" title={t('design.save.denied', { reason: p.denied })} />}
+          {p.rebuild.refused && <Alert type="error" title={t('design.sql.refused', { reason: p.rebuild.refused })} />}
           {request.name !== null && (
             <div className="row">
               <Switch
@@ -123,7 +123,7 @@ export default function SaveDialog({ profile, request: draftRequest, onRebuild, 
           {p.rebuild.active && (
             <Alert
               type="warning"
-              message={t('design.sql.rebuild')}
+              title={t('design.sql.rebuild')}
               description={p.rebuild.reasons.length ? p.rebuild.reasons.join(' · ') : undefined}
             />
           )}
@@ -136,9 +136,9 @@ export default function SaveDialog({ profile, request: draftRequest, onRebuild, 
             />
           )}
           {[...p.warnings, ...p.confirm].map((w) => (
-            <Alert key={w} type="warning" showIcon message={w} />
+            <Alert key={w} type="warning" showIcon title={w} />
           ))}
-          <Alert type="info" showIcon message={t(p.transactional ? 'design.sql.transactional' : 'design.sql.autocommit')} />
+          <Alert type="info" showIcon title={t(p.transactional ? 'design.sql.transactional' : 'design.sql.autocommit')} />
           <h4>{t('design.save.changes')}</h4>
           <ul className="design-changes">
             {p.changes.flatMap(describeChange).map((line, i) => (

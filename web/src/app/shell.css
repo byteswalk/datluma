@@ -251,9 +251,18 @@ body {
   color: var(--text-2);
   position: relative;
   cursor: pointer;
+  /* 是按钮（键盘能用），去掉浏览器默认样式 */
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
 }
 .activity .a:hover {
   background: var(--hover);
+}
+.activity .a:focus-visible {
+  outline: 1px solid var(--mark);
+  outline-offset: -1px;
 }
 .activity .a.on {
   color: var(--text);

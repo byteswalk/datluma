@@ -70,15 +70,15 @@ export function BatchDialog({ profileId, catalog, changes: initial, onClose, onD
             ]
       }
     >
-      {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 8 }} />}
+      {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 8 }} />}
       {!preview && !error && <Spin style={{ display: 'block', margin: '24px auto' }} />}
       {preview && !finished && (
         <>
           <div className="muted" style={{ marginBottom: 4 }}>{t('privilege.change.connection', { name: preview.profile_name })}</div>
           <pre style={SQL_STYLE}>{preview.statements.join(';\n')};</pre>
           {preview.statements.length > 1 && <div className="muted" style={{ marginBottom: 8 }}>{t('privilege.change.notAtomic')}</div>}
-          {preview.own_account && <Alert type="warning" showIcon message={t('privilege.change.ownAccount')} style={{ marginBottom: 8 }} />}
-          {preview.confirm.map((m) => <Alert key={m} type="warning" showIcon message={m} style={{ marginBottom: 8 }} />)}
+          {preview.own_account && <Alert type="warning" showIcon title={t('privilege.change.ownAccount')} style={{ marginBottom: 8 }} />}
+          {preview.confirm.map((m) => <Alert key={m} type="warning" showIcon title={m} style={{ marginBottom: 8 }} />)}
           {preview.confirm_name != null && (
             <div style={{ marginTop: 8 }}>
               <div style={{ marginBottom: 4 }}>{t('privilege.change.typeName', { name: preview.confirm_name })}</div>
@@ -95,7 +95,7 @@ export function BatchDialog({ profileId, catalog, changes: initial, onClose, onD
               <pre style={SQL_STYLE}>{result.done.join(';\n')};</pre>
             </>
           )}
-          {result.error && <Alert type="error" showIcon message={t('privilege.change.failed', { statement: result.failed })} description={result.error} />}
+          {result.error && <Alert type="error" showIcon title={t('privilege.change.failed', { statement: result.failed })} description={result.error} />}
         </>
       )}
     </Modal>

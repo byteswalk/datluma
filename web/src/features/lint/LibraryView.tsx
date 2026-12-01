@@ -433,7 +433,7 @@ function Params({
     onChange(next)
   }
   return (
-    <Space direction="vertical" size={6} style={{ width: '100%' }}>
+    <Space orientation="vertical" size={6} style={{ width: '100%' }}>
       {list.map((rule, ri) => {
         const info = rules.find((x) => x.id === rule.id)
         return (

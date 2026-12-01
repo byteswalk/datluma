@@ -416,7 +416,7 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
       </div>
       {task?.migration && <ProgressTable progress={task.migration} />}
       {error ? (
-        <Alert type="error" showIcon message={(error as Error).message} />
+        <Alert type="error" showIcon title={(error as Error).message} />
       ) : !p ? (
         isFetching ? <Spin style={{ margin: 48 }} /> : <Empty style={{ margin: 48 }} description={t('migrate.hint')} />
       ) : (
@@ -607,16 +607,16 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
                 ))}
             </div>
           )}
-          {p.denied && <Alert type="error" showIcon message={p.denied} />}
+          {p.denied && <Alert type="error" showIcon title={p.denied} />}
           {!migrated &&
             p.problems.map((x) => (
-              <Alert key={x} type="warning" showIcon message={x} />
+              <Alert key={x} type="warning" showIcon title={x} />
             ))}
           {task && !running && (
             <Alert
               type={task.state === 'done' && !task.failures.length ? 'success' : task.state === 'done' || task.state === 'cancelled' ? 'warning' : 'error'}
               showIcon
-              message={
+              title={
                 task.state === 'done'
                   ? task.migration?.tables.some((x) => x.state === 'failed')
                     ? t('migrate.unfinishedDone')

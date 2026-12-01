@@ -307,7 +307,7 @@ export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: P
           )}
         </div>
       )}
-      {!profile && <Alert type="error" banner message={t('editor.query.profileDeleted')} />}
+      {!profile && <Alert type="error" banner title={t('editor.query.profileDeleted')} />}
       <div className="grow" style={{ minHeight: 0 }}>
         <ResultsPanel
           rt={rt}

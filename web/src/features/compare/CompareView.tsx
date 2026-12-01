@@ -294,13 +294,13 @@ export default function CompareView({ tab, profiles }: { tab: QueryTab; profiles
       ) : (
         <>
           {[...r.source_errors, ...r.target_errors].map((e) => (
-            <Alert key={e.path} type="error" showIcon message={t('model.compare.fileError', { path: e.path, message: e.message })} />
+            <Alert key={e.path} type="error" showIcon title={t('model.compare.fileError', { path: e.path, message: e.message })} />
           ))}
           {r.diff.suggestions.length > 0 && (
             <Alert
               type="info"
               showIcon
-              message={t('model.compare.suggestions')}
+              title={t('model.compare.suggestions')}
               description={r.diff.suggestions.map((s) => (
                 <div key={`${s.table}/${s.source}`} className="row" style={{ gap: 8 }}>
                   <span>
@@ -365,7 +365,7 @@ export default function CompareView({ tab, profiles }: { tab: QueryTab; profiles
             </div>
           </div>
           {issues.map((x) => (
-            <Alert key={x} type="warning" showIcon message={x} />
+            <Alert key={x} type="warning" showIcon title={x} />
           ))}
           <div className="row design-run">
             <span>{t('model.compare.selected', { count: selected.size })}</span>

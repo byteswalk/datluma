@@ -80,24 +80,24 @@ export default function SyncDialog({ request, driver, profileId, onDone, onClose
       onOk={() => void run()}
     >
       {error ? (
-        <Alert type="error" message={(error as Error).message} />
+        <Alert type="error" title={(error as Error).message} />
       ) : !p || isFetching ? (
         <Spin />
       ) : (
         <div className="design-save">
-          {p.denied && <Alert type="error" message={t('model.sync.denied', { reason: p.denied })} />}
+          {p.denied && <Alert type="error" title={t('model.sync.denied', { reason: p.denied })} />}
           {script?.refused.map(([table, reason]) => (
-            <Alert key={table} type="error" message={t('model.sync.refused', { table, reason })} />
+            <Alert key={table} type="error" title={t('model.sync.refused', { table, reason })} />
           ))}
           {p.confirm.map((c) => (
-            <Alert key={c} type="warning" showIcon message={c} />
+            <Alert key={c} type="warning" showIcon title={c} />
           ))}
           {script?.warnings.map((w) => (
-            <Alert key={w} type="warning" showIcon message={w} />
+            <Alert key={w} type="warning" showIcon title={w} />
           ))}
           {script ? (
             <>
-              <Alert type="info" showIcon message={t(script.transactional ? 'design.sql.transactional' : 'design.sql.autocommit')} />
+              <Alert type="info" showIcon title={t(script.transactional ? 'design.sql.transactional' : 'design.sql.autocommit')} />
               <SqlBox sql={p.text} driver={driver} height={360} />
             </>
           ) : (
@@ -122,7 +122,7 @@ export default function SyncDialog({ request, driver, profileId, onDone, onClose
           {task && !running && task.state !== 'done' && (
             <Alert
               type={task.state === 'cancelled' ? 'warning' : 'error'}
-              message={task.state === 'cancelled' ? t('design.run.cancelled') : t('design.run.failed')}
+              title={task.state === 'cancelled' ? t('design.run.cancelled') : t('design.run.failed')}
               description={
                 <>
                   {task.failures[0] && (

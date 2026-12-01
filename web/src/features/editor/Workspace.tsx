@@ -45,13 +45,16 @@ function startTabDrag(id: string, startX: number) {
     const over = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-tab-id]')?.dataset.tabId
     if (over && over !== id) useTabs.getState().moveTab(id, over)
   }
+  // 拖动中切走窗口（Alt+Tab）时收不到 mouseup，失焦也当作松手，免得光标和监听留着
   const up = () => {
     document.body.style.cursor = ''
     window.removeEventListener('mousemove', move)
     window.removeEventListener('mouseup', up)
+    window.removeEventListener('blur', up)
   }
   window.addEventListener('mousemove', move)
   window.addEventListener('mouseup', up)
+  window.addEventListener('blur', up)
 }
 
 function TabTitle({ tab, active, envClass, profileName, profile }: {

@@ -329,12 +329,12 @@ export default function QueryView({ tab, profiles }: { tab: QueryTab; profiles: 
   return (
     <div className="query">
       <Toolbar tab={tab} rt={rt} runner={runner} profiles={profiles} refresh={refresh} onRefreshChange={changeRefresh} />
-      {!profile && <Alert type="error" banner message={t('editor.query.profileDeleted')} />}
+      {!profile && <Alert type="error" banner title={t('editor.query.profileDeleted')} />}
       {rt.session?.broken && (
         <Alert
           type="warning"
           banner
-          message={t('editor.query.disconnected')}
+          title={t('editor.query.disconnected')}
           action={
             <Button size="small" onClick={() => runner.reconnect().catch((e: Error) => message.error(e.message))}>
               {t('editor.query.reconnect')}

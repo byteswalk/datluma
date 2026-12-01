@@ -72,9 +72,9 @@ function NativeLibNotice({ driver }: { driver: DriverId }) {
       type="warning"
       showIcon
       style={{ marginBottom: 12 }}
-      message={status.hint ?? t('connections.nativeLib.needed', { name: status.name })}
+      title={status.hint ?? t('connections.nativeLib.needed', { name: status.name })}
       description={
-        <Space direction="vertical" style={{ width: '100%' }}>
+        <Space orientation="vertical" style={{ width: '100%' }}>
           {status.suggested_lib_dir && (
             <Button size="small" onClick={() => confirm(status.suggested_lib_dir!)}>
               {t('connections.nativeLib.useSuggested', { dir: status.suggested_lib_dir })}
@@ -207,7 +207,7 @@ export default function ConnectionDialog() {
         </Space.Compact>
       </Field>
       <Field label={t('connections.sqlite.options')}>
-        <Space direction="vertical" size={2}>
+        <Space orientation="vertical" size={2}>
           <Checkbox checked={form.readOnly} onChange={(e) => set('readOnly', e.target.checked)}>
             {t('connections.sqlite.readOnly')}
           </Checkbox>
@@ -357,7 +357,7 @@ export default function ConnectionDialog() {
       )}
     </>
   ) : (
-    <Alert type="info" showIcon message={t('connections.tls.unsupported', { driver: form.product === 'goldendb' ? 'GoldenDB' : driverLabel(form.driver) })} />
+    <Alert type="info" showIcon title={t('connections.tls.unsupported', { driver: form.product === 'goldendb' ? 'GoldenDB' : driverLabel(form.driver) })} />
   )
 
   // 生产连接打开样例数据要再确认
@@ -410,7 +410,7 @@ export default function ConnectionDialog() {
       )}
       {aiView?.configurable && (
         <Field label="AI">
-          <Space direction="vertical" size={2}>
+          <Space orientation="vertical" size={2}>
             {aiView.samples_allowed && (
               <Checkbox checked={form.aiSamples} onChange={(e) => setAiSamples(e.target.checked)}>
                 {t('connections.ai.samples')}
@@ -502,7 +502,7 @@ export default function ConnectionDialog() {
                 type="success"
                 showIcon
                 icon={<IconCircleCheck size={16} />}
-                message={t('connections.dialog.testOk', { server: serverText(result.ok), variant: result.ok.variant_name })}
+                title={t('connections.dialog.testOk', { server: serverText(result.ok), variant: result.ok.variant_name })}
                 description={
                   serverNotes(result.ok, form.product).length > 0 &&
                   serverNotes(result.ok, form.product).map((n) => (
@@ -513,7 +513,7 @@ export default function ConnectionDialog() {
                 }
               />
             ) : (
-              <Alert type="error" showIcon message={result.error} />
+              <Alert type="error" showIcon title={result.error} />
             ))}
         </Form>
       </div>

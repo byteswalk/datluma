@@ -33,7 +33,7 @@ export default function ChangePreview({ statements, prod, busy, onCancel, onOpen
         </Button>,
       ]}
     >
-      {prod && <Alert type="error" showIcon message={t('editor.data.edit.prodWarning')} style={{ marginBottom: 12 }} />}
+      {prod && <Alert type="error" showIcon title={t('editor.data.edit.prodWarning')} style={{ marginBottom: 12 }} />}
       <pre className="confirm-sql" style={{ maxHeight: 420 }}>
         {(statements ?? []).map((s) => `${s.sql};`).join('\n')}
       </pre>
