@@ -3,6 +3,7 @@
 //! 加密后存入本地库。主密码只保存在内存中，程序重启后要重新输入。
 
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use argon2::Argon2;
 use chacha20poly1305::aead::{Aead, Generate, Key, KeyInit};
@@ -43,7 +44,18 @@ pub struct Secrets {
     store: Arc<Store>,
     backend: SecretBackend,
     key: Mutex<Option<Key<ChaCha20Poly1305>>>,
+    attempts: Mutex<Attempts>,
 }
+
+/// 主密码连续输错的次数和暂停到什么时候。
+#[derive(Default)]
+struct Attempts {
+    failures: u32,
+    locked_until: Option<Instant>,
+}
+
+const MAX_FAILURES: u32 = 5;
+const LOCKOUT: Duration = Duration::from_secs(30);
 
 fn crypto_err(what: Msg) -> Error {
     Error::internal(msg!("secret.crypto_failed", what = what))
@@ -91,7 +103,7 @@ impl Secrets {
     }
 
     pub fn with_backend(store: Arc<Store>, backend: SecretBackend) -> Self {
-        Self { store, backend, key: Mutex::new(None) }
+        Self { store, backend, key: Mutex::new(None), attempts: Mutex::default() }
     }
 
     fn vault_row(&self) -> Result<Option<VaultRow>> {
@@ -151,15 +163,33 @@ impl Secrets {
     }
 
     /// 输入主密码解锁本地密码库。主密码错误时返回 `Error::Auth`。
+    /// 连续错 `MAX_FAILURES` 次后暂停 `LOCKOUT`，之后每再错一次又暂停，解锁成功才清零：浏览器模式下拿到访问令牌的人不能高速猜主密码。
     pub fn unlock(&self, master: &str) -> Result<()> {
+        self.unlock_at(master, Instant::now())
+    }
+
+    fn unlock_at(&self, master: &str, now: Instant) -> Result<()> {
+        let poisoned = || Error::internal(msg!("internal.lock_poisoned", lock = "vault"));
+        {
+            let attempts = self.attempts.lock().map_err(|_| poisoned())?;
+            if let Some(until) = attempts.locked_until.filter(|u| *u > now) {
+                let seconds = (until - now).as_secs().max(1);
+                return Err(Error::Auth { message: msg!("secret.too_many_attempts", seconds = seconds) });
+            }
+        }
         let (salt, nonce, cipher) =
             self.vault_row()?.ok_or_else(|| Error::invalid(msg!("secret.master_missing")))?;
         let key = derive_key(master, &salt)?;
+        let mut attempts = self.attempts.lock().map_err(|_| poisoned())?;
         if open(&key, &nonce, &cipher).as_deref() != Some(CHECK_PLAINTEXT) {
+            attempts.failures += 1;
+            if attempts.failures >= MAX_FAILURES {
+                attempts.locked_until = Some(now + LOCKOUT);
+            }
             return Err(Error::Auth { message: msg!("secret.master_wrong") });
         }
-        *self.key.lock().map_err(|_| Error::internal(msg!("internal.lock_poisoned", lock = "vault")))? =
-            Some(key);
+        *attempts = Attempts::default();
+        *self.key.lock().map_err(|_| poisoned())? = Some(key);
         Ok(())
     }
 
@@ -339,6 +369,29 @@ mod tests {
         s.init_vault("主密码").unwrap();
         assert!(s.status().unwrap().unlocked);
         assert!(matches!(s.init_vault("again"), Err(Error::Invalid { .. })));
+    }
+
+    #[test]
+    fn repeated_wrong_master_pauses_unlocking() {
+        let (store, s, _) = vault();
+        s.init_vault("主密码").unwrap();
+        let again = Secrets::with_backend(store, SecretBackend::Vault);
+        let t0 = Instant::now();
+        let paused = |r: Result<()>| matches!(r, Err(Error::Auth { message: Msg::Text { ref key, .. } }) if key == "secret.too_many_attempts");
+        for _ in 0..MAX_FAILURES - 1 {
+            assert!(matches!(again.unlock_at("wrong", t0), Err(Error::Auth { .. })));
+        }
+        // 前几次错了不影响输对
+        again.unlock_at("主密码", t0).unwrap();
+        for _ in 0..MAX_FAILURES {
+            assert!(!paused(again.unlock_at("wrong", t0)));
+        }
+        assert!(paused(again.unlock_at("主密码", t0)), "暂停期间输对也不收");
+        let later = t0 + LOCKOUT + Duration::from_secs(1);
+        assert!(!paused(again.unlock_at("wrong", later)), "暂停过后可以再试");
+        assert!(paused(again.unlock_at("主密码", later)), "暂停过后再错一次又暂停");
+        again.unlock_at("主密码", later + LOCKOUT + Duration::from_secs(1)).unwrap();
+        assert!(!paused(again.unlock_at("wrong", later + LOCKOUT * 3)), "解锁成功后清零");
     }
 
     #[test]

@@ -300,6 +300,10 @@
     "zh-CN": "主窗口不存在",
     "en": "The main window does not exist"
   },
+  "desktop.bad_reveal_path": {
+    "zh-CN": "不能在文件夹中显示这个路径：%{path}",
+    "en": "Cannot show this path in its folder: %{path}"
+  },
   "dml.no_insertable_columns": {
     "zh-CN": "没有可插入的列：%{table}",
     "en": "No insertable columns: %{table}"
@@ -1935,6 +1939,10 @@
   "secret.master_wrong": {
     "zh-CN": "主密码错误",
     "en": "Wrong master password"
+  },
+  "secret.too_many_attempts": {
+    "zh-CN": "主密码错误次数太多，请 %{seconds} 秒后再试",
+    "en": "Too many wrong master passwords. Try again in %{seconds} seconds"
   },
   "secret.op.decrypt": {
     "zh-CN": "解密",

@@ -201,7 +201,18 @@ pub async fn folder_dialog(app: AppHandle) -> Option<String> {
 /// 在系统的文件管理器中显示文件（导出完成后"打开所在文件夹"）。
 #[tauri::command]
 pub fn reveal_in_folder(path: String) -> Result<(), String> {
-    reveal(Path::new(&path)).map_err(|e| e.to_string())
+    let path = revealable(&path)?;
+    reveal(path).map_err(|e| e.to_string())
+}
+
+/// 只收本机已存在的绝对路径，且不含引号和控制字符：Windows 上路径要拼进 explorer 的命令行，
+/// 其他系统交给 xdg-open，传网址或相对路径会打开别的东西。
+fn revealable(path: &str) -> Result<&Path, String> {
+    let p = Path::new(path);
+    if path.chars().any(|c| c == '"' || c.is_control()) || !p.is_absolute() || !p.exists() {
+        return Err(msg!("desktop.bad_reveal_path", path = path).current());
+    }
+    Ok(p)
 }
 
 #[cfg(target_os = "windows")]
@@ -228,6 +239,19 @@ fn reveal(path: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reveal_only_takes_existing_absolute_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.csv");
+        std::fs::write(&file, "x").unwrap();
+        assert!(revealable(file.to_str().unwrap()).is_ok());
+        let quoted = format!("{}\" /root,C:\\", file.display());
+        for bad in ["a.csv", "https://example.com/x", &quoted, &format!("{}\n", file.display())] {
+            assert!(revealable(bad).is_err(), "{bad:?}");
+        }
+        assert!(revealable(dir.path().join("missing.csv").to_str().unwrap()).is_err());
+    }
 
     #[test]
     fn actions_use_snake_case() {

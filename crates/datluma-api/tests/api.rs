@@ -77,8 +77,9 @@ async fn token_and_origin_are_checked() {
     );
     assert_eq!(send(get(Some("Bearer test-token"), Some("http://127.0.0.1:8742"))).await, StatusCode::OK);
     assert_eq!(send(get(Some("Bearer test-token"), Some("tauri://localhost"))).await, StatusCode::OK);
+    // 网址里的令牌只给 WebSocket 和下载链接用，普通接口不收
     let by_query = Request::get("/api/profiles?token=test-token").body(Body::empty()).unwrap();
-    assert_eq!(send(by_query).await, StatusCode::OK);
+    assert_eq!(send(by_query).await, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]

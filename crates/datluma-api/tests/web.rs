@@ -25,7 +25,15 @@ fn app(dir: &std::path::Path) -> Router {
 }
 
 async fn get(app: &Router, uri: &str) -> (StatusCode, String, String, String) {
-    let resp = app.clone().oneshot(Request::get(uri).body(Body::empty()).unwrap()).await.unwrap();
+    send(app, Request::get(uri).body(Body::empty()).unwrap()).await
+}
+
+async fn get_with_token(app: &Router, uri: &str) -> (StatusCode, String, String, String) {
+    send(app, Request::get(uri).header(header::AUTHORIZATION, "Bearer t").body(Body::empty()).unwrap()).await
+}
+
+async fn send(app: &Router, req: Request<Body>) -> (StatusCode, String, String, String) {
+    let resp = app.clone().oneshot(req).await.unwrap();
     let header_of = |name| {
         resp.headers()
             .get(name)
@@ -66,8 +74,10 @@ async fn serves_pages_without_token_and_keeps_api_protected() {
     assert_eq!(get(&app, "/assets/..%2f..%2fCargo.toml").await.0, StatusCode::NOT_FOUND);
     // 接口仍然要令牌；/api 下不存在的路径不回退到页面
     assert_eq!(get(&app, "/api/profiles").await.0, StatusCode::UNAUTHORIZED);
-    assert_eq!(get(&app, "/api/profiles?token=t").await.0, StatusCode::OK);
-    assert_eq!(get(&app, "/api/nope?token=t").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get_with_token(&app, "/api/profiles").await.0, StatusCode::OK);
+    assert_eq!(get_with_token(&app, "/api/nope").await.0, StatusCode::NOT_FOUND);
+    // 网址里的令牌只给 WebSocket 和下载链接用
+    assert_eq!(get(&app, "/api/profiles?token=t").await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(get(&app, "/api").await.0, StatusCode::NOT_FOUND);
 }
 
