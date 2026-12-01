@@ -184,6 +184,10 @@
     "zh-CN": "除表空间外的存储参数不会保留",
     "en": "Storage parameters other than the tablespace are not kept"
   },
+  "design.rebuild.trigger_ddl_missing": {
+    "zh-CN": "读不到触发器（%{triggers}）的定义，重建后无法建回；请先手工处理",
+    "en": "The definition of trigger(s) %{triggers} cannot be read, so the rebuild could not recreate them. Deal with them by hand first"
+  },
   "design.rebuild.triggers_unknown": {
     "zh-CN": "这里可能读不到触发器：表上如果有触发器，重建后会丢失，要先确认并自己重建。",
     "en": "Triggers may not be listed here: any trigger on this table is lost by the rebuild, so check first and recreate it yourself."

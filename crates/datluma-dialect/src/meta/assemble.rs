@@ -544,17 +544,34 @@ pub fn trigger_ddl(rows: &MetaRows) -> Result<Vec<String>> {
 }
 
 /// 把 GoldenDB 的 `SHOW TRIGGERS` 换成 `triggers` 查询的列。Oracle 兼容模式下名字是大写的，而表名按小写保存
-/// （`lower_case_table_names=1`），所以转成小写。`Statement` 是完整的 CREATE TRIGGER。`SHOW` 不能按表过滤，在这里过滤。
+/// （`lower_case_table_names=1`），所以转成小写。Oracle 兼容模式的 `Statement` 是完整的 CREATE TRIGGER，
+/// 标准 MySQL 模式和 MySQL 一样只有触发体，这时按名字、时机、事件、表拼成完整语句。`SHOW` 不能按表过滤，在这里过滤。
 pub(crate) fn goldendb_triggers(rows: &MetaRows, table: Option<&str>) -> MetaRows {
     let columns = ["table_name", "name", "timing", "events", "definition"].map(String::from).to_vec();
+    let tick = |s: String| format!("`{}`", s.replace('`', "``"));
     let out = rows
         .iter()
         .filter(|r| table.is_none_or(|t| r.name("table").eq_ignore_ascii_case(t)))
         .map(|r| {
+            let statement = r.name("statement");
+            let definition =
+                if statement.trim_start().get(..6).is_some_and(|w| w.eq_ignore_ascii_case("CREATE")) {
+                    statement
+                } else {
+                    format!(
+                        "CREATE TRIGGER {} {} {} ON {} FOR EACH ROW {}",
+                        tick(r.name("trigger")),
+                        r.name("timing"),
+                        r.name("event"),
+                        tick(r.name("table")),
+                        statement
+                    )
+                };
             ["table", "trigger"]
                 .map(|c| r.name(c).to_lowercase())
                 .into_iter()
-                .chain(["timing", "event", "statement"].map(|c| r.name(c)))
+                .chain(["timing", "event"].map(|c| r.name(c)))
+                .chain([definition])
                 .map(datluma_core::Value::String)
                 .collect()
         })
@@ -777,6 +794,17 @@ mod tests {
         assert_eq!((one.len(), r.name("table_name"), r.name("name")), (1, "t_b".into(), "tr_b".into()));
         assert_eq!((r.name("timing"), r.name("events")), ("BEFORE".into(), "INSERT".into()));
         assert!(r.name("definition").starts_with("CREATE TRIGGER"));
+
+        // 标准 MySQL 模式的 Statement 只有触发体：补上语句头
+        let body = ["m3_trg", "UPDATE", "m3_t", "SET NEW.remark = 'trg'", "BEFORE"]
+            .map(|s| datluma_core::Value::String(s.into()))
+            .to_vec();
+        let columns = ["Trigger", "Event", "Table", "Statement", "Timing"].map(String::from).to_vec();
+        let one = goldendb_triggers(&MetaRows::new(columns, vec![body]), None);
+        assert_eq!(
+            one.iter().next().unwrap().name("definition"),
+            "CREATE TRIGGER `m3_trg` BEFORE UPDATE ON `m3_t` FOR EACH ROW SET NEW.remark = 'trg'"
+        );
     }
 
     #[test]

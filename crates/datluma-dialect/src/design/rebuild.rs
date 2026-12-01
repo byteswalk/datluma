@@ -235,6 +235,19 @@ impl Dialect {
         if !unknown.is_empty() {
             return refuse(msg!("design.rebuild.function_indexes", indexes = unknown.join(", ")));
         }
+        // MySQL 系重建前要先删掉触发器（GoldenDB 不让删带触发器的表），读不到定义的触发器删了就建不回来
+        let mysql_family = self.family() == Family::MySql;
+        if mysql_family {
+            let missing: Vec<&str> = original
+                .triggers
+                .iter()
+                .filter(|t| t.definition.as_deref().is_none_or(|d| d.trim().is_empty()))
+                .map(|t| t.name.as_str())
+                .collect();
+            if !missing.is_empty() {
+                return refuse(msg!("design.rebuild.trigger_ddl_missing", triggers = missing.join(", ")));
+            }
+        }
         let view_list =
             || ctx.views.iter().map(|v| format!("{}.{}", v.schema, v.name)).collect::<Vec<_>>().join(", ");
         // PG 的 DROP TABLE 被视图挡住，GBase 8s 的 DROP TABLE 会把视图一起删掉
@@ -337,6 +350,12 @@ impl Dialect {
         // 5. 删除旧表，新表改回原名
         let drop_at = steps.len();
         let mut sql = |s: String| steps.push(RebuildStep::Sql { sql: s });
+        // 标准 MySQL 删表会连带删触发器，GoldenDB 直接报 1435；先显式删掉，第 6 步再按原定义建回来
+        if mysql_family {
+            for t in &original.triggers {
+                sql(format!("DROP TRIGGER {}", self.qualified(Some(schema), &t.name)));
+            }
+        }
         sql(format!("DROP TABLE {q}"));
         sql(self.rename_table_sql(schema, &tmp, name)?);
         // SQL Server：新表上的默认值约束按临时表名命名（约束名在 schema 内不能重复），改回按原表名命名，
@@ -657,6 +676,55 @@ mod tests {
             RebuildOutcome::Refused {
                 reason: msg!("design.rebuild.referenced_column", table = "items", column = "code")
             }
+        );
+    }
+
+    #[test]
+    fn mysql_family_drops_triggers_before_the_table() {
+        use datluma_core::schema::Trigger;
+        let trg = "CREATE TRIGGER `trg` BEFORE INSERT ON `orders` FOR EACH ROW SET NEW.amount = 0";
+        let mut orig = table(["BIGINT", "VARCHAR(20)", "DECIMAL(10,2)"]);
+        orig.triggers = vec![Trigger {
+            name: "trg".into(),
+            timing: Some("BEFORE".into()),
+            events: vec!["INSERT".into()],
+            definition: Some(trg.into()),
+        }];
+        let (draft, renames) = moved(&orig, "VARCHAR(50)");
+        for v in [Variant::MySql, Variant::GoldenDb] {
+            let d = Dialect::new(v);
+            let out = d.rebuild("shop", &orig, &draft, &renames, &ctx("shop", trg)).unwrap();
+            let RebuildOutcome::Script(r) = &out else { panic!("{out:?}") };
+            let sqls: Vec<&str> = r
+                .steps
+                .iter()
+                .filter_map(|s| match s {
+                    RebuildStep::Sql { sql } => Some(sql.as_str()),
+                    _ => None,
+                })
+                .collect();
+            let drop_trg = sqls
+                .iter()
+                .position(|s| *s == "DROP TRIGGER shop.trg")
+                .unwrap_or_else(|| panic!("{v:?}：{sqls:?}"));
+            assert!(sqls[drop_trg + 1].starts_with("DROP TABLE"), "{v:?}：{sqls:?}");
+            assert!(sqls[drop_trg..].contains(&trg), "{v:?}：触发器在新表上建回");
+            assert_eq!(
+                r.steps[r.drop_at],
+                RebuildStep::Sql { sql: "DROP TRIGGER shop.trg".into() },
+                "{v:?}：删触发器起不能取消"
+            );
+            // 读到触发器就不再提示"可能读不到"
+            assert!(!r.warnings.contains(&msg!("design.rebuild.triggers_unknown")), "{v:?}");
+        }
+        // 读不到定义的触发器删了就建不回来：拒绝
+        let mut blind = orig.clone();
+        blind.triggers[0].definition = None;
+        assert_eq!(
+            Dialect::new(Variant::GoldenDb)
+                .rebuild("shop", &blind, &draft, &renames, &ctx("shop", ""))
+                .unwrap(),
+            RebuildOutcome::Refused { reason: msg!("design.rebuild.trigger_ddl_missing", triggers = "trg") }
         );
     }
 
