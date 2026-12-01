@@ -59,6 +59,7 @@ import EnvTag from '../../shared/EnvTag'
 import { isLoopback, profileKind } from '../connections/form'
 import { withVault } from '../connections/vault'
 import { isSchemaField } from '../connections/DatabaseInput'
+import DropTableDialog from './DropTableDialog'
 import { NamespaceDialog, PrincipalDialog } from './ServerDialogs'
 import { hasServerObjects, hasTablespaces, namespaceCaps, tablespaceExtra } from './serverObjects'
 import { metaKey } from '../sql/metadata'
@@ -253,6 +254,7 @@ export default function ObjectTree() {
     after: NodeKey
     inside?: (schema: string) => boolean
   } | null>(null)
+  const [dropping, setDropping] = useState<{ profileId: string; schema: string; name: string } | null>(null)
   const [principalDialog, setPrincipalDialog] = useState<{
     profileId: string
     action: { kind: 'create-user' | 'create-role' } | { kind: 'drop'; principalId: string }
@@ -543,43 +545,16 @@ export default function ObjectTree() {
     })
   }
 
-  /** 删除表：二次确认；生产环境还要输入表名。删除后刷新"表"分类。 */
+  /** 删除表：确认框里先查回收站（DropTableDialog）；生产环境还要输入表名。 */
   function dropTable(profileId: string, schema: string, name: string) {
-    const prod = envOf(profileId) === 'prod'
-    const full = `${schemaLabel(schema)}.${name}`
-    const dialog = modal.confirm({
-      title: t('tree.dropTable.title', { name: full }),
-      content: (
-        <div>
-          <div>{t('tree.dropTable.content')}</div>
-          {prod && (
-            <div style={{ marginTop: 12 }}>
-              <div style={{ marginBottom: 4 }}>{t('tree.dropTable.typeName', { name })}</div>
-              <Input
-                autoFocus
-                onChange={(e) => dialog.update({ okButtonProps: { danger: true, disabled: e.target.value !== name } })}
-              />
-            </div>
-          )}
-        </div>
-      ),
-      okText: t('tree.dropTable.ok'),
-      okType: 'danger',
-      okButtonProps: { disabled: prod },
-      onOk: async () => {
-        try {
-          await api.dropTable(profileId, schema, name)
-        } catch (e) {
-          message.error((e as Error).message)
-          throw e
-        }
-        message.success(t('tree.dropTable.done', { name: full }))
-        // 这张表的数据页、设计器页、权限定位页一并关掉；查询页不动
-        const tabs = useTabs.getState()
-        for (const x of tabsOfTable(tabs.tabs, profileId, schema, name)) tabs.close(x.id)
-        await refresh({ type: 'k', profileId, schema, kind: 'tables' })
-      },
-    })
+    setDropping({ profileId, schema, name })
+  }
+
+  /** 删除表之后：这张表的数据页、设计器页、权限定位页一并关掉（查询页不动），刷新"表"分类。 */
+  async function afterDrop(profileId: string, schema: string, name: string) {
+    const tabs = useTabs.getState()
+    for (const x of tabsOfTable(tabs.tabs, profileId, schema, name)) tabs.close(x.id)
+    await refresh({ type: 'k', profileId, schema, kind: 'tables' })
   }
 
   function nsCapsOf(profileId: string) {
@@ -824,6 +799,14 @@ export default function ObjectTree() {
         <Suspense fallback={null}>
           <DdlDialog target={ddl} onClose={() => setDdl(null)} />
         </Suspense>
+      )}
+      {dropping && (
+        <DropTableDialog
+          {...dropping}
+          prod={envOf(dropping.profileId) === 'prod'}
+          onClose={() => setDropping(null)}
+          onDone={() => void afterDrop(dropping.profileId, dropping.schema, dropping.name)}
+        />
       )}
       {nsDialog && (
         <NamespaceDialog

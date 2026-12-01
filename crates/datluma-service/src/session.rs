@@ -159,6 +159,21 @@ fn error_offset(error: &Error, step: &Step, in_bytes: bool) -> Option<usize> {
 }
 
 /// 读取当前 schema：取结果第一行第一列。
+/// GoldenDB 回收站带来的两种情况，在消息里说明（见 `recycle.rs`）：删表、清空表报 3822（回收站里的旧副本有同名检查约束），
+/// 清空表成功（旧表连同原约束名进了回收站，留下的表上检查约束被改成系统名）。
+fn recyclebin_hint(dialect: &Dialect, keyword: &str, error: Option<&Error>) -> Option<String> {
+    if !dialect.recyclebin_collides() {
+        return None;
+    }
+    match (keyword, error) {
+        ("DROP" | "TRUNCATE", Some(Error::Sql { code, .. })) if code == "3822" => {
+            Some(msg!("session.recyclebin_conflict").current())
+        }
+        ("TRUNCATE", None) => Some(msg!("session.truncate_renames_checks").current()),
+        _ => None,
+    }
+}
+
 async fn query_schema(conn: &mut Box<dyn Connection>, dialect: &Dialect) -> Result<Option<String>> {
     let mut stream = conn.execute(dialect.current_schema_sql(), &[]).await?;
     let mut out = None;
@@ -978,6 +993,9 @@ impl Actor {
             record(&step, at, Some(elapsed_ms), affected.or(fetched), result.as_ref().err());
             match result {
                 Ok(()) => {
+                    if let Some(hint) = recyclebin_hint(&ctx.dialect, &stmt.keyword, None) {
+                        queue.push_back(SessionEvent::Message { text: hint });
+                    }
                     queue.push_back(SessionEvent::StatementEnd { index, elapsed_ms });
                     if stmt.kind == StatementKind::Ddl {
                         metadata.invalidate_objects(&ctx.profile_id, &stmt.objects);
@@ -1001,6 +1019,9 @@ impl Actor {
                     }
                     let stop = disconnected || matches!(error, Error::Cancelled) || !req.continue_on_error;
                     let offset = error_offset(&error, &step, ctx.dialect.error_position_in_bytes());
+                    if let Some(hint) = recyclebin_hint(&ctx.dialect, &stmt.keyword, Some(&error)) {
+                        queue.push_back(SessionEvent::Message { text: hint });
+                    }
                     queue.push_back(SessionEvent::Failed { index, error, offset });
                     if stop {
                         break 'script;

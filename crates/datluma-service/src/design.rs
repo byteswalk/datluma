@@ -12,7 +12,7 @@ use datluma_dialect::design::{
     TableChange, diff_table,
 };
 use datluma_dialect::meta::{self, MetaArgs, MetaKey, MetaRows, TableStorage};
-use datluma_dialect::{Dialect, Family};
+use datluma_dialect::{BinConflict, Dialect, Family, RecycleChoice};
 use datluma_driver::{Connection, collect_all};
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +20,7 @@ use crate::history::NewHistory;
 use crate::import::exec;
 use crate::policy::{Decision, ExecContext, Operation, ask, report};
 use crate::profile::{Profile, driver_name, variant_code};
+use crate::recycle::DropCheck;
 use crate::service::Service;
 use crate::task::{TaskFailure, TaskHandle, TaskKind, TaskPhase};
 
@@ -42,6 +43,9 @@ pub struct DesignRequest {
     /// 打开设计器时原表的指纹；执行前核对。
     #[serde(default)]
     pub fingerprint: Option<String>,
+    /// 重建删旧表时和回收站撞名的处理（只有 GoldenDB 会撞，见 `recycle.rs`）。
+    #[serde(default)]
+    pub recycle: Option<RecycleChoice>,
 }
 
 /// 打开设计器时读到的原表。
@@ -69,6 +73,8 @@ pub struct RebuildInfo {
     pub active: bool,
     /// 不能重建的原因。
     pub refused: Option<Msg>,
+    /// 删旧表时会和回收站里的旧副本撞名的约束：不为空时预览里让用户选怎么处理。
+    pub bin_conflicts: Vec<BinConflict>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -229,6 +235,15 @@ impl Service {
         } else {
             t.triggers.iter().filter_map(|tr| tr.definition.clone()).collect()
         };
+        // 回收站撞名：只有 GoldenDB 会撞，要另开连接查；旧表自己有外键时不进回收站，不会撞
+        if dialect.recyclebin_collides() {
+            let password = self.password(&profile.id).await?;
+            let (mut conn, _) = self.registry.connect(profile, password).await?;
+            let fks = Some(!t.foreign_keys.is_empty());
+            let check = crate::recycle::drop_check(&mut conn, dialect, schema, name, fks).await;
+            let _ = conn.close().await;
+            ctx.bin_conflicts = check?.conflicts;
+        }
         Ok(ctx)
     }
 
@@ -253,7 +268,7 @@ impl Service {
             errors: dialect.design_issues(&draft),
             changes: vec![],
             statements: vec![],
-            rebuild: RebuildInfo { reasons: vec![], active: false, refused: None },
+            rebuild: RebuildInfo { reasons: vec![], active: false, refused: None, bin_conflicts: vec![] },
             warnings: vec![],
             transactional: dialect.design_transactional(),
             denied: None,
@@ -277,7 +292,9 @@ impl Service {
             _ if diff.changes.is_empty() => None,
             (Some(orig), true) => {
                 preview.rebuild.active = true;
-                let ctx = self.rebuild_context(&prepared.profile, &dialect, &req.schema, orig).await?;
+                let mut ctx = self.rebuild_context(&prepared.profile, &dialect, &req.schema, orig).await?;
+                ctx.recycle = req.recycle;
+                preview.rebuild.bin_conflicts = ctx.bin_conflicts.clone();
                 prepared.related = ctx.referencing.iter().map(|r| r.schema.clone()).collect();
                 match dialect.rebuild(&req.schema, orig, &draft, &req.renames, &ctx)? {
                     RebuildOutcome::Refused { reason } => {
@@ -422,9 +439,26 @@ pub struct DropTableRequest {
     pub catalog: Option<String>,
     pub schema: String,
     pub name: String,
+    /// 回收站的处理：彻底删除，或者和回收站撞名时怎么办（见 `recycle.rs`）。不给时照常 `DROP TABLE`。
+    #[serde(default)]
+    pub recycle: Option<RecycleChoice>,
 }
 
 impl Service {
+    /// 删表前的检查：回收站是否打开、这张表进不进回收站、会不会和回收站里的旧副本撞名。
+    pub async fn drop_table_check(&self, profile_id: &str, req: &DropTableRequest) -> Result<DropCheck> {
+        let profile = self.scoped_profile(profile_id, req.catalog.as_deref())?;
+        let dialect = self.metadata.dialect(&profile).await?;
+        if dialect.recyclebin_sql().is_none() {
+            return Ok(DropCheck::default());
+        }
+        let password = self.password(&profile.id).await?;
+        let (mut conn, _) = self.registry.connect(&profile, password).await?;
+        let check = crate::recycle::drop_check(&mut conn, &dialect, &req.schema, &req.name, None).await;
+        let _ = conn.close().await;
+        check
+    }
+
     /// 删除一张表：先问执行策略（被拒绝时报错；需要确认的由界面在调用前确认），执行后记入历史并清掉这个模式的元数据缓存。
     pub async fn drop_table(&self, profile_id: &str, req: &DropTableRequest) -> Result<()> {
         let profile = self.scoped_profile(profile_id, req.catalog.as_deref())?;
@@ -434,33 +468,53 @@ impl Service {
         if schemas.iter().any(|s| s.is_system && s.name == req.schema) {
             return Err(Error::invalid(msg!("design.drop_system", schema = req.schema.as_str())));
         }
-        let sql = format!("DROP TABLE {}", dialect.qualified(Some(&req.schema), &req.name));
-        let (denied, _) =
-            self.check_policy(&profile, dialect, Operation::Design, std::slice::from_ref(&sql)).await;
-        if let Some(reason) = denied {
-            return Err(Error::Denied { reason });
-        }
         let password = self.password(&profile.id).await?;
         let (mut conn, _) = self.registry.connect(&profile, password).await?;
-        let (at, started) = (now_ms(), Instant::now());
-        let result = exec(&mut conn, &sql, &[]).await;
-        let _ = conn.close().await;
-        self.history.record(NewHistory {
-            at,
-            profile_id: profile.id.clone(),
-            profile_name: profile.input.name.clone(),
-            driver: driver_name(profile.input.driver).to_string(),
-            variant: Some(variant_code(dialect.variant())),
-            schema: Some(req.schema.clone()),
-            sql: sql.clone(),
-            elapsed_ms: Some(started.elapsed().as_millis() as u64),
-            rows: result.as_ref().ok().copied(),
-            error: result.as_ref().err().map(ToString::to_string),
-        });
+        // 冲突在执行时重新查，不用界面传来的名字；回收站没开时"彻底删除"就是普通删除
+        let check = match req.recycle {
+            Some(_) => crate::recycle::drop_check(&mut conn, &dialect, &req.schema, &req.name, None).await,
+            None => Ok(DropCheck::default()),
+        };
+        let check = match check {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = conn.close().await;
+                return Err(e);
+            }
+        };
+        let choice = req.recycle.filter(|c| *c != RecycleChoice::PurgeCurrent || check.recyclebin);
+        let sqls = dialect.drop_table_statements(&req.schema, &req.name, &check.conflicts, choice);
+        let (denied, _) = self.check_policy(&profile, dialect, Operation::Design, &sqls).await;
+        if let Some(reason) = denied {
+            let _ = conn.close().await;
+            return Err(Error::Denied { reason });
+        }
         let ctx = ExecContext::new(&profile, dialect, Operation::Design);
-        report(&self.sessions.policy(), &ctx, &sql, &result).await;
+        let mut outcome = Ok(());
+        for sql in &sqls {
+            let (at, started) = (now_ms(), Instant::now());
+            let result = exec(&mut conn, sql, &[]).await;
+            self.history.record(NewHistory {
+                at,
+                profile_id: profile.id.clone(),
+                profile_name: profile.input.name.clone(),
+                driver: driver_name(profile.input.driver).to_string(),
+                variant: Some(variant_code(dialect.variant())),
+                schema: Some(req.schema.clone()),
+                sql: sql.clone(),
+                elapsed_ms: Some(started.elapsed().as_millis() as u64),
+                rows: result.as_ref().ok().copied(),
+                error: result.as_ref().err().map(ToString::to_string),
+            });
+            report(&self.sessions.policy(), &ctx, sql, &result).await;
+            if let Err(e) = result {
+                outcome = Err(e);
+                break;
+            }
+        }
+        let _ = conn.close().await;
         self.metadata.cache().invalidate(&profile.id, Some(&req.schema));
-        result.map(|_| ())
+        outcome
     }
 }
 
@@ -725,6 +779,7 @@ mod tests {
             renames: Renames::default(),
             rebuild: false,
             fingerprint: None,
+            recycle: None,
         }
     }
 

@@ -509,6 +509,7 @@ async fn gbase8s_key_modify_keeps_constraints() {
         renames: Renames::default(),
         rebuild: false,
         fingerprint: Some(t.fingerprint.clone()),
+        recycle: None,
     };
     let p = s.preview_design(&live.profile_id, &req).await.unwrap();
     assert_eq!(p.warnings.len(), 1, "{p:?}");
@@ -1785,6 +1786,7 @@ async fn design_flow(env: &str) {
                 renames,
                 rebuild,
                 fingerprint,
+                recycle: None,
             }
         };
     let apply = |req: DesignRequest| async move {
@@ -2711,6 +2713,7 @@ async fn gbase8a_design() {
         renames: Renames::default(),
         rebuild: false,
         fingerprint,
+        recycle: None,
     };
 
     // 做不到的设置
@@ -3256,4 +3259,118 @@ mod sqlite {
         let err = service.test_connection(input, "").await.unwrap_err();
         assert!(matches!(err, Error::DriverUnavailable { .. }), "{err:?}");
     }
+}
+
+/// 删表和回收站（GoldenDB 开着回收站时，回收站里的旧副本占着检查约束名）：删表前的检查、三种处理、
+/// 编辑器里报 3822 时的提示、带外键的表不进回收站、重建时同样的冲突。
+async fn recyclebin_flow(env: &str) {
+    use datluma_dialect::RecycleChoice;
+    use datluma_service::DropTableRequest;
+    let Some(live) = setup(env).await else { return };
+    let live = &live;
+    let s = &live.service;
+    let pid = &live.profile_id;
+    let id = s.open_session(pid).await.unwrap().id;
+    let ck = format!("ck_rb_{}", std::time::SystemTime::UNIX_EPOCH.elapsed().unwrap().as_secs());
+    let create = format!("CREATE TABLE rb_t (id INT PRIMARY KEY, a INT, CONSTRAINT {ck} CHECK (a >= 0))");
+    let req = |name: &str, recycle| DropTableRequest {
+        catalog: None,
+        schema: live.schema.clone(),
+        name: name.into(),
+        recycle,
+    };
+    let count = |sql: String| async move { text(&first_value(&live.run(id, &sql).await)).unwrap() };
+    // 回收站里还带着这个约束的旧副本个数
+    let bins_with_ck = || {
+        count(format!(
+            "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = 'recyclebin' AND CONSTRAINT_NAME = '{ck}'"
+        ))
+    };
+
+    live.run(id, &create).await;
+    let c = s.drop_table_check(pid, &req("rb_t", None)).await.unwrap();
+    assert!(c.recyclebin && !c.skips_recyclebin && c.conflicts.is_empty(), "{env}：{c:?}");
+    s.drop_table(pid, &req("rb_t", None)).await.unwrap();
+
+    // 再建同名表：回收站里的旧副本占着约束名，直接删报 3822，编辑器里附带说明
+    live.run(id, &create).await;
+    let c = s.drop_table_check(pid, &req("rb_t", None)).await.unwrap();
+    assert_eq!(c.conflicts.len(), 1, "{env}：{c:?}");
+    assert_eq!(
+        (c.conflicts[0].constraint.as_str(), c.conflicts[0].original_table.as_deref()),
+        (ck.as_str(), Some("rb_t"))
+    );
+    let e = s.drop_table(pid, &req("rb_t", None)).await.unwrap_err();
+    assert!(matches!(&e, Error::Sql { code, .. } if code == "3822"), "{e:?}");
+    let events = live.submit(id, ExecRequest::new("DROP TABLE rb_t")).await;
+    assert!(
+        events.iter().any(|e| matches!(e, SessionEvent::Message { text } if text.contains("recyclebin"))),
+        "{events:?}"
+    );
+
+    // 1. 去掉旧副本上的同名约束：旧副本留着（不再带约束），当前表带着约束进回收站
+    s.drop_table(pid, &req("rb_t", Some(RecycleChoice::DropConstraints))).await.unwrap();
+    assert_eq!(bins_with_ck().await, "1", "{env}");
+    // 2. 清除旧副本
+    live.run(id, &create).await;
+    assert_eq!(s.drop_table_check(pid, &req("rb_t", None)).await.unwrap().conflicts.len(), 1);
+    s.drop_table(pid, &req("rb_t", Some(RecycleChoice::PurgeOld))).await.unwrap();
+    assert_eq!(bins_with_ck().await, "1", "{env}：旧副本清掉了，刚删的这份进了回收站");
+    // 3. 当前表不进回收站
+    live.run(id, &create).await;
+    s.drop_table(pid, &req("rb_t", Some(RecycleChoice::PurgeCurrent))).await.unwrap();
+    assert_eq!(bins_with_ck().await, "1", "{env}：彻底删除的不进回收站");
+
+    // 重建：删旧表时同样撞名，预览列出冲突，默认去掉旧副本上的同名约束
+    live.run(id, &create).await;
+    let t = s.design_table(pid, None, &live.schema, "rb_t").await.unwrap();
+    let mut draft = t.table.clone();
+    let a = draft.columns.remove(1);
+    draft.columns.insert(0, a);
+    let design = |recycle| DesignRequest {
+        catalog: None,
+        schema: live.schema.clone(),
+        name: Some("rb_t".into()),
+        draft: draft.clone(),
+        renames: Renames::default(),
+        rebuild: true,
+        fingerprint: Some(t.fingerprint.clone()),
+        recycle,
+    };
+    let p = s.preview_design(pid, &design(None)).await.unwrap();
+    assert!(p.rebuild.active && p.rebuild.refused.is_none(), "{env}：{p:?}");
+    assert_eq!(p.rebuild.bin_conflicts.len(), 1, "{env}：{:?}", p.rebuild.bin_conflicts);
+    let task = s.start_design(pid, design(None)).await.unwrap();
+    let st = wait_task(s, &task).await;
+    assert_eq!(st.state, TaskState::Done, "{env}：{st:?}");
+    assert_eq!(bins_with_ck().await, "1", "{env}：重建前去掉了旧副本的约束，旧表带着约束进了回收站");
+    s.drop_table(pid, &req("rb_t", Some(RecycleChoice::PurgeCurrent))).await.unwrap();
+
+    // 带外键的表在 GoldenDB 上不进回收站
+    live.run(id, "CREATE TABLE rb_par (id INT PRIMARY KEY)").await;
+    live.run(id, "CREATE TABLE rb_ch (id INT PRIMARY KEY, pid INT, CONSTRAINT fk_rb FOREIGN KEY (pid) REFERENCES rb_par (id))").await;
+    let c = s.drop_table_check(pid, &req("rb_ch", None)).await.unwrap();
+    assert!(c.skips_recyclebin, "{env}：{c:?}");
+    s.drop_table(pid, &req("rb_ch", None)).await.unwrap();
+    s.drop_table(pid, &req("rb_par", Some(RecycleChoice::PurgeCurrent))).await.unwrap();
+
+    // 清理回收站里这次留下的 rb_t 副本
+    let events = live
+        .run(id, "SELECT NEW_TABLE_NAME FROM information_schema.RECYCLEBIN WHERE ORIG_TABLE_NAME = 'rb_t'")
+        .await;
+    let bins: Vec<String> = events
+        .iter()
+        .filter_map(|e| if let SessionEvent::Rows { rows } = e { Some(rows.clone()) } else { None })
+        .flatten()
+        .filter_map(|r| text(&r[0]))
+        .collect();
+    for b in bins {
+        live.submit(id, ExecRequest::new(format!("DROP TABLE `recyclebin`.{b} PURGE"))).await;
+    }
+    s.sessions.close(id, false).await.unwrap();
+}
+
+#[tokio::test]
+async fn goldendb_my_recyclebin() {
+    recyclebin_flow("DATLUMA_TEST_GOLDENDB_MY_URL").await;
 }

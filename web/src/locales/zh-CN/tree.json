@@ -90,7 +90,11 @@
     "content": "表结构和全部数据都会被删除，无法撤销。",
     "typeName": "这是生产环境，输入表名 {{name}} 确认：",
     "ok": "删除表",
-    "done": "已删除表 {{name}}"
+    "done": "已删除表 {{name}}",
+    "binOn": "回收站已开启：删除后表会进回收站，之后可以恢复。",
+    "purge": "彻底删除（不进回收站，无法恢复）",
+    "skipsBin": "这张表带外键，GoldenDB 删除时不会把它放进回收站，删除后无法恢复。",
+    "checking": "正在检查回收站…"
   },
   "delete": {
     "title": "删除连接「{{name}}」？",
@@ -156,5 +160,14 @@
     "typeName": "这是生产环境，输入名称 {{name}} 确认：",
     "created": "已新建 {{name}}",
     "dropped": "已删除 {{name}}"
+  },
+  "recycle": {
+    "conflictTitle": "回收站里有同名的检查约束",
+    "conflictDesc": "回收站里的旧副本带着同名的检查约束，直接删除会失败。请选择处理方式：",
+    "item": "{{bin}}（原表 {{table}}，{{at}} 删除）：约束 {{constraint}}",
+    "itemNoOrigin": "{{bin}}：约束 {{constraint}}",
+    "drop_constraints": "去掉旧副本上的同名约束（旧副本的数据保留）",
+    "purge_old": "彻底清除回收站里的旧副本",
+    "purge_current": "这张表不进回收站，直接彻底删除"
   }
 }

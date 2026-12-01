@@ -7,7 +7,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useApi } from '../../app/context'
-import { type DesignRequest, type Profile, schemaLabel } from '../../shared/api'
+import { type DesignRequest, type Profile, type RecycleChoice, schemaLabel } from '../../shared/api'
+import RecycleConflicts from '../tree/RecycleConflicts'
 import { useQueryActions } from '../editor/actions'
 import SqlBox from './SqlBox'
 import { describeChange, scriptOf } from './summary'
@@ -22,12 +23,15 @@ interface Props {
   onStarted(taskId: string): void
 }
 
-export default function SaveDialog({ profile, request, onRebuild, onReload, onClose, onStarted }: Props) {
+export default function SaveDialog({ profile, request: draftRequest, onRebuild, onReload, onClose, onStarted }: Props) {
   const api = useApi()
   const { t } = useTranslation()
   const { message } = App.useApp()
   const { openSql } = useQueryActions()
   const [starting, setStarting] = useState(false)
+  // 重建删旧表时和回收站撞名的处理（只有 GoldenDB 会撞）；没有冲突时后端不理会这个选择
+  const [recycle, setRecycle] = useState<RecycleChoice>('drop_constraints')
+  const request: DesignRequest = { ...draftRequest, recycle }
   const { data: p, error, isFetching } = useQuery({
     queryKey: ['design-save', profile.id, JSON.stringify(request)],
     queryFn: () => api.previewDesign(profile.id, request),
@@ -121,6 +125,14 @@ export default function SaveDialog({ profile, request, onRebuild, onReload, onCl
               type="warning"
               message={t('design.sql.rebuild')}
               description={p.rebuild.reasons.length ? p.rebuild.reasons.join(' · ') : undefined}
+            />
+          )}
+          {p.rebuild.active && p.rebuild.bin_conflicts.length > 0 && (
+            <RecycleConflicts
+              conflicts={p.rebuild.bin_conflicts}
+              value={recycle}
+              onChange={setRecycle}
+              choices={['drop_constraints', 'purge_old', 'purge_current']}
             />
           )}
           {[...p.warnings, ...p.confirm].map((w) => (

@@ -1130,6 +1130,29 @@ export interface DesignRequest {
   renames: DesignRenames
   rebuild: boolean
   fingerprint: string | null
+  /** 重建删旧表时和回收站撞名的处理；不给时后端按 drop_constraints。 */
+  recycle?: RecycleChoice | null
+}
+
+/** 删表时怎么对待回收站：去掉旧副本上的同名约束、清除旧副本、当前表直接彻底删除。 */
+export type RecycleChoice = 'drop_constraints' | 'purge_old' | 'purge_current'
+
+/** 回收站里和要删的表撞名的一个约束（只有 GoldenDB 会撞）。 */
+export interface BinConflict {
+  bin_table: string
+  constraint: string
+  original_schema: string | null
+  original_table: string | null
+  dropped_at: string | null
+}
+
+/** 删表前的检查。 */
+export interface DropCheck {
+  /** 回收站开着：可以选"彻底删除"。 */
+  recyclebin: boolean
+  /** 这张表删了不进回收站（GoldenDB 带外键的表）。 */
+  skips_recyclebin: boolean
+  conflicts: BinConflict[]
 }
 
 export type TableChange =
@@ -1166,7 +1189,7 @@ export interface DesignPreview {
   errors: DesignIssue[]
   changes: TableChange[]
   statements: DesignStep[]
-  rebuild: { reasons: string[]; active: boolean; refused: string | null }
+  rebuild: { reasons: string[]; active: boolean; refused: string | null; bin_conflicts: BinConflict[] }
   warnings: string[]
   transactional: boolean
   denied: string | null
@@ -1648,9 +1671,14 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
     previewDesign: (id: string, req: DesignRequest) =>
       request<DesignPreview>('POST', `${p(id)}/design/preview`, withCatalog(req)),
     /** 删除表：语句由后端生成，执行前过执行策略。 */
-    dropTable: (id: string, schema: string, name: string) => {
+    dropTable: (id: string, schema: string, name: string, recycle: RecycleChoice | null = null) => {
       const s = splitCatalog(schema)
-      return request<null>('POST', `${p(id)}/design/drop`, { catalog: s.catalog ?? null, schema: s.schema, name })
+      return request<null>('POST', `${p(id)}/design/drop`, { catalog: s.catalog ?? null, schema: s.schema, name, recycle })
+    },
+    /** 删表前的检查：回收站是否打开、会不会和回收站里的旧副本撞名。 */
+    dropTableCheck: (id: string, schema: string, name: string) => {
+      const s = splitCatalog(schema)
+      return request<DropCheck>('POST', `${p(id)}/design/drop/check`, { catalog: s.catalog ?? null, schema: s.schema, name })
     },
     applyDesign: async (id: string, req: DesignRequest) =>
       (await request<{ id: string }>('POST', `${p(id)}/design/apply`, withCatalog(req))).id,

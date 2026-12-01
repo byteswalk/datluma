@@ -90,7 +90,11 @@
     "content": "The table and all its data will be deleted. This cannot be undone.",
     "typeName": "This is a production connection. Type the table name {{name}} to confirm:",
     "ok": "Drop table",
-    "done": "Dropped table {{name}}"
+    "done": "Dropped table {{name}}",
+    "binOn": "The recycle bin is on: the dropped table goes there and can be restored later.",
+    "purge": "Drop permanently (skip the recycle bin; cannot be restored)",
+    "skipsBin": "This table has foreign keys, so GoldenDB will not keep it in the recycle bin. It cannot be restored after the drop.",
+    "checking": "Checking the recycle bin…"
   },
   "delete": {
     "title": "Delete connection \"{{name}}\"?",
@@ -156,5 +160,14 @@
     "typeName": "This is a production connection. Type the name {{name}} to confirm:",
     "created": "Created {{name}}",
     "dropped": "Dropped {{name}}"
+  },
+  "recycle": {
+    "conflictTitle": "The recycle bin has a check constraint with the same name",
+    "conflictDesc": "An older copy in the recycle bin has a check constraint with the same name, so a plain drop fails. Choose how to handle it:",
+    "item": "{{bin}} (table {{table}}, dropped {{at}}): constraint {{constraint}}",
+    "itemNoOrigin": "{{bin}}: constraint {{constraint}}",
+    "drop_constraints": "Drop the same-named constraints from the old copy (its data is kept)",
+    "purge_old": "Purge the old copy from the recycle bin",
+    "purge_current": "Skip the recycle bin and drop this table permanently"
   }
 }

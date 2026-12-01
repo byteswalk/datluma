@@ -25,6 +25,7 @@ mod path_tests;
 mod policy;
 mod privilege;
 mod profile;
+mod recycle;
 mod registry;
 mod secret;
 mod service;
@@ -38,6 +39,7 @@ pub use changes::ChangeSet;
 pub use compare::{
     CompareRequest, CompareResult, CompareSideRef, ModelWriteInfo, SyncPreview, SyncRequest, SyncStarted,
 };
+pub use recycle::DropCheck;
 pub use design::{
     DesignPreview, DesignRequest, DesignTable, DropTableRequest, PreviewStatement, RebuildInfo,
 };

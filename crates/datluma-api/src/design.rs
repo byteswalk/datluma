@@ -59,3 +59,12 @@ pub async fn drop_table(
     s.service.drop_table(&id, &req).await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+/// 删表前的检查：回收站是否打开、会不会和回收站里的旧副本撞名（界面据此给出选项）。
+pub async fn drop_table_check(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<DropTableRequest>,
+) -> ApiResult<Json<datluma_service::DropCheck>> {
+    Ok(Json(s.service.drop_table_check(&id, &req).await?))
+}

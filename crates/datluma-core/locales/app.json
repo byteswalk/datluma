@@ -184,6 +184,14 @@
     "zh-CN": "除表空间外的存储参数不会保留",
     "en": "Storage parameters other than the tablespace are not kept"
   },
+  "session.recyclebin_conflict": {
+    "zh-CN": "GoldenDB 开着回收站：删表和清空表时，表会连同约束挪进回收站，而回收站里已有一份旧副本带着同名的检查约束。可以先去掉旧副本上的约束（ALTER TABLE recyclebin.<回收站表名> DROP CHECK <约束名>），或彻底清除旧副本（DROP TABLE recyclebin.<回收站表名> PURGE），也可以用 DROP TABLE … PURGE 让这张表不进回收站。回收站表名可在 information_schema.RECYCLEBIN 中按原表名查到；从对象树删除表时会自动给出这些选项。",
+    "en": "GoldenDB's recycle bin is on: DROP and TRUNCATE move the table there with its constraints, and an older copy in the bin already has a check constraint with the same name. Drop that constraint from the old copy (ALTER TABLE recyclebin.<bin table> DROP CHECK <name>), purge the old copy (DROP TABLE recyclebin.<bin table> PURGE), or skip the bin with DROP TABLE … PURGE. information_schema.RECYCLEBIN maps original names to bin tables; dropping a table from the object tree offers these choices."
+  },
+  "session.truncate_renames_checks": {
+    "zh-CN": "GoldenDB 开着回收站时，清空表会把旧数据连同原约束挪进回收站，表上的检查约束随之改成系统生成的名字（如 表名_chk_1）。",
+    "en": "With GoldenDB's recycle bin on, TRUNCATE moves the old rows and the original constraints into the bin, and the table's check constraints get system-generated names (such as table_chk_1)."
+  },
   "design.rebuild.trigger_ddl_missing": {
     "zh-CN": "读不到触发器（%{triggers}）的定义，重建后无法建回；请先手工处理",
     "en": "The definition of trigger(s) %{triggers} cannot be read, so the rebuild could not recreate them. Deal with them by hand first"

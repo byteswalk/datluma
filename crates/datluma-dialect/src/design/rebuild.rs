@@ -11,7 +11,7 @@ use serde::Serialize;
 use super::diff::same_type;
 use super::{Diff, Renames, TableChange as C};
 use crate::meta::{DependentView, Grant, ReferencingKey, TableStorage};
-use crate::{Dialect, Family, Variant};
+use crate::{BinConflict, Dialect, Family, RecycleChoice, Variant};
 
 /// 生成重建脚本需要的依赖信息，由服务层读取。
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -24,6 +24,10 @@ pub struct RebuildContext {
     pub storage: TableStorage,
     /// 本表触发器的完整 DDL。
     pub triggers: Vec<String>,
+    /// 删旧表时会和回收站撞名的约束（只有 GoldenDB，见 `recycle.rs`）。
+    pub bin_conflicts: Vec<BinConflict>,
+    /// 用户在预览里对回收站的选择；有冲突而没选时按"去掉旧副本上的同名约束"。
+    pub recycle: Option<RecycleChoice>,
 }
 
 /// 脚本的一步。
@@ -347,6 +351,18 @@ impl Dialect {
             });
         }
 
+        // 回收站冲突：在不能取消的那一步之前处理，失败时旧表原封不动
+        let choice = match ctx.recycle {
+            Some(c) => Some(c),
+            None if !ctx.bin_conflicts.is_empty() => Some(RecycleChoice::DropConstraints),
+            None => None,
+        };
+        if let Some(c) = choice.filter(|_| !ctx.bin_conflicts.is_empty()) {
+            for s in self.resolve_bin_conflicts(&ctx.bin_conflicts, c) {
+                steps.push(RebuildStep::Sql { sql: s });
+            }
+        }
+
         // 5. 删除旧表，新表改回原名
         let drop_at = steps.len();
         let mut sql = |s: String| steps.push(RebuildStep::Sql { sql: s });
@@ -356,7 +372,13 @@ impl Dialect {
                 sql(format!("DROP TRIGGER {}", self.qualified(Some(schema), &t.name)));
             }
         }
-        sql(format!("DROP TABLE {q}"));
+        if choice == Some(RecycleChoice::PurgeCurrent) && self.recyclebin_sql().is_some() {
+            for s in self.purge_table_sql(schema, name) {
+                sql(s);
+            }
+        } else {
+            sql(format!("DROP TABLE {q}"));
+        }
         sql(self.rename_table_sql(schema, &tmp, name)?);
         // SQL Server：新表上的默认值约束按临时表名命名（约束名在 schema 内不能重复），改回按原表名命名，
         // 否则下次重建同一张表时会重名
@@ -539,6 +561,8 @@ mod tests {
                 clustered: None,
             },
             triggers: vec![trigger.into()],
+            bin_conflicts: vec![],
+            recycle: None,
         }
     }
 
@@ -726,6 +750,49 @@ mod tests {
                 .unwrap(),
             RebuildOutcome::Refused { reason: msg!("design.rebuild.trigger_ddl_missing", triggers = "trg") }
         );
+    }
+
+    #[test]
+    fn recycle_bin_conflicts_are_handled_before_the_drop() {
+        let orig = table(["BIGINT", "VARCHAR(20)", "DECIMAL(10,2)"]);
+        let (draft, renames) = moved(&orig, "VARCHAR(50)");
+        let d = Dialect::new(Variant::GoldenDb);
+        let conflict = BinConflict {
+            bin_table: "bin_7".into(),
+            constraint: "ck_a".into(),
+            original_schema: None,
+            original_table: None,
+            dropped_at: None,
+        };
+        let script = |recycle| {
+            let c = RebuildContext { bin_conflicts: vec![conflict.clone()], recycle, ..ctx("shop", "") };
+            let RebuildOutcome::Script(r) = d.rebuild("shop", &orig, &draft, &renames, &c).unwrap() else {
+                panic!()
+            };
+            let sqls: Vec<String> = r
+                .steps
+                .iter()
+                .filter_map(|s| match s {
+                    RebuildStep::Sql { sql } => Some(sql.clone()),
+                    _ => None,
+                })
+                .collect();
+            let at = match &r.steps[r.drop_at] {
+                RebuildStep::Sql { sql } => sql.clone(),
+                s => panic!("{s:?}"),
+            };
+            (sqls, at)
+        };
+        // 没选按默认：去掉旧副本的同名约束，排在不能取消的那一步之前
+        let (sqls, at) = script(None);
+        let fix = sqls.iter().position(|s| s == "ALTER TABLE `recyclebin`.bin_7 DROP CHECK ck_a").unwrap();
+        let drop = sqls.iter().position(|s| s == &at).unwrap();
+        assert!(fix < drop && at == "DROP TABLE shop.orders", "{sqls:?}");
+        let (sqls, _) = script(Some(RecycleChoice::PurgeOld));
+        assert!(sqls.contains(&"DROP TABLE `recyclebin`.bin_7 PURGE".to_string()), "{sqls:?}");
+        let (sqls, at) = script(Some(RecycleChoice::PurgeCurrent));
+        assert_eq!(at, "DROP TABLE shop.orders PURGE");
+        assert!(!sqls.iter().any(|s| s.contains("recyclebin")), "{sqls:?}");
     }
 
     #[test]
