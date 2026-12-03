@@ -13,6 +13,10 @@ export interface ChangePreviewProps {
   onExecute(): void
 }
 
+/** 从文件载入的大字段写成字面量会很长：预览里每个长字面量只留开头。 */
+const shorten = (sql: string) =>
+  sql.length < 4000 ? sql : sql.replace(/([0-9A-Fa-f]{200})[0-9A-Fa-f]{200,}/g, (_, head: string) => `${head}…`)
+
 export default function ChangePreview({ statements, prod, busy, onCancel, onOpenInTab, onExecute }: ChangePreviewProps) {
   const { t } = useTranslation()
   return (
@@ -35,7 +39,7 @@ export default function ChangePreview({ statements, prod, busy, onCancel, onOpen
     >
       {prod && <Alert type="error" showIcon title={t('editor.data.edit.prodWarning')} style={{ marginBottom: 12 }} />}
       <pre className="confirm-sql" style={{ maxHeight: 420 }}>
-        {(statements ?? []).map((s) => `${s.sql};`).join('\n')}
+        {(statements ?? []).map((s) => `${shorten(s.sql)};`).join('\n')}
       </pre>
     </Modal>
   )

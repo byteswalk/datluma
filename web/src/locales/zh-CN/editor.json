@@ -127,7 +127,10 @@
       "cancel": "取消",
       "applied": "已提交 {{count}} 条语句",
       "noSession": "数据还没有读取，请先刷新",
-      "emptyIsNull": "此库空串按 NULL 存储"
+      "emptyIsNull": "此库空串按 NULL 存储",
+      "viewCell": "查看 / 另存为文件…",
+      "loadFile": "从文件载入…",
+      "loaded": "已载入 {{name}}（{{size}}），提交后写入"
     },
     "import": "导入",
     "design": "设计表",

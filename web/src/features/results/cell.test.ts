@@ -26,6 +26,8 @@ describe('单元格查看', () => {
   it('十六进制视图：二进制按 base64 解码，文本按 UTF-8', () => {
     expect(Array.from(cellBytes({ t: 'bytes', v: btoa('\x00\xffA') }))).toEqual([0, 255, 65])
     expect(Array.from(cellBytes({ t: 'string', v: '数' }))).toEqual([0xe6, 0x95, 0xb0])
+    const lob = { binary: true, preview: btoa('PNG'), total_len: 100000, truncated: true }
+    expect(Array.from(cellBytes({ t: 'lob', v: lob }))).toEqual([0x89, 0x50, 0x4e, 0x47])
     const dump = hexDump(new TextEncoder().encode('Hello, DATLUMA 数览!'))
     expect(dump.split('\n')[0]).toBe('00000000  48 65 6c 6c 6f 2c 20 44 41 54 4c 55 4d 41 20 e6  |Hello, DATLUMA .|')
     expect(dump.split('\n')).toHaveLength(2)

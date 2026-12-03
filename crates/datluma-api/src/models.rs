@@ -190,6 +190,23 @@ pub async fn save_script(State(s): State<AppState>, Json(b): Json<ScriptBody>) -
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+pub struct SavePath {
+    path: PathBuf,
+}
+
+/// 桌面程序：把请求体原样写到"另存为"选的路径（单元格另存为文件）。
+pub async fn save_file(
+    State(s): State<AppState>,
+    Query(q): Query<SavePath>,
+    body: axum::body::Bytes,
+) -> ApiResult<StatusCode> {
+    local_only(&s)?;
+    std::fs::write(&q.path, &body)
+        .map_err(|e| Error::internal(msg!("model.io_failed", path = q.path.display(), error = e)))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// 同步：目标是库时返回任务 id（201），目标是模型时直接写回（200，`task` 为 null）。
 pub async fn sync(
     State(s): State<AppState>,

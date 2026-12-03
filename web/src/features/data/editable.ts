@@ -6,6 +6,8 @@ import { type Logical, editableKind } from './parse'
 export interface EditColumn {
   /** 能否编辑：表中有这一列、不是生成列、不是二进制或大字段类型。 */
   editable: boolean
+  /** 二进制或大字段列：不能在表格里输入，但能从文件载入。 */
+  binary: boolean
   logical: Logical
 }
 
@@ -25,7 +27,8 @@ export function editInfo(resultColumns: string[], table: TableInfo): EditInfo {
   const columns = resultColumns.map((name) => {
     const c = byName.get(name)
     const logical = (c?.data_type.logical ?? { kind: 'other' }) as Logical
-    return { editable: !!c && !c.generated && editableKind(logical), logical }
+    const writable = !!c && !c.generated
+    return { editable: writable && editableKind(logical), binary: writable && !editableKind(logical), logical }
   })
   const find = (names: string[]) => {
     const idx = names.map((n) => resultColumns.indexOf(n))

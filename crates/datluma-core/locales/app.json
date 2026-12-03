@@ -2364,6 +2364,14 @@
     "zh-CN": "AI 设置由管理员统一配置，不能在这里修改",
     "en": "AI settings are managed by the administrator and cannot be changed here"
   },
+  "cell.no_key": {
+    "zh-CN": "这张表没有主键或非空唯一键，无法定位这一行",
+    "en": "The table has no primary key or non-null unique key to identify the row"
+  },
+  "cell.row_gone": {
+    "zh-CN": "这一行已不存在（可能已被修改或删除），请刷新后重试",
+    "en": "The row no longer exists (it may have been changed or deleted). Refresh and try again"
+  },
   "mcp.one_statement": {
     "zh-CN": "一次只能执行一条语句",
     "en": "Only one statement can be run at a time"

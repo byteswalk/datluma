@@ -394,6 +394,14 @@ function changeBody(set: ChangeSet) {
   return { ...set, schema: s.schema, catalog: s.catalog ?? null }
 }
 
+/** 要读完整内容的单元格：表、列、行标识。 */
+export interface CellRef {
+  schema: string
+  table: string
+  column: string
+  key: Record<string, unknown>
+}
+
 /** 改动集的执行结果：失败时已整体回滚，`failed.index` 是失败的改动序号。 */
 export interface ApplyOutcome {
   applied: number
@@ -1518,6 +1526,23 @@ export interface AiAskResponse {
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>
 
 export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o)) {
+  /** 收发原始字节的请求（单元格内容）：出错时按 JSON 错误体抛出。 */
+  async function binary(method: string, path: string, body: BodyInit | undefined, json: boolean): Promise<Response> {
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}`, 'Accept-Language': currentLang() }
+    headers['Content-Type'] = json ? 'application/json' : 'application/octet-stream'
+    const resp = await fetchFn(`/api${path}`, { method, headers, body })
+    if (!resp.ok) {
+      const text = await resp.text()
+      let data = null
+      try {
+        data = text ? JSON.parse(text) : null
+      } catch {
+        data = null
+      }
+      throw new ApiError(resp.status, data ?? { kind: 'internal', message: `HTTP ${resp.status}` })
+    }
+    return resp
+  }
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}`, 'Accept-Language': currentLang() }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -1803,6 +1828,17 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
         .task,
     /** 桌面版：把同步脚本写到"另存为"选的 .sql 文件。 */
     saveScript: (path: string, text: string) => request<null>('POST', '/compare/script', { path, text }),
+    /** 单元格的完整内容（按行标识重新读）；NULL 为 null。 */
+    cellContent: async (id: string, c: CellRef): Promise<Uint8Array | null> => {
+      const s = splitCatalog(c.schema)
+      const body = JSON.stringify({ ...c, schema: s.schema, catalog: s.catalog ?? null })
+      const resp = await binary('POST', `${p(id)}/cell`, body, true)
+      return resp.status === 204 ? null : new Uint8Array(await resp.arrayBuffer())
+    },
+    /** 桌面程序：把字节写到本机路径。 */
+    saveFile: async (path: string, bytes: Uint8Array) => {
+      await binary('POST', `/files/save${q({ path })}`, bytes as BodyInit, false)
+    },
     // 设计规范检查（M7a）
     lintRulesets: () => request<LintRulesetSummary[]>('GET', '/lint/rulesets'),
     lintRuleset: (id: string) => request<LintRuleset>('GET', `/lint/rulesets/${encodeURIComponent(id)}`),

@@ -954,6 +954,23 @@ body {
   max-height: 320px;
   overflow: auto;
 }
+.cell-image {
+  height: 280px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: auto;
+}
+
+.cell-image img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
 .cell-view {
   height: 280px;
   margin: 0;

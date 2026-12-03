@@ -22,10 +22,14 @@ mod ws;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::middleware;
 use axum::routing::{delete, get, post, put};
 use datluma_service::Service;
 use tokio::net::TcpListener;
+
+/// 带大字段的请求体上限：大字段最多 256 MB，base64 后约 342 MB。
+const BIG_BODY: usize = 384 * 1024 * 1024;
 
 pub use ai::fix_provider;
 pub use error::{ApiError, status_of};
@@ -120,14 +124,20 @@ pub fn api_routes() -> Router<AppState> {
         .route("/profiles/{id}/privileges/apply", post(privileges::apply))
         .route("/profiles/{id}/privileges/preview_batch", post(privileges::preview_batch))
         .route("/profiles/{id}/privileges/apply_batch", post(privileges::apply_batch))
-        .route("/profiles/{id}/changes/preview", post(routes::preview_changes))
+        // 改动集可能带从文件载入的大字段（base64）：放宽默认的 2 MB 请求体上限
+        .route(
+            "/profiles/{id}/changes/preview",
+            post(routes::preview_changes).layer(DefaultBodyLimit::max(BIG_BODY)),
+        )
+        .route("/profiles/{id}/cell", post(routes::cell_content))
+        .route("/files/save", post(models::save_file).layer(DefaultBodyLimit::max(BIG_BODY)))
         .route("/profiles/{id}/design/caps", get(design::caps))
         .route("/profiles/{id}/design/table", get(design::table))
         .route("/profiles/{id}/design/preview", post(design::preview))
         .route("/profiles/{id}/design/apply", post(design::apply))
         .route("/profiles/{id}/design/drop", post(design::drop_table))
         .route("/profiles/{id}/design/drop/check", post(design::drop_table_check))
-        .route("/sessions/{id}/changes", post(routes::apply_changes))
+        .route("/sessions/{id}/changes", post(routes::apply_changes).layer(DefaultBodyLimit::max(BIG_BODY)))
         .route("/models", get(models::list).post(models::create))
         .route("/models/open", post(models::open))
         .route("/models/reverse", post(models::reverse))

@@ -43,9 +43,11 @@ export function prettyJson(c: CellValue): string | null {
   }
 }
 
-/** 单元格的字节：二进制值按 base64 解码，其他按 UTF-8 编码显示文本。 */
+/** 单元格的字节：二进制值和二进制大字段的预览按 base64 解码，其他按 UTF-8 编码显示文本。 */
 export function cellBytes(c: CellValue): Uint8Array {
   if (c.t === 'bytes' && typeof c.v === 'string') return Uint8Array.from(atob(c.v), (ch) => ch.charCodeAt(0))
+  // 二进制大字段的预览是前若干字节的 base64
+  if (c.t === 'lob' && (c.v as LobPreview).binary) return Uint8Array.from(atob((c.v as LobPreview).preview), (ch) => ch.charCodeAt(0))
   return new TextEncoder().encode(cellFullText(c))
 }
 

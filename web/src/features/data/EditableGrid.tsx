@@ -18,8 +18,10 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { type CellValue, type ResultSet, cellText } from '../../shared/exec'
+import CellViewer, { type ViewedCell } from '../results/CellViewer'
 import { columnWidth, useGridTheme } from '../results/ResultGrid'
-import { isNumeric } from '../results/cell'
+import { pickFileBytes, toBase64 } from '../results/blob'
+import { formatBytes, isNumeric } from '../results/cell'
 import { type ColumnComments, useHeaderComment } from '../results/headerComment'
 import { useNumericHeader } from '../results/numericHeader'
 import { shouldFetchMore } from '../results/results'
@@ -47,6 +49,8 @@ export interface EditableGridProps {
   comments?: ColumnComments
   /** 右键列头（数据标签的列筛选菜单）；at 是页面坐标。 */
   onHeaderMenu?(column: string, at: { x: number; y: number }): void
+  /** 按行标识重新读一个已加载单元格的完整内容（另存大字段）；表没有行标识时没有。 */
+  fetchCell?(row: number, col: number): Promise<Uint8Array | null>
 }
 
 const emptySelection: GridSelection = { columns: CompactSelection.empty(), rows: CompactSelection.empty() }
@@ -57,7 +61,7 @@ function truncated(v: CellValue | undefined): boolean {
 }
 
 export default function EditableGrid(props: EditableGridProps) {
-  const { result, waiting, onFetchMore, sort, onSort, columns, readOnly, edit, onEdit, failedRow, onSelectRows, comments, onHeaderMenu } = props
+  const { result, waiting, onFetchMore, sort, onSort, columns, readOnly, edit, onEdit, failedRow, onSelectRows, comments, onHeaderMenu, fetchCell } = props
   const { t } = useTranslation()
   const { message } = App.useApp()
   const theme = useGridTheme()
@@ -65,6 +69,7 @@ export default function EditableGrid(props: EditableGridProps) {
   const headerTip = useHeaderComment(result.columns, comments)
   const [selection, setSelection] = useState<GridSelection>(emptySelection)
   const [menu, setMenu] = useState<{ x: number; y: number; cell: Item } | null>(null)
+  const [viewed, setViewed] = useState<ViewedCell | null>(null)
   const loaded = result.rows.length
   const hasRows = loaded > 0
   const gridColumns: GridColumn[] = useMemo(
@@ -88,6 +93,11 @@ export default function EditableGrid(props: EditableGridProps) {
     row < loaded ? edit.updates[row]?.[col] : edit.inserts[row - loaded]?.[col]
   const canEdit = (row: number, col: number) =>
     !readOnly && columns[col]?.editable && !edit.deletes.includes(row) && !truncated(original(row, col))
+  const canLoad = (row: number, col: number) => !readOnly && columns[col]?.binary && !edit.deletes.includes(row)
+  const valueAt = (row: number, col: number): CellValue => {
+    const pending = pendingOf(row, col)
+    return pending && 'value' in pending ? pending.value : (original(row, col) ?? { t: 'null' })
+  }
 
   const getCellContent = ([col, row]: Item): GridCell => {
     const pending = pendingOf(row, col)
@@ -134,10 +144,18 @@ export default function EditableGrid(props: EditableGridProps) {
 
   const menuItems = menu
     ? [
-        { key: 'null', label: t('editor.data.edit.setNull'), disabled: !canEdit(menu.cell[1], menu.cell[0]) },
+        {
+          key: 'null',
+          label: t('editor.data.edit.setNull'),
+          disabled: !canEdit(menu.cell[1], menu.cell[0]) && !canLoad(menu.cell[1], menu.cell[0]),
+        },
         { key: 'undoCell', label: t('editor.data.edit.undoCell'), disabled: !pendingOf(menu.cell[1], menu.cell[0]) },
         { key: 'undoRow', label: t('editor.data.edit.undoRow') },
         { type: 'divider' as const },
+        { key: 'view', label: t('editor.data.edit.viewCell') },
+        ...(columns[menu.cell[0]]?.binary
+          ? [{ key: 'load', label: t('editor.data.edit.loadFile'), disabled: !canLoad(menu.cell[1], menu.cell[0]) }]
+          : []),
         { key: 'copy', label: t('editor.data.edit.copyCell') },
         { key: 'delete', label: t('editor.data.edit.deleteRows'), danger: true, disabled: readOnly },
       ]
@@ -151,7 +169,22 @@ export default function EditableGrid(props: EditableGridProps) {
     else if (key === 'undoCell') onEdit(undoCell(edit, loaded, row, col))
     else if (key === 'undoRow') onEdit(undoRow(edit, loaded, row))
     else if (key === 'delete') onEdit(deleteRows(edit, loaded, rowsOf(selection, row)))
-    else if (key === 'copy') {
+    else if (key === 'view') {
+      // 改过的单元格看改后的值；没改过的已加载单元格才去库里读完整内容
+      const changed = pendingOf(row, col) !== undefined
+      setViewed({
+        column: result.columns[col].name,
+        row: row + 1,
+        value: valueAt(row, col),
+        fetchFull: fetchCell && row < loaded && !changed ? () => fetchCell(row, col) : undefined,
+      })
+    } else if (key === 'load') {
+      void pickFileBytes().then((f) => {
+        if (!f) return
+        set(row, col, { value: { t: 'bytes', v: toBase64(f.bytes) } })
+        message.success(t('editor.data.edit.loaded', { name: f.name, size: formatBytes(f.bytes.length) }))
+      })
+    } else if (key === 'copy') {
       const cell = getCellContent([col, row])
       void navigator.clipboard.writeText(cell.kind === GridCellKind.Text ? cell.data : '')
     }
@@ -230,6 +263,7 @@ export default function EditableGrid(props: EditableGridProps) {
         <span style={{ position: 'fixed', left: menu?.x ?? 0, top: menu?.y ?? 0, width: 1, height: 1 }} />
       </Dropdown>
       {headerTip.tip}
+      <CellViewer cell={viewed} onClose={() => setViewed(null)} />
     </>
   )
 }

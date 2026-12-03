@@ -53,7 +53,11 @@
     "copied": "Copied",
     "copyFailed": "Copy failed",
     "text": "Text",
-    "hex": "Hex"
+    "hex": "Hex",
+    "image": "Image",
+    "save": "Save as file",
+    "saved": "Saved",
+    "savedPreview": "Saved, but only the preview: query results load just the start of large values. Save from the data tab to get the full content"
   },
   "export": {
     "button": "Export",

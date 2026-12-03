@@ -346,6 +346,17 @@ export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: P
                     onSelectRows={setSelectedRows}
                     comments={comments}
                     onHeaderMenu={profile ? onHeaderMenu : undefined}
+                    fetchCell={
+                      info.key
+                        ? (row, col) =>
+                            api.cellContent(tab.profileId, {
+                              schema: data.schema,
+                              table: data.object,
+                              column: r.columns[col].name,
+                              key: Object.fromEntries(info.key!.map((k) => [r.columns[k].name, r.rows[row][k]])),
+                            })
+                        : undefined
+                    }
                   />
                 )
               : undefined

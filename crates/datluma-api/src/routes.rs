@@ -12,9 +12,9 @@ use datluma_dialect::meta::{MetaKey, ObjectInfo, SchemaInfo};
 use datluma_dialect::{DdlKind, Relation};
 use datluma_driver::DriverId;
 use datluma_service::{
-    ApplyOutcome, ChangeSet, DataOrder, DriverStatus, Favorite, FavoritePatch, GenerateKind, HistoryItem,
-    HistoryQuery, NewFavorite, ObjectKind, Profile, ProfileInput, SearchHit, SecretStatus, ServerSummary,
-    SessionId, SessionInfo,
+    ApplyOutcome, CellRequest, ChangeSet, DataOrder, DriverStatus, Favorite, FavoritePatch, GenerateKind,
+    HistoryItem, HistoryQuery, NewFavorite, ObjectKind, Profile, ProfileInput, SearchHit, SecretStatus,
+    ServerSummary, SessionId, SessionInfo,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -741,6 +741,21 @@ pub async fn preview_changes(
 ) -> ApiResult<Json<Vec<Value>>> {
     let statements = s.service.preview_changes(&id, &set).await?;
     Ok(Json(statements.into_iter().map(|st| json!({ "index": st.index, "sql": st.preview })).collect()))
+}
+
+/// 一个单元格的完整内容（数据标签里另存大字段），按原始字节返回；NULL 返回 204。
+pub async fn cell_content(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<CellRequest>,
+) -> ApiResult<axum::response::Response> {
+    use axum::response::IntoResponse;
+    Ok(match s.service.cell_content(&id, &req).await? {
+        Some(bytes) => {
+            ([(axum::http::header::CONTENT_TYPE, "application/octet-stream")], bytes).into_response()
+        }
+        None => StatusCode::NO_CONTENT.into_response(),
+    })
 }
 
 /// 在会话中执行改动集。失败时整体回滚，结果中 `failed` 带失败的改动序号和错误（仍是 200）。
