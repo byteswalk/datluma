@@ -16,6 +16,7 @@ import {
   switchDriver,
   switchProduct,
   toProfileInput,
+  usesNetworkSecret,
   validate,
 } from './form'
 
@@ -295,5 +296,26 @@ describe('SSH 隧道', () => {
     const f = { ...emptyForm(), name: 'x', user: 'u', ssh: true, sshPort: 0, sshAuth: 'key' as const }
     expect(Object.keys(validate(f)).sort()).toEqual(['sshHost', 'sshKey', 'sshPort', 'sshUser'])
     expect(validate({ ...f, sshHost: 'j', sshPort: 22, sshUser: 'o', sshKey: '/k' })).toEqual({})
+  })
+})
+
+describe('代理', () => {
+  it('选了才放进 options，用户名可不填，读回一致', () => {
+    const f = { ...emptyForm(), name: 'x', host: 'db', user: 'u', environment: 'dev' as const }
+    expect(usesNetworkSecret(f)).toBe(false)
+    const on = { ...f, proxy: 'http' as const, proxyHost: ' p ', proxyPort: 3128 }
+    expect(usesNetworkSecret(on)).toBe(true)
+    const input = toProfileInput(on)
+    expect(input.options).toEqual({ proxy: 'http', proxy_host: 'p', proxy_port: '3128' })
+    const back = fromProfile({ ...toProfileInput({ ...on, proxyUser: 'pu' }), id: 'p' } as Profile, false)
+    expect([back.proxy, back.proxyHost, back.proxyPort, back.proxyUser, back.ssh, back.extra]).toEqual(['http', 'p', 3128, 'pu', false, ''])
+    // SSH 优先：两个都开时只写 SSH
+    expect(toProfileInput({ ...on, ssh: true, sshHost: 'j', sshUser: 'o' }).options).not.toHaveProperty('proxy')
+  })
+
+  it('选了代理要填主机和合法端口', () => {
+    const f = { ...emptyForm(), name: 'x', user: 'u', proxy: 'socks5' as const, proxyPort: 0 }
+    expect(Object.keys(validate(f)).sort()).toEqual(['proxyHost', 'proxyPort'])
+    expect(validate({ ...f, proxyHost: 'p', proxyPort: 1080 })).toEqual({})
   })
 })

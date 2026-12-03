@@ -15,6 +15,7 @@ use datluma_driver::{ConnectParams, Connection, Driver, DriverId, collect_all};
 use serde::{Deserialize, Serialize};
 
 use crate::profile::Profile;
+use crate::proxy::{self, Forwarders, ProxyConfig};
 use crate::source::CredentialSource;
 use crate::store::Store;
 use crate::tunnel::{self, SshConfig, Tunnels};
@@ -94,6 +95,8 @@ pub struct DriverRegistry {
     local_files: AtomicBool,
     /// SSH 隧道（见 `tunnel`）。
     tunnels: Tunnels,
+    /// SOCKS5、HTTP 代理（见 `proxy`）。
+    proxies: Forwarders,
     /// 取已保存连接的 SSH 密码或私钥口令；由服务层在创建时设置。
     credentials: std::sync::RwLock<Option<Arc<dyn CredentialSource>>>,
 }
@@ -137,6 +140,7 @@ impl DriverRegistry {
     pub fn with_drivers(store: Arc<Store>, drivers: Vec<Box<dyn Driver>>) -> Self {
         Self {
             tunnels: Tunnels::new(store.clone()),
+            proxies: Forwarders::default(),
             store,
             drivers,
             jdbc_drivers: Vec::new(),
@@ -355,7 +359,7 @@ impl DriverRegistry {
         Ok((driver.connect(&params).await?, driver.id(), fingerprint))
     }
 
-    /// 连接配置开了 SSH 时，建立（或复用）隧道，把连接参数改成连本机的隧道端口。
+    /// 连接配置开了 SSH 或代理时，建立（或复用）隧道，把连接参数改成连本机的隧道端口。
     /// 加密校验证书时仍要按数据库原来的主机名校验，记在 `tls_host` 里交给驱动。
     async fn through_tunnel(
         &self,
@@ -374,11 +378,17 @@ impl DriverRegistry {
             }
             None => None,
         };
-        let ssh = SshConfig::from_options(&params.options, secret, self.local_files())?;
-        for k in tunnel::OPTION_KEYS {
-            params.options.remove(k);
+        let ssh = SshConfig::from_options(&params.options, secret.clone(), self.local_files())?;
+        let proxy = ProxyConfig::from_options(&params.options, secret)?;
+        for k in tunnel::OPTION_KEYS.iter().chain(proxy::OPTION_KEYS.iter()) {
+            params.options.remove(*k);
         }
-        let Some(ssh) = ssh else { return Ok(None) };
+        if ssh.is_none() && proxy.is_none() {
+            return Ok(None);
+        }
+        if ssh.is_some() && proxy.is_some() {
+            return Err(Error::invalid(msg!("proxy.with_ssh")));
+        }
         if profile.input.driver == DriverId::Sqlite {
             return Err(Error::invalid(msg!("ssh.not_for_files")));
         }
@@ -386,11 +396,20 @@ impl DriverRegistry {
             return Err(Error::invalid(msg!("ssh.no_named_instance")));
         }
         let target = (params.host.trim().to_string(), params.port);
-        let opened = self.tunnels.open(&ssh, (&target.0, target.1), params.connect_timeout).await?;
+        let (local, fingerprint) = match (ssh, proxy) {
+            (Some(ssh), _) => {
+                let opened = self.tunnels.open(&ssh, (&target.0, target.1), params.connect_timeout).await?;
+                (opened.local, Some(opened.fingerprint))
+            }
+            (None, Some(proxy)) => {
+                (self.proxies.open(&proxy, (&target.0, target.1), params.connect_timeout).await?, None)
+            }
+            (None, None) => unreachable!(),
+        };
         params.options.entry("tls_host".into()).or_insert(target.0);
-        params.host = opened.local.ip().to_string();
-        params.port = opened.local.port();
-        Ok(Some(opened.fingerprint))
+        params.host = local.ip().to_string();
+        params.port = local.port();
+        Ok(fingerprint)
     }
 
     /// 由服务层设置：已保存的连接从这里取 SSH 密码或私钥口令。

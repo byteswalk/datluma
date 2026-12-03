@@ -31,6 +31,7 @@ import {
   toProfileInput,
   validate,
   usesJdbc,
+  usesNetworkSecret,
 } from './form'
 import DatabaseInput, { supportsDatabaseList } from './DatabaseInput'
 import { GBASE_MODELS, PRODUCT_GROUPS, type ProductId, isGbase, listIcon, listLabel, listedProduct, product, productLabel, productNote } from './products'
@@ -136,7 +137,7 @@ export default function ConnectionDialog() {
     if (!saving) delete e.environment
     setErrors(e)
     // 出错的字段不在当前页时，切到第一个出错的页
-    const tabOf = (k: string) => (k.startsWith('ssh') ? 'ssh' : k === 'timeoutSecs' || k === 'extra' ? 'advanced' : 'general')
+    const tabOf = (k: string) => (k.startsWith('ssh') || k.startsWith('proxy') ? 'ssh' : k === 'timeoutSecs' || k === 'extra' ? 'advanced' : 'general')
     const tabs = Object.keys(e).map(tabOf)
     if (tabs.length > 0 && !(tabs as string[]).includes(tab)) setTab(tabs[0])
     return tabs.length === 0
@@ -147,7 +148,7 @@ export default function ConnectionDialog() {
     setBusy('test')
     setResult(null)
     try {
-      const ok = await api.testConnection(toProfileInput(form), form.password, form.ssh ? form.sshSecret || null : null, editingId)
+      const ok = await api.testConnection(toProfileInput(form), form.password, usesNetworkSecret(form) ? form.sshSecret || null : null, editingId)
       setResult({ ok })
       // 选的 OceanBase、实际是 Oracle 模式租户（后端已改走 JDBC 连上）：表单跟着改，保存时直接存成这种连接
       if (ok.variant === 'oceanbase_oracle' && form.product === 'oceanbase') setForm((f) => switchProduct(f, 'oceanbase_oracle'))
@@ -165,7 +166,7 @@ export default function ConnectionDialog() {
       const input = toProfileInput(form)
       if (editingId === null) {
         const pw = form.savePassword && form.password ? form.password : null
-        const sshSecret = form.ssh && form.sshSecret ? form.sshSecret : null
+        const sshSecret = usesNetworkSecret(form) && form.sshSecret ? form.sshSecret : null
         await withVault(api, () => api.createProfile(input, pw, sshSecret))
       } else {
         await api.updateProfile(editingId, input)
@@ -173,7 +174,7 @@ export default function ConnectionDialog() {
         if (!form.savePassword) await withVault(api, () => api.setPassword(editingId, null))
         else if (form.password) await withVault(api, () => api.setPassword(editingId, form.password))
         // SSH 密码同样留空表示沿用；关掉 SSH 时清掉保存的
-        if (!form.ssh) await withVault(api, () => api.setSshSecret(editingId, null))
+        if (!usesNetworkSecret(form)) await withVault(api, () => api.setSshSecret(editingId, null))
         else if (form.sshSecret) await withVault(api, () => api.setSshSecret(editingId, form.sshSecret))
         if (form.password || form.sshSecret || JSON.stringify([input, form.savePassword]) !== opened.current) {
           useUi.getState().refreshTree(editingId, null)
@@ -379,11 +380,48 @@ export default function ConnectionDialog() {
 
   const ssh = (
     <>
-      <Field label={t('connections.ssh.enable')}>
-        <Checkbox checked={form.ssh} onChange={(e) => set('ssh', e.target.checked)}>
-          {t('connections.ssh.enableHint')}
-        </Checkbox>
+      <Field label={t('connections.ssh.via')}>
+        <Radio.Group
+          value={form.ssh ? 'ssh' : form.proxy === 'none' ? 'direct' : form.proxy}
+          onChange={(e) => {
+            const v = e.target.value as 'direct' | 'ssh' | 'socks5' | 'http'
+            setForm((f) => ({
+              ...f,
+              ssh: v === 'ssh',
+              proxy: v === 'socks5' || v === 'http' ? v : 'none',
+              // 换了代理类型而端口还是另一种的默认值时，跟着换
+              proxyPort: v === 'http' && f.proxyPort === 1080 ? 8080 : v === 'socks5' && f.proxyPort === 8080 ? 1080 : f.proxyPort,
+            }))
+          }}
+          options={[
+            { value: 'direct', label: t('connections.ssh.direct') },
+            { value: 'ssh', label: t('connections.ssh.enable') },
+            { value: 'socks5', label: t('connections.ssh.socks5') },
+            { value: 'http', label: t('connections.ssh.http') },
+          ]}
+        />
       </Field>
+      {!form.ssh && form.proxy !== 'none' && (
+        <>
+          <Field label={t('connections.ssh.proxyHostPort')} error={errors.proxyHost ?? errors.proxyPort}>
+            <Space.Compact style={{ width: '100%' }}>
+              <Input value={form.proxyHost} onChange={(e) => set('proxyHost', e.target.value)} placeholder="proxy.example.com" />
+              <InputNumber style={{ width: 110 }} min={1} max={65535} value={form.proxyPort} onChange={(v) => set('proxyPort', v ?? 0)} />
+            </Space.Compact>
+          </Field>
+          <Field label={t('connections.ssh.user')}>
+            <Input value={form.proxyUser} onChange={(e) => set('proxyUser', e.target.value)} placeholder={t('connections.general.optional')} autoComplete="off" />
+          </Field>
+          <Field label={t('connections.general.password')}>
+            <Input.Password
+              value={form.sshSecret}
+              onChange={(e) => set('sshSecret', e.target.value)}
+              autoComplete="new-password"
+              placeholder={editingId ? t('connections.general.passwordKeepPlaceholder') : t('connections.general.optional')}
+            />
+          </Field>
+        </>
+      )}
       {form.ssh && (
         <>
           <Field label={t('connections.ssh.hostPort')} error={errors.sshHost ?? errors.sshPort}>
@@ -581,7 +619,7 @@ export default function ConnectionDialog() {
                 ? []
                 : [
                     { key: 'tls', label: 'SSL/TLS', children: tls },
-                    { key: 'ssh', label: 'SSH', children: ssh },
+                    { key: 'ssh', label: t('connections.ssh.tab'), children: ssh },
                   ]),
               { key: 'advanced', label: t('connections.dialog.tabAdvanced'), children: advanced },
             ]}

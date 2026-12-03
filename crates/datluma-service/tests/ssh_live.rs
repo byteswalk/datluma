@@ -1,8 +1,10 @@
-//! SSH 隧道的实库测试。设置下列环境变量时运行，否则直接通过：
+//! SSH 隧道和代理的实库测试。设置下列环境变量时运行，否则直接通过：
 //! - `DATLUMA_TEST_SSH`：跳板机，`用户@主机[:端口]`；
 //! - `DATLUMA_TEST_SSH_KEY`：私钥文件（无口令）；
+//! - `DATLUMA_TEST_SOCKS5`：SOCKS5 代理 `主机:端口`（不认证，如本机 `ssh -D`）；
+//! - `DATLUMA_TEST_HTTP_PROXY`：HTTP 代理 `用户:密码@主机:端口`；
 //! - `DATLUMA_TEST_PG_URL` / `DATLUMA_TEST_DM_URL`：数据库连接串。经隧道连接时数据库地址换成 `127.0.0.1`
-//!   （从跳板机看），端口不变，所以库要和 SSH 服务器在同一台机器上。
+//!   （从跳板机或代理看），端口不变，所以库要和 SSH 服务器、代理在同一台机器上。
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -128,4 +130,103 @@ async fn wrong_ssh_user_fails_auth() {
     let err = svc.test_connection(input, &password).await.unwrap_err();
     let text = err.to_msg().current();
     assert!(text.contains("datluma_no_such_user") && text.contains(&j.host), "{text}");
+}
+
+/// 经代理连接：`proxy` 是 (类型, 主机, 端口, 用户, 密码)。
+fn proxied(url: &str, proxy: (&str, &str, &str, Option<&str>)) -> (ProfileInput, String) {
+    let (driver, p) = ConnectParams::from_url(url).unwrap();
+    let mut options: BTreeMap<String, String> = p.options.clone();
+    options.insert("proxy".into(), proxy.0.into());
+    options.insert("proxy_host".into(), proxy.1.into());
+    options.insert("proxy_port".into(), proxy.2.into());
+    if let Some(u) = proxy.3 {
+        options.insert("proxy_user".into(), u.into());
+    }
+    let input = ProfileInput {
+        name: format!("proxy-{driver:?}"),
+        driver,
+        host: "127.0.0.1".into(),
+        port: p.port,
+        user: p.user.clone(),
+        database: p.database.clone(),
+        options,
+        environment: Environment::Test,
+        color: None,
+        connect_timeout_secs: 20,
+        product: None,
+    };
+    (input, p.password)
+}
+
+/// `用户:密码@主机:端口` → (用户, 密码, 主机, 端口)
+fn http_proxy() -> Option<(String, String, String, String)> {
+    let spec = std::env::var("DATLUMA_TEST_HTTP_PROXY").ok()?;
+    let (cred, addr) = spec.rsplit_once('@')?;
+    let (user, pw) = cred.split_once(':')?;
+    let (host, port) = addr.rsplit_once(':')?;
+    Some((user.into(), pw.into(), host.into(), port.into()))
+}
+
+async fn through_proxy(env: &str, socks: bool) {
+    let Ok(url) = std::env::var(env) else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let (svc, _) = service(dir.path());
+    let (input, password, secret) = if socks {
+        let Ok(addr) = std::env::var("DATLUMA_TEST_SOCKS5") else { return };
+        let (host, port) = addr.rsplit_once(':').unwrap();
+        let (i, p) = proxied(&url, ("socks5", host, port, None));
+        (i, p, None)
+    } else {
+        let Some((user, pw, host, port)) = http_proxy() else { return };
+        let (i, p) = proxied(&url, ("http", &host, &port, Some(&user)));
+        (i, p, Some(pw))
+    };
+    let summary =
+        svc.test_connection_with_ssh(input.clone(), &password, secret.as_deref(), None).await.unwrap();
+    assert!(summary.ssh_fingerprint.is_none());
+    eprintln!(
+        "{env} 经{}代理：{} {}",
+        if socks { " SOCKS5 " } else { " HTTP " },
+        summary.product,
+        summary.version
+    );
+    // 保存后开两个会话：代理密码从密码库取
+    let p = svc.create_profile_with_ssh(input, Some(&password), secret.as_deref()).unwrap();
+    let a = svc.open_session(&p.id).await.unwrap();
+    let b = svc.open_session(&p.id).await.unwrap();
+    svc.sessions.close(a.id, false).await.unwrap();
+    svc.sessions.close(b.id, false).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn postgres_through_socks5() {
+    through_proxy("DATLUMA_TEST_PG_URL", true).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dameng_through_socks5() {
+    through_proxy("DATLUMA_TEST_DM_URL", true).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn postgres_through_http_proxy() {
+    through_proxy("DATLUMA_TEST_PG_URL", false).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dameng_through_http_proxy() {
+    through_proxy("DATLUMA_TEST_DM_URL", false).await;
+}
+
+/// 代理密码不对：报代理认证失败，而不是数据库连不上。
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_http_proxy_password() {
+    let (Some((user, _, host, port)), Ok(url)) = (http_proxy(), std::env::var("DATLUMA_TEST_PG_URL")) else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (svc, _) = service(dir.path());
+    let (input, password) = proxied(&url, ("http", &host, &port, Some(&user)));
+    let err = svc.test_connection_with_ssh(input, &password, Some("wrong"), None).await.unwrap_err();
+    assert!(format!("{err:?}").contains("proxy.auth_failed"), "{err:?}");
 }

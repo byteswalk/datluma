@@ -26,6 +26,7 @@ mod path_tests;
 mod policy;
 mod privilege;
 mod profile;
+mod proxy;
 mod recycle;
 mod registry;
 mod secret;

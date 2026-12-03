@@ -13,6 +13,7 @@ export type SqlServerAuth = 'sql' | 'windows' | 'integrated'
 export type ClientKind = 'native' | 'jdbc'
 
 export type SshAuth = 'password' | 'key'
+export type ProxyKind = 'none' | 'socks5' | 'http'
 
 export interface ConnectionForm {
   name: string
@@ -58,7 +59,12 @@ export interface ConnectionForm {
   sshUser: string
   sshAuth: SshAuth
   sshKey: string
-  /** SSH 密码或私钥口令；编辑时留空表示沿用已保存的。 */
+  /** 代理（和 SSH 隧道二选一）：类型、地址、用户名（可不填）。 */
+  proxy: ProxyKind
+  proxyHost: string
+  proxyPort: number
+  proxyUser: string
+  /** SSH 密码、私钥口令或代理密码；编辑时留空表示沿用已保存的。 */
   sshSecret: string
   /** 其他驱动参数，一行一个 `键=值`。 */
   extra: string
@@ -163,6 +169,10 @@ export function emptyForm(id: ProductId = 'mysql'): ConnectionForm {
     sshUser: '',
     sshAuth: 'password',
     sshKey: '',
+    proxy: 'none',
+    proxyHost: '',
+    proxyPort: 1080,
+    proxyUser: '',
     sshSecret: '',
     extra: '',
   }
@@ -181,7 +191,7 @@ export function switchProduct(f: ConnectionForm, id: ProductId): ConnectionForm 
   return { ...switchDriver(f, next.driver), product: id, port }
 }
 
-const KNOWN_OPTIONS = ['tls', 'tls_ca', 'sid', 'auth', 'instance', 'client', 'jdbc_kind', 'jdbc_dir', 'server_name', 'db_locale', 'trust_server_certificate', 'read_only', 'create', 'ai_samples', 'mcp_access', 'ssh', 'ssh_host', 'ssh_port', 'ssh_user', 'ssh_auth', 'ssh_key']
+const KNOWN_OPTIONS = ['tls', 'tls_ca', 'sid', 'auth', 'instance', 'client', 'jdbc_kind', 'jdbc_dir', 'server_name', 'db_locale', 'trust_server_certificate', 'read_only', 'create', 'ai_samples', 'mcp_access', 'ssh', 'ssh_host', 'ssh_port', 'ssh_user', 'ssh_auth', 'ssh_key', 'proxy', 'proxy_host', 'proxy_port', 'proxy_user']
 
 export function fromProfile(p: Profile, hasPassword: boolean): ConnectionForm {
   const opts = p.options ?? {}
@@ -223,9 +233,18 @@ export function fromProfile(p: Profile, hasPassword: boolean): ConnectionForm {
     sshUser: opts.ssh_user ?? '',
     sshAuth: opts.ssh_auth === 'key' ? 'key' : 'password',
     sshKey: opts.ssh_key ?? '',
+    proxy: opts.proxy === 'socks5' || opts.proxy === 'http' ? opts.proxy : 'none',
+    proxyHost: opts.proxy_host ?? '',
+    proxyPort: Number(opts.proxy_port) || (opts.proxy === 'http' ? 8080 : 1080),
+    proxyUser: opts.proxy_user ?? '',
     sshSecret: '',
     extra,
   }
+}
+
+/** 连接走 SSH 隧道或代理：要带上 SSH 密码、私钥口令或代理密码。 */
+export function usesNetworkSecret(f: ConnectionForm): boolean {
+  return !isFileDb(f.driver) && (f.ssh || f.proxy !== 'none')
 }
 
 export function toProfileInput(f: ConnectionForm): ProfileInput {
@@ -248,6 +267,11 @@ export function toProfileInput(f: ConnectionForm): ProfileInput {
     options.ssh_user = f.sshUser.trim()
     options.ssh_auth = f.sshAuth
     if (f.sshAuth === 'key') options.ssh_key = f.sshKey.trim()
+  } else if (f.proxy !== 'none' && !isFileDb(f.driver)) {
+    options.proxy = f.proxy
+    options.proxy_host = f.proxyHost.trim()
+    options.proxy_port = String(f.proxyPort)
+    if (f.proxyUser.trim()) options.proxy_user = f.proxyUser.trim()
   }
   if (f.driver === 'sqlserver') {
     if (f.sqlAuth !== 'sql') options.auth = f.sqlAuth
@@ -321,6 +345,9 @@ export function validate(f: ConnectionForm): Partial<Record<keyof ConnectionForm
     if (!Number.isInteger(f.sshPort) || f.sshPort < 1 || f.sshPort > 65535) e.sshPort = t('connections.validate.portRange')
     if (!f.sshUser.trim()) e.sshUser = t('connections.validate.sshUserRequired')
     if (f.sshAuth === 'key' && !f.sshKey.trim()) e.sshKey = t('connections.validate.sshKeyRequired')
+  } else if (f.proxy !== 'none' && !isFileDb(f.driver)) {
+    if (!f.proxyHost.trim()) e.proxyHost = t('connections.validate.proxyHostRequired')
+    if (!Number.isInteger(f.proxyPort) || f.proxyPort < 1 || f.proxyPort > 65535) e.proxyPort = t('connections.validate.portRange')
   }
   if (f.driver === 'informix' && !f.serverName.trim()) e.serverName = t('connections.validate.serverNameRequired')
   if (f.driver === 'oracle' && f.product !== 'oceanbase_oracle' && !f.database.trim() && !f.oracleSid.trim()) {

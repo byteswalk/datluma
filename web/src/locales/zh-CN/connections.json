@@ -125,7 +125,8 @@
     "fileRequired": "请选择数据库文件",
     "sshHostRequired": "填写 SSH 主机",
     "sshUserRequired": "填写 SSH 用户名",
-    "sshKeyRequired": "选择私钥文件"
+    "sshKeyRequired": "选择私钥文件",
+    "proxyHostRequired": "填写代理主机"
   },
   "env": {
     "none": "本机",
@@ -254,7 +255,6 @@
   },
   "ssh": {
     "enable": "SSH 隧道",
-    "enableHint": "经 SSH 跳板机连接数据库",
     "hostPort": "主机 / 端口",
     "user": "用户名",
     "auth": "认证方式",
@@ -268,7 +268,13 @@
     "hostKeyHint": "首次连接时记住，之后不一致会拒绝连接",
     "forget": "忘记指纹",
     "forgot": "已忘记这台 SSH 服务器的指纹，下次连接时重新记住",
-    "fingerprint": "SSH 服务器指纹：{{fp}}"
+    "fingerprint": "SSH 服务器指纹：{{fp}}",
+    "via": "连接方式",
+    "direct": "直连",
+    "socks5": "SOCKS5 代理",
+    "http": "HTTP 代理",
+    "proxyHostPort": "代理主机 / 端口",
+    "tab": "SSH / 代理"
   },
   "import": {
     "title": "导入连接",

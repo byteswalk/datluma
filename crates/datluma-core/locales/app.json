@@ -2475,5 +2475,37 @@
   "conn_import.bad_upload": {
     "zh-CN": "文件 %{file} 上传内容损坏：%{error}",
     "en": "Uploaded file %{file} is corrupt: %{error}"
+  },
+  "proxy.bad_kind": {
+    "zh-CN": "代理类型只能是 SOCKS5 或 HTTP，不认识：%{value}",
+    "en": "Proxy type must be SOCKS5 or HTTP, not: %{value}"
+  },
+  "proxy.host_required": {
+    "zh-CN": "开启代理时要填代理主机",
+    "en": "Proxy host is required when a proxy is on"
+  },
+  "proxy.bad_port": {
+    "zh-CN": "代理端口不对：%{value}",
+    "en": "Invalid proxy port: %{value}"
+  },
+  "proxy.connect_failed": {
+    "zh-CN": "连不上代理 %{host}：%{error}",
+    "en": "Cannot reach proxy %{host}: %{error}"
+  },
+  "proxy.auth_failed": {
+    "zh-CN": "代理 %{host} 认证失败，请检查代理的用户名和密码",
+    "en": "Proxy %{host} rejected the credentials; check the proxy user and password"
+  },
+  "proxy.refused": {
+    "zh-CN": "代理 %{host} 没能连到 %{target}：%{reason}",
+    "en": "Proxy %{host} could not reach %{target}: %{reason}"
+  },
+  "proxy.timeout": {
+    "zh-CN": "经代理 %{host} 连接超过 %{seconds} 秒仍未连通",
+    "en": "Connecting through proxy %{host} timed out after %{seconds} seconds"
+  },
+  "proxy.with_ssh": {
+    "zh-CN": "SSH 隧道和代理只能选一个",
+    "en": "Use either an SSH tunnel or a proxy, not both"
   }
 }

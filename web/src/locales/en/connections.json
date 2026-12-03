@@ -125,7 +125,8 @@
     "fileRequired": "Choose the database file",
     "sshHostRequired": "Enter the SSH host",
     "sshUserRequired": "Enter the SSH user",
-    "sshKeyRequired": "Choose a private key file"
+    "sshKeyRequired": "Choose a private key file",
+    "proxyHostRequired": "Enter the proxy host"
   },
   "env": {
     "none": "Local",
@@ -254,7 +255,6 @@
   },
   "ssh": {
     "enable": "SSH tunnel",
-    "enableHint": "Connect through an SSH jump host",
     "hostPort": "Host / port",
     "user": "User",
     "auth": "Authentication",
@@ -268,7 +268,13 @@
     "hostKeyHint": "Remembered on first connect; a different key is refused later",
     "forget": "Forget host key",
     "forgot": "Host key forgotten; it will be remembered again on the next connect",
-    "fingerprint": "SSH server fingerprint: {{fp}}"
+    "fingerprint": "SSH server fingerprint: {{fp}}",
+    "via": "Connect via",
+    "direct": "Direct",
+    "socks5": "SOCKS5 proxy",
+    "http": "HTTP proxy",
+    "proxyHostPort": "Proxy host / port",
+    "tab": "SSH / Proxy"
   },
   "import": {
     "title": "Import connections",

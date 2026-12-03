@@ -78,6 +78,7 @@ thiserror = "2.0.21"
 # SQL Server：替换为 vendor/ 中打了补丁的版本（见 vendor/PATCHES.md）
 tiberius = { version = "0.13.0", default-features = false, features = ["tds80", "rustls", "chrono", "sql-browser-tokio", "winauth"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tokio-socks = "0.5.3"
 tokio-postgres = { version = "0.7.18", features = ["with-chrono-0_4", "with-serde_json-1", "with-uuid-1"] }
 tokio-postgres-rustls = "0.14.0"
 tokio-tungstenite = "0.30.0"
