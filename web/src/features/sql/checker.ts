@@ -7,15 +7,18 @@ import { driverLabel } from '../connections/form'
 import { variantName } from '../editor/dialect'
 import { monaco } from '../editor/monaco'
 import { maskVars } from '../editor/sqlVars'
-import { currentLang } from '../../shared/i18n'
+import { currentLang, t } from '../../shared/i18n'
 import { useSettings } from '../../shared/settings'
 import { sqlDialect } from './dialects'
+import { dialectHints } from './hints'
 import { syntaxMarks } from './diagnostics'
 import { contextOf, pathOf } from './provider'
 import { sqlClient } from './service'
 import { NO_SYNTAX, SYNTAX_KEY, type SyntaxState, syntaxEnabled, useSyntax } from './syntax'
 
 const OWNER = 'datluma-syntax'
+/** 方言差异提示的标记，和语法错误分开。 */
+const HINTS = 'datluma-hints'
 export const DEBOUNCE_MS = 400
 export const MAX_CHARS = 1_000_000
 const MAX_TIMEOUTS = 3
@@ -26,12 +29,37 @@ type Model = monaco.editor.ITextModel
 /** 每个模型连续超时的次数；达到上限后不再检查。 */
 const timeouts = new WeakMap<Model, number>()
 
+const SEVERITY = {
+  warning: monaco.MarkerSeverity.Warning,
+  info: monaco.MarkerSeverity.Info,
+  hint: monaco.MarkerSeverity.Hint,
+}
+
+/** 方言差异提示：同步算，不等 worker。 */
+function setHints(model: Model, ctx: NonNullable<ReturnType<typeof contextOf>>) {
+  const marks = dialectHints(model.getValue(), ctx, (k, o) => t(k as never, o)).map((h) => {
+    const a = model.getPositionAt(h.start)
+    const b = model.getPositionAt(h.end)
+    return {
+      startLineNumber: a.lineNumber,
+      startColumn: a.column,
+      endLineNumber: b.lineNumber,
+      endColumn: b.column,
+      message: h.message,
+      severity: SEVERITY[h.severity],
+      source: t('editor.hints.source'),
+    }
+  })
+  monaco.editor.setModelMarkers(model, HINTS, marks)
+}
+
 async function check(model: Model) {
   const path = pathOf(model)
   if (!path || model.isDisposed()) return
   const report = (s: SyntaxState) => useSyntax.getState().set(path, s)
   const clear = (s: SyntaxState) => {
     monaco.editor.setModelMarkers(model, OWNER, [])
+    monaco.editor.setModelMarkers(model, HINTS, [])
     report(s)
   }
   const ctx = contextOf(model)
@@ -39,6 +67,7 @@ async function check(model: Model) {
   if ((timeouts.get(model) ?? 0) >= MAX_TIMEOUTS) return clear({ ...NO_SYNTAX, status: 'stopped' })
   const text = model.getValue()
   if (text.length > MAX_CHARS) return clear({ ...NO_SYNTAX, status: 'skipped' })
+  setHints(model, ctx)
   const d = sqlDialect(ctx.driver, ctx.variant, ctx.compat)
   if (sqlClient.unavailable(d.dialect)) return clear(NO_SYNTAX)
 

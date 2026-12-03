@@ -70,8 +70,8 @@ export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: P
   const comments = useMemo(() => (table ? buildComments(table.columns) : undefined), [table])
   const readOnly = !isTable || !info?.key
   const readOnlyReason = !isTable ? t('editor.data.edit.viewReadOnly') : info && !info.key ? t('editor.data.edit.noKey') : null
-  // 人大金仓、openGauss 的 Oracle 兼容模式：空串存进去就是 NULL
-  const emptyIsNull = rt.session?.compat === 'oracle'
+  // Oracle 和 Oracle 兼容模式（人大金仓、openGauss、达梦 COMPATIBLE_MODE=2）：空串存进去就是 NULL
+  const emptyIsNull = rt.session?.compat === 'oracle' || profile?.driver === 'oracle'
   const edit = useEdits((s) => s.tabs[tab.id]) ?? emptyEdit
   const failedRow = useEdits((s) => s.failed[tab.id] ?? null)
   const setEdit = (next: typeof edit) => useEdits.getState().set(tab.id, next)

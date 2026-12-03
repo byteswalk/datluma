@@ -143,5 +143,13 @@
       "null": "{{column}} is null",
       "clear": "Clear filter"
     }
+  },
+  "hints": {
+    "source": "Dialect",
+    "emptyString": "This database stores empty strings as NULL, so comparing with '' is never true. Use IS NULL",
+    "eqNull": "Comparing with NULL is never true. Use IS NULL / IS NOT NULL",
+    "mysqlPipes": "By default MySQL treats || as logical OR, not string concatenation. Use CONCAT()",
+    "quotedUpper": "Quoted \"{{name}}\" is case-sensitive and only matches an object created with this exact case; unquoted names fold to lower case",
+    "quotedLower": "Quoted \"{{name}}\" is case-sensitive and only matches an object created with this exact case; unquoted names fold to upper case"
   }
 }

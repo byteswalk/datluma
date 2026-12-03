@@ -140,5 +140,13 @@
       "null": "{{column}} 为空",
       "clear": "清除筛选"
     }
+  },
+  "hints": {
+    "source": "方言差异",
+    "emptyString": "在这个库里空字符串就是 NULL，和 '' 比较永远不成立；判断空值请用 IS NULL",
+    "eqNull": "和 NULL 比较的结果总是未知（不成立），请用 IS NULL / IS NOT NULL",
+    "mysqlPipes": "MySQL 默认把 || 当作逻辑或（OR），不是字符串拼接；拼接请用 CONCAT()",
+    "quotedUpper": "带引号的 \"{{name}}\" 区分大小写，只匹配按这个大小写建的对象；不带引号的名字会转成小写",
+    "quotedLower": "带引号的 \"{{name}}\" 区分大小写，只匹配按这个大小写建的对象；不带引号的名字会转成大写"
   }
 }
