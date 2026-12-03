@@ -1153,6 +1153,8 @@ export interface DropCheck {
   /** 这张表删了不进回收站（GoldenDB 带外键的表）。 */
   skips_recyclebin: boolean
   conflicts: BinConflict[]
+  /** 进回收站前要先删掉的触发器（GoldenDB 的回收站不收带触发器的表）。 */
+  triggers?: string[]
 }
 
 export type TableChange =

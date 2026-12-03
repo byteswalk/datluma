@@ -470,10 +470,12 @@ impl Service {
         }
         let password = self.password(&profile.id).await?;
         let (mut conn, _) = self.registry.connect(&profile, password).await?;
-        // 冲突在执行时重新查，不用界面传来的名字；回收站没开时"彻底删除"就是普通删除
-        let check = match req.recycle {
-            Some(_) => crate::recycle::drop_check(&mut conn, &dialect, &req.schema, &req.name, None).await,
-            None => Ok(DropCheck::default()),
+        // 冲突和触发器在执行时重新查，不用界面传来的名字；回收站没开时"彻底删除"就是普通删除。
+        // GoldenDB 没选也要查：带触发器的表进回收站前要先删触发器
+        let check = if req.recycle.is_some() || dialect.recyclebin_collides() {
+            crate::recycle::drop_check(&mut conn, &dialect, &req.schema, &req.name, None).await
+        } else {
+            Ok(DropCheck::default())
         };
         let check = match check {
             Ok(c) => c,
@@ -483,7 +485,8 @@ impl Service {
             }
         };
         let choice = req.recycle.filter(|c| *c != RecycleChoice::PurgeCurrent || check.recyclebin);
-        let sqls = dialect.drop_table_statements(&req.schema, &req.name, &check.conflicts, choice);
+        let sqls =
+            dialect.drop_table_statements(&req.schema, &req.name, &check.conflicts, &check.triggers, choice);
         let (denied, _) = self.check_policy(&profile, dialect, Operation::Design, &sqls).await;
         if let Some(reason) = denied {
             let _ = conn.close().await;

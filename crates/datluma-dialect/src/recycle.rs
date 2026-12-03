@@ -111,6 +111,20 @@ impl Dialect {
         )))
     }
 
+    /// GoldenDB 回收站打开时，带触发器的表删不掉（1435 Trigger in wrong schema：触发器挪不进 `recyclebin` 库），
+    /// 要先删触发器。查这张表的触发器名，一列 name。标准 MySQL 删表本来就连带删触发器，所以只有回收站里的副本少了触发器。
+    pub fn table_triggers_sql(&self, schema: &str, table: &str) -> Result<Option<String>> {
+        if self.variant() != Variant::GoldenDb {
+            return Ok(None);
+        }
+        Ok(Some(format!(
+            "SELECT TRIGGER_NAME AS name FROM information_schema.TRIGGERS \
+             WHERE EVENT_OBJECT_SCHEMA = {} AND EVENT_OBJECT_TABLE = {} ORDER BY TRIGGER_NAME",
+            self.literal(&Value::String(schema.into()))?,
+            self.literal(&Value::String(table.into()))?
+        )))
+    }
+
     /// 处理冲突的语句，放在删表之前。`PurgeCurrent` 不需要处理冲突（当前表不进回收站），返回空。
     pub fn resolve_bin_conflicts(&self, conflicts: &[BinConflict], choice: RecycleChoice) -> Vec<String> {
         let bin = |t: &str| self.qualified(Some("recyclebin"), t);
@@ -130,12 +144,13 @@ impl Dialect {
         }
     }
 
-    /// 删一张表的全部语句：先按选择处理回收站冲突，再删表。
+    /// 删一张表的全部语句：先按选择处理回收站冲突，要进回收站时再删掉 `triggers`（见 `table_triggers_sql`），最后删表。
     pub fn drop_table_statements(
         &self,
         schema: &str,
         name: &str,
         conflicts: &[BinConflict],
+        triggers: &[String],
         choice: Option<RecycleChoice>,
     ) -> Vec<String> {
         let mut out = match choice {
@@ -145,6 +160,7 @@ impl Dialect {
         if choice == Some(RecycleChoice::PurgeCurrent) {
             out.extend(self.purge_table_sql(schema, name));
         } else {
+            out.extend(triggers.iter().map(|t| format!("DROP TRIGGER {}", self.qualified(Some(schema), t))));
             out.push(format!("DROP TABLE {}", self.qualified(Some(schema), name)));
         }
         out
@@ -211,7 +227,7 @@ mod tests {
         let d = Dialect::new(Variant::GoldenDb);
         let cs = [conflict("bin_1", "ck_a"), conflict("bin_1", "ck_b"), conflict("bin_2", "ck_a")];
         assert_eq!(
-            d.drop_table_statements("s", "t", &cs, Some(RecycleChoice::DropConstraints)),
+            d.drop_table_statements("s", "t", &cs, &[], Some(RecycleChoice::DropConstraints)),
             [
                 "ALTER TABLE `recyclebin`.bin_1 DROP CHECK ck_a",
                 "ALTER TABLE `recyclebin`.bin_1 DROP CHECK ck_b",
@@ -220,17 +236,49 @@ mod tests {
             ]
         );
         assert_eq!(
-            d.drop_table_statements("s", "t", &cs, Some(RecycleChoice::PurgeOld)),
+            d.drop_table_statements("s", "t", &cs, &[], Some(RecycleChoice::PurgeOld)),
             ["DROP TABLE `recyclebin`.bin_1 PURGE", "DROP TABLE `recyclebin`.bin_2 PURGE", "DROP TABLE s.t"]
         );
         assert_eq!(
-            d.drop_table_statements("s", "t", &cs, Some(RecycleChoice::PurgeCurrent)),
+            d.drop_table_statements("s", "t", &cs, &[], Some(RecycleChoice::PurgeCurrent)),
             ["DROP TABLE s.t PURGE"]
         );
-        assert_eq!(d.drop_table_statements("s", "t", &[], None), ["DROP TABLE s.t"]);
+        assert_eq!(d.drop_table_statements("s", "t", &[], &[], None), ["DROP TABLE s.t"]);
         assert_eq!(
-            d.drop_table_statements("s", "t", &[], Some(RecycleChoice::PurgeCurrent)),
+            d.drop_table_statements("s", "t", &[], &[], Some(RecycleChoice::PurgeCurrent)),
             ["DROP TABLE s.t PURGE"]
         );
+    }
+
+    /// GoldenDB 回收站不收带触发器的表（1435），进回收站前先删触发器；彻底删除不用。
+    #[test]
+    fn triggers_go_before_a_drop_into_the_bin() {
+        let d = Dialect::new(Variant::GoldenDb);
+        let trg = ["t_bi".to_string(), "t_au".to_string()];
+        assert_eq!(
+            d.drop_table_statements("s", "t", &[], &trg, None),
+            ["DROP TRIGGER s.t_bi", "DROP TRIGGER s.t_au", "DROP TABLE s.t"]
+        );
+        assert_eq!(
+            d.drop_table_statements(
+                "s",
+                "t",
+                &[conflict("bin_1", "ck_a")],
+                &trg,
+                Some(RecycleChoice::DropConstraints)
+            ),
+            [
+                "ALTER TABLE `recyclebin`.bin_1 DROP CHECK ck_a",
+                "DROP TRIGGER s.t_bi",
+                "DROP TRIGGER s.t_au",
+                "DROP TABLE s.t"
+            ]
+        );
+        assert_eq!(
+            d.drop_table_statements("s", "t", &[], &trg, Some(RecycleChoice::PurgeCurrent)),
+            ["DROP TABLE s.t PURGE"]
+        );
+        assert!(d.table_triggers_sql("s", "t").unwrap().is_some());
+        assert!(Dialect::new(Variant::MySql).table_triggers_sql("s", "t").unwrap().is_none());
     }
 }

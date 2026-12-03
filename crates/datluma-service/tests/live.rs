@@ -1718,11 +1718,16 @@ async fn design_flow(env: &str) {
                     oracle_drop("SEQUENCE m3_t_seq"),
                 ]
             }
-            _ => vec![
-                "DROP VIEW IF EXISTS m3_v".into(),
-                "DROP TABLE IF EXISTS m3_items".into(),
-                "DROP TABLE IF EXISTS m3_t".into(),
-            ],
+            _ => {
+                let mut v = vec!["DROP VIEW IF EXISTS m3_v".to_string()];
+                // GoldenDB 回收站打开时带触发器的表删不掉（1435），上次中途失败留下的 m3_t 带着第 4 步的触发器
+                if goldendb {
+                    v.push("DROP TRIGGER IF EXISTS m3_trg".into());
+                }
+                v.push("DROP TABLE IF EXISTS m3_items".into());
+                v.push("DROP TABLE IF EXISTS m3_t".into());
+                v
+            }
         };
         for sql in sqls {
             live.submit(id, ExecRequest::new(sql)).await;
@@ -3346,6 +3351,22 @@ async fn recyclebin_flow(env: &str) {
     assert_eq!(bins_with_ck().await, "1", "{env}：重建前去掉了旧副本的约束，旧表带着约束进了回收站");
     s.drop_table(pid, &req("rb_t", Some(RecycleChoice::PurgeCurrent))).await.unwrap();
 
+    // 带触发器的表：回收站不收（直接删报 1435），检查列出触发器，删表时先删触发器，表照常进回收站
+    live.submit(id, ExecRequest::new("DROP TRIGGER IF EXISTS rb_trg")).await;
+    live.submit(id, ExecRequest::new("DROP TABLE IF EXISTS rb_trg_t")).await;
+    live.run(id, "CREATE TABLE rb_trg_t (id INT PRIMARY KEY, r VARCHAR(5))").await;
+    live.run(id, "CREATE TRIGGER rb_trg BEFORE INSERT ON rb_trg_t FOR EACH ROW SET NEW.r = 'x'").await;
+    let c = s.drop_table_check(pid, &req("rb_trg_t", None)).await.unwrap();
+    assert_eq!(c.triggers, ["rb_trg"], "{env}：{c:?}");
+    s.drop_table(pid, &req("rb_trg_t", None)).await.unwrap();
+    let in_bin = count(
+        "SELECT COUNT(*) FROM information_schema.RECYCLEBIN WHERE ORIG_TABLE_NAME = 'rb_trg_t' \
+         AND NEW_TABLE_NAME IN (SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'recyclebin')"
+            .into(),
+    )
+    .await;
+    assert_ne!(in_bin, "0", "{env}：表进了回收站");
+
     // 带外键的表在 GoldenDB 上不进回收站
     live.run(id, "CREATE TABLE rb_par (id INT PRIMARY KEY)").await;
     live.run(id, "CREATE TABLE rb_ch (id INT PRIMARY KEY, pid INT, CONSTRAINT fk_rb FOREIGN KEY (pid) REFERENCES rb_par (id))").await;
@@ -3354,9 +3375,13 @@ async fn recyclebin_flow(env: &str) {
     s.drop_table(pid, &req("rb_ch", None)).await.unwrap();
     s.drop_table(pid, &req("rb_par", Some(RecycleChoice::PurgeCurrent))).await.unwrap();
 
-    // 清理回收站里这次留下的 rb_t 副本
+    // 清理回收站里这次留下的 rb_t、rb_trg_t 副本
     let events = live
-        .run(id, "SELECT NEW_TABLE_NAME FROM information_schema.RECYCLEBIN WHERE ORIG_TABLE_NAME = 'rb_t'")
+        .run(
+            id,
+            "SELECT NEW_TABLE_NAME FROM information_schema.RECYCLEBIN WHERE ORIG_TABLE_NAME IN ('rb_t', 'rb_trg_t') \
+             AND NEW_TABLE_NAME IN (SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'recyclebin')",
+        )
         .await;
     let bins: Vec<String> = events
         .iter()

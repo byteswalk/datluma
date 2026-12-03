@@ -94,6 +94,7 @@
     "binOn": "The recycle bin is on: the dropped table goes there and can be restored later.",
     "purge": "Drop permanently (skip the recycle bin; cannot be restored)",
     "skipsBin": "This table has foreign keys, so GoldenDB will not keep it in the recycle bin. It cannot be restored after the drop.",
+    "dropsTriggers": "GoldenDB's recycle bin does not take tables with triggers, so the triggers {{names}} are dropped first. Recreate them after restoring the table.",
     "checking": "Checking the recycle bin…"
   },
   "delete": {

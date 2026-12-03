@@ -15,6 +15,8 @@ pub struct DropCheck {
     pub skips_recyclebin: bool,
     /// 会和回收站里的旧副本撞名的约束。
     pub conflicts: Vec<BinConflict>,
+    /// 进回收站前要先删掉的触发器（GoldenDB 的回收站不收带触发器的表），回收站里的副本不带它们。
+    pub triggers: Vec<String>,
 }
 
 async fn rows(conn: &mut Box<dyn Connection>, sql: &str) -> Result<MetaRows> {
@@ -63,6 +65,9 @@ pub(crate) async fn drop_check(
     };
     if check.skips_recyclebin {
         return Ok(check);
+    }
+    if let Some(sql) = dialect.table_triggers_sql(schema, table)? {
+        check.triggers = rows(conn, &sql).await?.iter().filter_map(|r| cell(&r, 0)).collect();
     }
     let Some(sql) = dialect.bin_conflicts_sql(schema, table)? else { return Ok(check) };
     for r in rows(conn, &sql).await?.iter() {

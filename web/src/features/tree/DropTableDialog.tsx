@@ -1,5 +1,6 @@
 // 删除表的确认框：先查回收站。回收站开着时常驻"彻底删除（不进回收站）"；GoldenDB 和回收站里的旧副本撞约束名时
-// 让用户选怎么处理（默认去掉旧副本上的同名约束）；GoldenDB 带外键的表不进回收站，提示删了不能恢复。生产环境要输入表名。
+// 让用户选怎么处理（默认去掉旧副本上的同名约束）；GoldenDB 带外键的表不进回收站，提示删了不能恢复；
+// 带触发器的表进回收站前要先删触发器，提示恢复后要重建。生产环境要输入表名。
 
 import { useQuery } from '@tanstack/react-query'
 import { Alert, App, Checkbox, Input, Modal, Space, Spin } from 'antd'
@@ -69,6 +70,9 @@ export default function DropTableDialog({ profileId, schema, name, prod, onClose
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           <div>{intoBin ? t('tree.dropTable.binOn') : t('tree.dropTable.content')}</div>
           {check?.skips_recyclebin && <Alert type="warning" showIcon title={t('tree.dropTable.skipsBin')} />}
+          {intoBin && !!check?.triggers?.length && (
+            <Alert type="info" showIcon title={t('tree.dropTable.dropsTriggers', { names: check.triggers.join(', ') })} />
+          )}
           {check?.recyclebin && !check.skips_recyclebin && (
             <Checkbox checked={purge} onChange={(e) => setPurge(e.target.checked)}>
               {t('tree.dropTable.purge')}
