@@ -1,4 +1,11 @@
 {
+  "plan": {
+    "tree": "树形",
+    "table": "表格",
+    "cost": "代价 {{value}}",
+    "rows": "{{value}} 行",
+    "hottest": "最耗时 {{share}}%"
+  },
   "fitColumns": "自适应列宽",
   "tab": {
     "result": "结果 {{n}}",

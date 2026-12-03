@@ -1,4 +1,11 @@
 {
+  "plan": {
+    "tree": "Tree",
+    "table": "Table",
+    "cost": "cost {{value}}",
+    "rows": "{{value}} rows",
+    "hottest": "most expensive {{share}}%"
+  },
   "fitColumns": "Fit columns",
   "tab": {
     "result": "Result {{n}}",

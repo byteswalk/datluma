@@ -401,6 +401,42 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.plan-tree {
+  height: 100%;
+  overflow: auto;
+  padding: 6px 8px;
+}
+.plan-tree .ant-tree {
+  background: transparent;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.plan-node {
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+.plan-node.hot {
+  background: rgba(245, 180, 40, 0.14);
+}
+.plan-op {
+  color: var(--text);
+}
+.plan-meta {
+  white-space: nowrap;
+}
+.plan-detail {
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.plan-hot {
+  padding: 0 4px;
+  border: 1px solid rgba(245, 180, 40, 0.6);
+  border-radius: 3px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-2);
+}
 .hist-source {
   flex: none;
   padding: 0 4px;

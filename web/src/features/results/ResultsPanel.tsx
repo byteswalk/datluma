@@ -2,8 +2,8 @@
 // 没有结果集时选中第一个失败的语句，再没有就选"消息"。结果集标签右侧有"导出"按钮（M1c3，执行计划的结果除外）。
 
 import { IconAlertCircle, IconArrowAutofitWidth, IconBinaryTree, IconDownload, IconMessage, IconSparkles, IconTable } from '@tabler/icons-react'
-import { Button, Spin } from 'antd'
-import { type ReactNode, useEffect, useState } from 'react'
+import { Button, Segmented, Spin } from 'antd'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { errorText } from '../../shared/api'
@@ -11,7 +11,9 @@ import type { ResultSet } from '../../shared/exec'
 import { useAiEnabled } from '../ai/store'
 import type { TabRuntime } from '../editor/runner'
 import type { Order } from '../data/sort'
+import PlanTreeView from './PlanTreeView'
 import ResultGrid from './ResultGrid'
+import { planTree } from './planTree'
 import type { ColumnComments } from './headerComment'
 import { type ResultTab, messageLines, resultTabs } from './results'
 
@@ -73,6 +75,14 @@ export default function ResultsPanel({
   const current = tabs.find((x) => x.key === selected) ?? first
 
   const lastStmt = exec.statements.length - 1
+  // 执行计划：认得出层级时默认显示树，可以切回表格
+  const [planView, setPlanView] = useState<'tree' | 'table'>('tree')
+  const currentResult = current.kind === 'result' ? exec.statements[current.stmt]?.results[current.result] : undefined
+  const plan = useMemo(
+    () => (explain && currentResult && currentResult.complete ? planTree(currentResult) : null),
+    [explain, currentResult],
+  )
+  const showTree = plan !== null && planView === 'tree'
   return (
     <div className="results">
       <div className="row rtabs">
@@ -93,7 +103,19 @@ export default function ResultsPanel({
         ))}
         <span className="grow" />
         {running && <Spin size="small" style={{ marginRight: 8 }} />}
-        {current.kind === 'result' && !renderResult && (
+        {plan && (
+          <Segmented
+            size="small"
+            value={planView}
+            onChange={(v) => setPlanView(v as 'tree' | 'table')}
+            options={[
+              { value: 'tree', label: t('results.plan.tree') },
+              { value: 'table', label: t('results.plan.table') },
+            ]}
+            style={{ marginRight: 8 }}
+          />
+        )}
+        {current.kind === 'result' && !renderResult && !showTree && (
           <Button
             type="text"
             size="small"
@@ -144,7 +166,8 @@ export default function ResultsPanel({
             exec.statements[current.stmt].results[current.result],
             exec.waitingForMore && current.stmt === lastStmt,
           )}
-        {current.kind === 'result' && !renderResult && (
+        {showTree && <PlanTreeView plan={plan} />}
+        {current.kind === 'result' && !renderResult && !showTree && (
           <ResultGrid
             key={current.key}
             result={exec.statements[current.stmt].results[current.result]}
