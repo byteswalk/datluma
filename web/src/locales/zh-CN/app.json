@@ -141,6 +141,7 @@
     "rows": "{{count}} 行",
     "empty": "还没有执行历史",
     "retry": "重试",
+    "fromMcp": "智能体通过 MCP 执行的查询",
     "openInTab": "在新标签中打开",
     "copy": "复制 SQL",
     "delete": "删除",

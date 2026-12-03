@@ -39,6 +39,9 @@ pub struct NewHistory {
     pub rows: Option<u64>,
     /// 失败、被拒绝或被取消时的错误文字；成功时为 None。
     pub error: Option<String>,
+    /// 来源：None 为在 DATLUMA 里执行，`mcp` 为智能体通过 MCP 执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 /// 查询返回的一条历史。
@@ -69,7 +72,8 @@ pub struct HistoryQuery {
     pub limit: Option<u32>,
 }
 
-const COLUMNS: &str = "at, profile_id, profile_name, driver, variant, schema, sql, elapsed_ms, rows, error";
+const COLUMNS: &str =
+    "at, profile_id, profile_name, driver, variant, schema, sql, elapsed_ms, rows, error, source";
 
 fn from_row(r: &Row) -> rusqlite::Result<HistoryItem> {
     Ok(HistoryItem {
@@ -85,6 +89,7 @@ fn from_row(r: &Row) -> rusqlite::Result<HistoryItem> {
             elapsed_ms: r.get::<_, Option<i64>>(8)?.map(|v| v as u64),
             rows: r.get::<_, Option<i64>>(9)?.map(|v| v as u64),
             error: r.get(10)?,
+            source: r.get(11)?,
         },
     })
 }
@@ -96,7 +101,7 @@ impl Store {
             let tx = c.transaction()?;
             {
                 let mut st = tx.prepare(&format!(
-                    "INSERT INTO history ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"
+                    "INSERT INTO history ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"
                 ))?;
                 for e in entries {
                     st.execute(params![
@@ -109,7 +114,8 @@ impl Store {
                         e.sql,
                         e.elapsed_ms.map(|v| v as i64),
                         e.rows.map(|v| v as i64),
-                        e.error
+                        e.error,
+                        e.source
                     ])?;
                 }
             }
@@ -215,13 +221,8 @@ impl HistoryLog {
     }
 
     /// 记录一条。不阻塞；失败只记日志。账号类语句里的密码在这里脱敏，所有入口都经过这里。
-    pub fn record(&self, mut entry: NewHistory) {
-        if let Cow::Owned(sql) = redact_sql(&entry.sql) {
-            entry.sql = sql;
-        }
-        if let Some(Cow::Owned(error)) = entry.error.as_deref().map(redact_sql) {
-            entry.error = Some(error);
-        }
+    pub fn record(&self, entry: NewHistory) {
+        let entry = redact(entry);
         match &self.inner {
             Inner::Off => {}
             Inner::Thread(tx) => match tx.try_send(entry) {
@@ -232,6 +233,23 @@ impl HistoryLog {
             Inner::Inline(store) => write_batch(store, &[entry]),
         }
     }
+
+    /// 同 `record`，但当场写库。MCP 用：对方断开后进程立即退出，交给后台线程的会丢。
+    pub fn record_now(&self, store: &Store, entry: NewHistory) {
+        if !matches!(self.inner, Inner::Off) {
+            write_batch(store, &[redact(entry)]);
+        }
+    }
+}
+
+fn redact(mut entry: NewHistory) -> NewHistory {
+    if let Cow::Owned(sql) = redact_sql(&entry.sql) {
+        entry.sql = sql;
+    }
+    if let Some(Cow::Owned(error)) = entry.error.as_deref().map(redact_sql) {
+        entry.error = Some(error);
+    }
+    entry
 }
 
 fn writer(store: &Store, rx: &Receiver<NewHistory>) {
@@ -275,6 +293,7 @@ pub(crate) mod tests {
 
     pub(crate) fn entry(sql: &str, error: Option<&str>) -> NewHistory {
         NewHistory {
+            source: None,
             at: 1_700_000_000_000,
             profile_id: "p1".into(),
             profile_name: "开发库".into(),

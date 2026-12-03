@@ -498,6 +498,7 @@ impl Service {
             let (at, started) = (now_ms(), Instant::now());
             let result = exec(&mut conn, sql, &[]).await;
             self.history.record(NewHistory {
+                source: None,
                 at,
                 profile_id: profile.id.clone(),
                 profile_name: profile.input.name.clone(),
@@ -534,6 +535,7 @@ pub(crate) struct Run<'a> {
 impl Run<'_> {
     fn record(&self, sql: &str, at: i64, started: Instant, rows: Option<u64>, error: Option<&Error>) {
         self.service.history.record(NewHistory {
+            source: None,
             at,
             profile_id: self.profile.id.clone(),
             profile_name: self.profile.input.name.clone(),

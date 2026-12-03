@@ -143,6 +143,7 @@
     "rows_other": "{{count}} rows",
     "empty": "No query history yet",
     "retry": "Retry",
+    "fromMcp": "Run by an AI agent through MCP",
     "openInTab": "Open in New Tab",
     "copy": "Copy SQL",
     "delete": "Delete",

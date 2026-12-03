@@ -395,6 +395,7 @@ impl Service {
                 format!("-- {}", msg!("import.history", file = file.name, table = plan.table.name).current());
             report(&policy, &ctx, &summary, &result.as_ref().map(|_| written).map_err(Clone::clone)).await;
             service.history.record(NewHistory {
+                source: None,
                 at,
                 profile_id: plan.profile.id.clone(),
                 profile_name: plan.profile.input.name.clone(),

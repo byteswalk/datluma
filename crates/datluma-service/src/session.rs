@@ -715,6 +715,7 @@ impl Actor {
             };
             policy.after_execute(ctx, &info, &st.sql, &outcome).await;
             done.push(NewHistory {
+                source: None,
                 at,
                 profile_id: ctx.profile_id.clone(),
                 profile_name: owner.name.clone(),
@@ -863,6 +864,7 @@ impl Actor {
                     return;
                 }
                 history.record(NewHistory {
+                    source: None,
                     at,
                     profile_id: ctx.profile_id.clone(),
                     profile_name: owner.name.clone(),

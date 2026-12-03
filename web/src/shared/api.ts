@@ -615,6 +615,8 @@ export interface HistoryItem {
   rows: number | null
   /** 失败、被拒绝或被取消时的错误文字；成功时为 null。 */
   error: string | null
+  /** 来源：没有为在 DATLUMA 里执行，`mcp` 为智能体通过 MCP 执行。 */
+  source?: string
 }
 
 export interface HistoryParams {

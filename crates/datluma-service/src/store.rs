@@ -104,6 +104,8 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         AND NOT (LOWER(TRIM(host)) IN ('localhost', '::1', '[::1]') OR TRIM(host) LIKE '127.%');",
     // 版本 8：连接分组（一层文件夹）；为空表示不在任何分组里
     "ALTER TABLE profiles ADD COLUMN folder TEXT;",
+    // 版本 9：历史的来源；为空表示在 DATLUMA 里执行，`mcp` 为智能体通过 MCP 执行
+    "ALTER TABLE history ADD COLUMN source TEXT;",
 ];
 
 pub(crate) fn db_err(e: rusqlite::Error) -> Error {

@@ -193,6 +193,7 @@ impl Service {
             let (at, started) = (now_ms(), Instant::now());
             let result = exec(&mut conn, sql, &[]).await;
             self.history.record(NewHistory {
+                source: None,
                 at,
                 profile_id: profile.id.clone(),
                 profile_name: profile.input.name.clone(),

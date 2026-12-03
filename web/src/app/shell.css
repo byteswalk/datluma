@@ -401,6 +401,15 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.hist-source {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-2);
+}
 .hist-err {
   margin-top: 2px;
   font-size: var(--fs-xs);

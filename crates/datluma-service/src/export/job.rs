@@ -356,6 +356,7 @@ impl Service {
             let n = rows.load(Ordering::Relaxed);
             report(&policy, &ctx, &sql, &result.as_ref().map(|_| n).map_err(Clone::clone)).await;
             service.history.record(NewHistory {
+                source: None,
                 at,
                 profile_id: profile.id.clone(),
                 profile_name: profile.input.name.clone(),

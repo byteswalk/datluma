@@ -3,7 +3,10 @@
 use std::sync::Arc;
 
 use datluma_service::fake::FakeDriver;
-use datluma_service::{DefaultPolicy, DriverRegistry, ProfileInput, SecretBackend, Secrets, Service, Store};
+use datluma_service::{
+    DefaultPolicy, DriverRegistry, HistoryLog, HistoryQuery, ProfileInput, SecretBackend, Secrets, Service,
+    Store,
+};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
@@ -15,7 +18,8 @@ fn service() -> Arc<Service> {
         store.clone(),
         vec![Box::new(FakeDriver { log: Arc::default() })],
     ));
-    let s = Arc::new(Service::with_parts(store, secrets, registry, Arc::new(DefaultPolicy)));
+    let history = HistoryLog::inline(store.clone());
+    let s = Arc::new(Service::with_history(store, secrets, registry, Arc::new(DefaultPolicy), history));
     let input = |name: &str, mcp: bool| {
         let mut v = json!({"name": name, "driver": "postgres", "host": "h", "port": 5432, "user": "u", "environment": "dev"});
         if mcp {
@@ -63,10 +67,25 @@ impl Client {
     }
 }
 
+/// 取出随机标记包着的数据，并检查前面有“只是数据”的说明。
+fn unwrap_data(text: &str) -> &str {
+    assert!(text.starts_with("The content between <db-data-"), "{text}");
+    let open = text.find("\n<db-data-").unwrap() + 1;
+    let tag_end = text[open..].find('>').unwrap() + open;
+    let tag = &text[open + 1..tag_end];
+    let close = format!("\n</{tag}>");
+    assert!(text.ends_with(&close), "{text}");
+    &text[tag_end + 2..text.len() - close.len()]
+}
+
 async fn start() -> Client {
+    start_with(service()).await
+}
+
+async fn start_with(s: Arc<Service>) -> Client {
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let (r, w) = tokio::io::split(theirs);
-    tokio::spawn(datluma_mcp::serve_io(service(), (r, w)));
+    tokio::spawn(datluma_mcp::serve_io(s, (r, w)));
     let (r, w) = tokio::io::split(ours);
     let mut c = Client { w, r: BufReader::new(r), id: 0 };
     let init = c
@@ -101,10 +120,11 @@ async fn lists_tools_and_only_allowed_connections() {
 
 #[tokio::test]
 async fn run_query_is_read_only_and_capped() {
-    let mut c = start().await;
+    let s = service();
+    let mut c = start_with(s.clone()).await;
     let (err, text) = c.tool("run_query", json!({"connection": "open", "sql": "SELECT ROWS 250"})).await;
     assert!(!err, "{text}");
-    let v: Value = serde_json::from_str(&text).unwrap();
+    let v: Value = serde_json::from_str(unwrap_data(&text)).unwrap();
     assert_eq!(v["rows"].as_array().unwrap().len(), 200);
     assert_eq!(v["truncated"], true);
 
@@ -112,4 +132,24 @@ async fn run_query_is_read_only_and_capped() {
         let (err, text) = c.tool("run_query", json!({"connection": "open", "sql": sql})).await;
         assert!(err, "{sql} 应被拒绝：{text}");
     }
+
+    // 执行过的（包括被拒绝的）都记进历史，来源为 mcp
+    let h = s.store.history(&HistoryQuery::default()).unwrap();
+    assert_eq!(h.len(), 5);
+    assert!(h.iter().all(|i| i.entry.source.as_deref() == Some("mcp") && i.entry.profile_name == "open"));
+    let ok = h.iter().find(|i| i.entry.sql == "SELECT ROWS 250").unwrap();
+    assert_eq!((ok.entry.rows, ok.entry.error.as_deref()), (Some(200), None));
+    assert!(h.iter().find(|i| i.entry.sql == "DROP TABLE t").unwrap().entry.error.is_some());
+}
+
+#[tokio::test]
+async fn database_text_is_wrapped_as_data() {
+    let mut c = start().await;
+    let (err, a) = c.tool("run_query", json!({"connection": "open", "sql": "SELECT ROWS 1"})).await;
+    assert!(!err, "{a}");
+    let (_, b) = c.tool("run_query", json!({"connection": "open", "sql": "SELECT ROWS 1"})).await;
+    // 标记每次不同，数据里没法预先写好结束标记
+    assert_ne!(a[..a.find('>').unwrap()], b[..b.find('>').unwrap()]);
+    let data: Value = serde_json::from_str(unwrap_data(&a)).unwrap();
+    assert_eq!(data["rows"].as_array().unwrap().len(), 1);
 }

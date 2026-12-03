@@ -182,6 +182,7 @@ impl Service {
             let (mut done, mut failed) = (0, 0);
             task.update(|s| (done, failed) = (s.progress.statements_done, s.progress.statements_failed));
             service.history.record(NewHistory {
+                source: None,
                 at,
                 profile_id: run.profile.id.clone(),
                 profile_name: run.profile.input.name.clone(),

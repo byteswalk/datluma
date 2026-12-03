@@ -387,6 +387,7 @@ impl Service {
             let outcome = exec(&mut conn, &statement.sql, &[]).await;
             let error = outcome.as_ref().err().map(|e| scrub(&e.to_string(), statement, *secret));
             self.history.record(NewHistory {
+                source: None,
                 at,
                 profile_id: profile.id.clone(),
                 profile_name: profile.input.name.clone(),

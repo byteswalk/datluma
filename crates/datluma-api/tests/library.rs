@@ -48,6 +48,7 @@ async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (St
 
 fn entry(sql: &str, profile: &str, error: Option<&str>) -> NewHistory {
     NewHistory {
+        source: None,
         at: 1_700_000_000_000,
         profile_id: profile.into(),
         profile_name: "开发库".into(),

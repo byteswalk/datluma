@@ -141,6 +141,11 @@ export default function HistoryPanel() {
                           <DbIcon driver={item.driver} variant={item.variant} />
                           <span className="hist-conn">{item.profile_name}</span>
                           <EnvTag env={p?.environment} />
+                          {item.source === 'mcp' && (
+                            <Tooltip title={t('app.history.fromMcp')}>
+                              <span className="hist-source">MCP</span>
+                            </Tooltip>
+                          )}
                           <span className="grow" />
                           <span>{detail(item)}</span>
                         </div>

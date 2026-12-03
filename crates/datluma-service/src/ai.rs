@@ -13,7 +13,8 @@ use datluma_dialect::meta::MetaKey;
 use datluma_driver::ExecEvent;
 use serde::{Deserialize, Serialize};
 
-use crate::profile::{Environment, Profile};
+use crate::history::NewHistory;
+use crate::profile::{Environment, Profile, driver_name, variant_code};
 use crate::service::Service;
 
 /// 本地库 `settings` 里保存提供方配置的键。
@@ -571,19 +572,42 @@ Statements:
         max_rows: usize,
     ) -> Result<(Vec<String>, Vec<Vec<Value>>, bool)> {
         let dialect = self.metadata.dialect(profile).await?;
-        let statements = dialect.split(sql);
-        let [one] = statements.as_slice() else {
-            return Err(Error::invalid(msg!("mcp.one_statement")));
-        };
-        let info = crate::policy::classify(&dialect, &one.text);
-        if info.kind != crate::policy::StatementKind::Dql || info.keyword == "SELECT" && has_into(&one.text) {
-            return Err(Error::Denied { reason: msg!("mcp.read_only", keyword = info.keyword) });
+        let (at, started) = (now_ms(), std::time::Instant::now());
+        let result = async {
+            let statements = dialect.split(sql);
+            let [one] = statements.as_slice() else {
+                return Err(Error::invalid(msg!("mcp.one_statement")));
+            };
+            let info = crate::policy::classify(&dialect, &one.text);
+            if info.kind != crate::policy::StatementKind::Dql || info.keyword == "SELECT" && has_into(&one.text) {
+                return Err(Error::Denied { reason: msg!("mcp.read_only", keyword = info.keyword) });
+            }
+            let (columns, mut rows) = self.read_rows(profile, &one.text, max_rows + 1).await?;
+            let more = rows.len() > max_rows;
+            rows.truncate(max_rows);
+            Ok((columns, rows, more))
         }
-        let (columns, mut rows) = self.read_rows(profile, &one.text, max_rows + 1).await?;
-        let more = rows.len() > max_rows;
-        rows.truncate(max_rows);
-        Ok((columns, rows, more))
+        .await;
+        // 记进历史，标上来源，用户能看到智能体查过什么
+        self.history.record_now(&self.store, NewHistory {
+            source: Some("mcp".into()),
+            at,
+            profile_id: profile.id.clone(),
+            profile_name: profile.input.name.clone(),
+            driver: driver_name(profile.input.driver).to_string(),
+            variant: Some(variant_code(dialect.variant())),
+            schema: None,
+            sql: sql.trim().to_string(),
+            elapsed_ms: Some(started.elapsed().as_millis() as u64),
+            rows: result.as_ref().ok().map(|(_, rows, _)| rows.len() as u64),
+            error: result.as_ref().err().map(ToString::to_string),
+        });
+        result
     }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
 /// `SELECT … INTO` 会建表或写变量，不算只读。
