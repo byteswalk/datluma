@@ -6,7 +6,7 @@
 use std::sync::OnceLock;
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use datluma_ai::{ProviderConfig, ProviderKind};
 use datluma_core::{Error, msg};
 use datluma_service::ai::{AiAccess, AskRequest, AskResponse};
@@ -124,4 +124,24 @@ pub async fn ask(State(s): State<AppState>, Json(req): Json<AskRequest>) -> ApiR
     let (config, key, allow_cli, allow_samples) = resolve(&s)?;
     let access = AiAccess { config: &config, key: key.as_deref(), allow_cli, allow_samples };
     Ok(Json(s.service.ai_ask(&access, req).await?))
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct NotesBody {
+    pub notes: String,
+}
+
+/// 连接的业务备注（随 AI 提问发送）。
+pub async fn notes(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<NotesBody>> {
+    s.service.profile(&id)?;
+    Ok(Json(NotesBody { notes: s.service.ai_notes(&id)? }))
+}
+
+pub async fn set_notes(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<NotesBody>,
+) -> ApiResult<Json<NotesBody>> {
+    s.service.set_ai_notes(&id, &body.notes)?;
+    Ok(Json(NotesBody { notes: s.service.ai_notes(&id)? }))
 }

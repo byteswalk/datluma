@@ -2352,6 +2352,10 @@
     "zh-CN": "补注释一次要选 1 到 %{max} 张表",
     "en": "Choose 1 to %{max} tables for each comment request"
   },
+  "ai.notes_too_long": {
+    "zh-CN": "业务备注最多 %{max} 个字",
+    "en": "Notes can be at most %{max} characters"
+  },
   "ai.tables_not_found": {
     "zh-CN": "要补注释的表",
     "en": "the tables to comment"

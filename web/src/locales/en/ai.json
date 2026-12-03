@@ -15,7 +15,9 @@
     "replace": "Replace statement",
     "noStatement": "No statement at the cursor",
     "openInTarget": "Open on target connection",
-    "openInTab": "Open in new tab"
+    "openInTab": "Open in new tab",
+    "scopeAll": "Scope: whole schema (or pick tables)",
+    "sent": "Show what was sent"
   },
   "comments": {
     "none": "All comments on these tables are already filled in."
@@ -60,5 +62,13 @@
   "mcp": {
     "label": "Agent configuration",
     "hint": "Add this to your agent's MCP settings (Claude Code, Codex, Cursor…) to let it read structure and run read-only queries. Independent of the AI settings: works with AI turned off. Only connections with \"Allow MCP access\" in their advanced options are visible."
+  },
+  "notes": {
+    "button": "Notes",
+    "title": "Notes for this connection",
+    "help": "Background for the AI, such as what tables mean, column conventions and common definitions. Sent with every AI request on this connection (no data).",
+    "placeholder": "e.g. orders.status 1=unpaid 2=paid 3=cancelled; amounts are in cents; \"active user\" means logged in within 30 days",
+    "save": "Save",
+    "saved": "Saved"
   }
 }

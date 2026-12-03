@@ -73,6 +73,7 @@ pub fn api_routes() -> Router<AppState> {
         .route("/ai/key", put(ai::set_key))
         .route("/ai/test", post(ai::test))
         .route("/ai/ask", post(ai::ask))
+        .route("/profiles/{id}/ai-notes", get(ai::notes).put(ai::set_notes))
         .route("/client-log", post(routes::client_log))
         .route("/settings/{key}", put(routes::set_setting))
         .route("/history", get(routes::history).delete(routes::clear_history))

@@ -1521,6 +1521,8 @@ export interface AiAskResponse {
   text: string
   sql?: string
   comments?: AiTableComments[]
+  /** 实际发给模型的系统提示和问题。 */
+  sent?: { system: string; user: string }
 }
 
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>
@@ -1889,6 +1891,10 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
       const { catalog, schema } = req.schema ? splitCatalog(req.schema) : { catalog: undefined, schema: undefined }
       return request<AiAskResponse>('POST', '/ai/ask', { ...req, catalog: req.catalog ?? catalog, schema })
     },
+    /** 连接的业务备注（随 AI 提问发送）。 */
+    aiNotes: async (id: string) => (await request<{ notes: string }>('GET', `${p(id)}/ai-notes`)).notes,
+    setAiNotes: async (id: string, notes: string) =>
+      (await request<{ notes: string }>('PUT', `${p(id)}/ai-notes`, { notes })).notes,
     openSession: (profileId: string) => request<SessionInfo>('POST', '/sessions', { profile_id: profileId }),
     session: (id: number) => request<SessionInfo>('GET', `/sessions/${id}`),
     /** 关闭会话；有未提交的修改时按 commit 提交或回滚。 */

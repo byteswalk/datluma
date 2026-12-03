@@ -1,7 +1,7 @@
 // AI 结果弹窗：发出请求、显示回答（文字和代码块分开）、给出入口传来的操作（插入编辑器等）和复制。
 
-import { useMutation } from '@tanstack/react-query'
-import { Alert, App, Button, Input, Modal, Spin } from 'antd'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Alert, App, Button, Collapse, Input, Modal, Select, Spin } from 'antd'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -16,13 +16,24 @@ export default function AiDialog() {
   const { message } = App.useApp()
   const { opts, n, close } = useAiDialog()
   const [instruction, setInstruction] = useState('')
+  // 生成 SQL 的范围：空为整个模式，否则只发选中的表
+  const [tables, setTables] = useState<string[]>([])
+  const [notesOpen, setNotesOpen] = useState(false)
+  const scoped = !!opts?.askInstruction && !!opts.req.schema
+  const tableList = useQuery({
+    queryKey: ['ai-scope-tables', opts?.req.profile_id, opts?.req.schema],
+    queryFn: () => api.objects(opts!.req.profile_id, opts!.req.schema!, 'tables'),
+    enabled: scoped,
+    staleTime: 60_000,
+  })
   const ask = useMutation({
     mutationFn: (instruction?: string) =>
-      api.aiAsk(instruction === undefined ? opts!.req : { ...opts!.req, instruction }),
+      api.aiAsk(instruction === undefined ? opts!.req : { ...opts!.req, instruction, tables }),
   })
   const { reset, mutate } = ask
   useEffect(() => {
     reset()
+    setTables([])
     setInstruction(opts?.req.instruction ?? '')
     if (opts && !opts.askInstruction) mutate(undefined)
   }, [n]) // 每次打开重新提问
@@ -83,7 +94,21 @@ export default function AiDialog() {
               }
             }}
           />
-          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
+          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 8, gap: 8 }}>
+            {scoped && (
+              <Select
+                mode="multiple"
+                allowClear
+                maxTagCount="responsive"
+                style={{ flex: 1, minWidth: 0 }}
+                placeholder={t('ai.dialog.scopeAll')}
+                value={tables}
+                onChange={setTables}
+                loading={tableList.isLoading}
+                options={(tableList.data ?? []).map((o) => ({ value: o.name, label: o.name }))}
+              />
+            )}
+            <Button onClick={() => setNotesOpen(true)}>{t('ai.notes.button')}</Button>
             <Button type="primary" loading={ask.isPending} disabled={!instruction.trim()} onClick={send}>
               {t('ai.dialog.send')}
             </Button>
@@ -121,6 +146,68 @@ export default function AiDialog() {
         />
       )}
       {r && <Answer r={r} onCopy={copy} />}
+      {r?.sent && (
+        <Collapse
+          ghost
+          size="small"
+          style={{ marginTop: 8 }}
+          items={[
+            {
+              key: 'sent',
+              label: <span className="muted">{t('ai.dialog.sent')}</span>,
+              children: <pre className="ai-sent">{`${r.sent.system}\n\n${r.sent.user}`}</pre>,
+            },
+          ]}
+        />
+      )}
+      {notesOpen && <NotesDialog profileId={opts.req.profile_id} onClose={() => setNotesOpen(false)} />}
+    </Modal>
+  )
+}
+
+/** 连接的业务备注：表的业务含义、命名约定等，之后对这个连接的 AI 提问都会带上。 */
+function NotesDialog({ profileId, onClose }: { profileId: string; onClose(): void }) {
+  const { t } = useTranslation()
+  const api = useApi()
+  const { message } = App.useApp()
+  const [text, setText] = useState<string | null>(null)
+  const notes = useQuery({ queryKey: ['ai-notes', profileId], queryFn: () => api.aiNotes(profileId) })
+  const save = useMutation({
+    mutationFn: () => api.setAiNotes(profileId, text ?? notes.data ?? ''),
+    onSuccess: () => {
+      void notes.refetch()
+      message.success(t('ai.notes.saved'))
+      onClose()
+    },
+    onError: (e) => message.error((e as Error).message),
+  })
+  return (
+    <Modal
+      open
+      title={t('ai.notes.title')}
+      onCancel={onClose}
+      onOk={() => save.mutate()}
+      okText={t('ai.notes.save')}
+      confirmLoading={save.isPending}
+      width={560}
+    >
+      <div className="muted" style={{ marginBottom: 8 }}>
+        {t('ai.notes.help')}
+      </div>
+      {/* 读到备注后再挂上输入框，autoFocus 才落在它上面 */}
+      {notes.isLoading ? (
+        <Spin size="small" />
+      ) : (
+        <Input.TextArea
+          autoFocus
+          value={text ?? notes.data ?? ''}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={t('ai.notes.placeholder')}
+          autoSize={{ minRows: 6, maxRows: 14 }}
+          maxLength={4000}
+          showCount
+        />
+      )}
     </Modal>
   )
 }
