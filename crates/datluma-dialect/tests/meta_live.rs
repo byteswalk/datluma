@@ -629,7 +629,10 @@ async fn oracle_metadata() {
     } else {
         live.run_script(fixture).await;
     }
-    let fx = Fx { identity: !v11, ..Fx::upper("DATLUMA_TEST") };
+    // 夹具不带 schema 名，对象建在连接账号下：26ai 用 DATLUMA_JDBC，11g/19c 用 DATLUMA_TEST
+    let url = std::env::var("DATLUMA_TEST_ORACLE_URL").unwrap();
+    let user = ConnectParams::from_url(&url).unwrap().1.user.to_ascii_uppercase();
+    let fx = Fx { identity: !v11, ..Fx::upper(Box::leak(user.into_boxed_str())) };
     let all = check_common(&mut live, fx).await;
     let s = fx.schema;
 

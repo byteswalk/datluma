@@ -58,7 +58,7 @@ BEGIN EXECUTE IMMEDIATE 'DROP TYPE META_OBJ_T FORCE'; EXCEPTION WHEN OTHERS THEN
 -- @@ purge
 BEGIN EXECUTE IMMEDIATE 'PURGE RECYCLEBIN'; EXCEPTION WHEN OTHERS THEN NULL; END; -- x
 
--- Oracle fixture (schema DATLUMA_TEST, prefix META_). Run fixture_drop.sql first (or this is run after it).
+-- Oracle fixture (objects go into the connecting account's schema, prefix META_). Run fixture_drop.sql first (or this is run after it).
 -- @@ type_obj
 CREATE OR REPLACE TYPE META_OBJ_T AS OBJECT (a NUMBER, b VARCHAR2(10))
 -- @@ type_nest
