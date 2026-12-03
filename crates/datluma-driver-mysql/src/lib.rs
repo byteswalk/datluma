@@ -54,6 +54,10 @@ impl Driver for MySqlDriver {
     }
 
     async fn connect(&self, p: &ConnectParams) -> Result<Box<dyn Connection>> {
+        // mysql_async 按连接地址校验证书主机名，经 SSH 隧道时地址是本机，校验必然失败
+        if p.tls_host().is_some() && matches!(p.tls_mode()?, TlsMode::Verify { .. }) {
+            return Err(Error::invalid(msg!("mysql.tls_verify_over_ssh")));
+        }
         let opts: Opts = OptsBuilder::default()
             .ip_or_hostname(p.host.clone())
             .tcp_port(p.port)

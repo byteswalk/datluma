@@ -6,6 +6,7 @@ use std::sync::Arc;
 use datluma_core::{Lang, Result, set_default_lang};
 use datluma_dialect::{Dialect, OpsQuery, Variant};
 
+use crate::connimport::{self, ImportFile, ImportOutcome, PreviewRow};
 use crate::export::ExportManager;
 use crate::history::HistoryLog;
 use crate::metadata::{MetadataCache, MetadataService};
@@ -14,7 +15,7 @@ use crate::model::ModelStore;
 use crate::policy::{DefaultPolicy, Policy};
 use crate::profile::{Profile, ProfileInput};
 use crate::registry::{DriverRegistry, ServerSummary};
-use crate::secret::Secrets;
+use crate::secret::{Secrets, ssh_secret_name};
 use crate::session::{SessionId, SessionInfo, SessionManager};
 use crate::source::{CredentialSource, ProfileSource};
 use crate::store::Store;
@@ -97,6 +98,7 @@ impl Service {
         profiles: Arc<dyn ProfileSource>,
     ) -> Self {
         let cache = Arc::new(MetadataCache::new());
+        registry.set_credentials(credentials.clone());
         Self {
             sessions: SessionManager::new(policy, cache.clone(), history.clone()),
             metadata: MetadataService::new(registry.clone(), credentials.clone(), cache),
@@ -133,15 +135,76 @@ impl Service {
 
     /// 新建连接配置；给出密码时一并保存。
     pub fn create_profile(&self, input: ProfileInput, password: Option<&str>) -> Result<Profile> {
+        self.create_profile_with_ssh(input, password, None)
+    }
+
+    /// 同 `create_profile`，另外保存 SSH 密码或私钥口令。
+    pub fn create_profile_with_ssh(
+        &self,
+        input: ProfileInput,
+        password: Option<&str>,
+        ssh_secret: Option<&str>,
+    ) -> Result<Profile> {
         let p = self.store.create_profile(input)?;
-        if let Some(pw) = password
-            && let Err(e) = self.secrets.set(&p.id, pw)
-        {
+        let saved = password
+            .map_or(Ok(()), |pw| self.secrets.set(&p.id, pw))
+            .and_then(|_| ssh_secret.map_or(Ok(()), |s| self.secrets.set_app(&ssh_secret_name(&p.id), s)));
+        if let Err(e) = saved {
             // 密码存不进去时不留下半成品配置
+            self.secrets.delete(&p.id)?;
             self.store.delete_profile(&p.id)?;
             return Err(e);
         }
         Ok(p)
+    }
+
+    /// 设置（`Some`）或清除（`None`）保存的 SSH 密码或私钥口令。
+    pub async fn set_ssh_secret(&self, id: &str, secret: Option<&str>) -> Result<()> {
+        self.store.profile(id)?;
+        match secret {
+            Some(s) => self.secrets.set_app(&ssh_secret_name(id), s)?,
+            None => self.secrets.delete_app(&ssh_secret_name(id))?,
+        }
+        self.metadata.forget(id).await
+    }
+
+    /// 预览从其他工具导入的连接（不含密码）。
+    pub fn preview_connection_import(&self, files: &[ImportFile]) -> Result<Vec<PreviewRow>> {
+        let candidates = connimport::parse(files)?;
+        Ok(connimport::preview(&candidates, &self.profile_names()?))
+    }
+
+    /// 导入预览里选中的连接（`indices` 是预览行的 `index`）。单个连接失败不影响其他的。
+    pub fn import_connections(&self, files: &[ImportFile], indices: &[usize]) -> Result<ImportOutcome> {
+        let candidates = connimport::parse(files)?;
+        let names = connimport::unique_names(&candidates, &self.profile_names()?);
+        let mut out = ImportOutcome { created: Vec::new(), failed: Vec::new() };
+        for (i, (c, (name, _))) in candidates.into_iter().zip(names).enumerate() {
+            if !indices.contains(&i) {
+                continue;
+            }
+            if let Some(why) = c.skip {
+                out.failed.push((name, why));
+                continue;
+            }
+            let input = ProfileInput { name: name.clone(), ..c.input };
+            let pw = c.password.as_deref().filter(|p| !p.is_empty());
+            let ssh = c.ssh_secret.as_deref().filter(|p| !p.is_empty());
+            match self.create_profile_with_ssh(input, pw, ssh) {
+                Ok(p) => out.created.push(p),
+                Err(e) => out.failed.push((name, e.to_msg())),
+            }
+        }
+        Ok(out)
+    }
+
+    fn profile_names(&self) -> Result<Vec<String>> {
+        Ok(self.store.list_profiles()?.into_iter().map(|p| p.input.name).collect())
+    }
+
+    /// 忘记记住的 SSH 主机指纹（服务器重装、换了密钥之后）。
+    pub fn forget_ssh_host_key(&self, host: &str, port: u16) -> Result<()> {
+        self.store.set_setting(&crate::tunnel::host_key_setting(host, port), None)
     }
 
     /// 修改连接配置。已建立的元数据连接和缓存作废；已打开的编辑器会话不受影响。
@@ -164,14 +227,37 @@ impl Service {
     pub async fn delete_profile(&self, id: &str) -> Result<()> {
         self.store.profile(id)?;
         self.secrets.delete(id)?;
+        self.secrets.delete_app(&ssh_secret_name(id))?;
         self.metadata.forget(id).await?;
         self.store.delete_profile(id)
     }
 
     /// 测试一个（可能尚未保存的）连接配置。
     pub async fn test_connection(&self, input: ProfileInput, password: &str) -> Result<ServerSummary> {
+        self.test_connection_with_ssh(input, password, None, None).await
+    }
+
+    /// 同 `test_connection`，另外带上 SSH 密码或私钥口令。编辑已有连接、SSH 密码框留空时，
+    /// `existing` 给出它的 id，用保存的 SSH 密码。
+    pub async fn test_connection_with_ssh(
+        &self,
+        input: ProfileInput,
+        password: &str,
+        ssh_secret: Option<&str>,
+        existing: Option<&str>,
+    ) -> Result<ServerSummary> {
+        let ssh_secret = self.ssh_secret_for(ssh_secret, existing).await?;
         let p = Profile { id: String::new(), input, variant: None };
-        self.registry.test_connection(&p, password.to_string()).await
+        self.registry.test_connection(&p, password.to_string(), ssh_secret).await
+    }
+
+    /// 对话框带来的 SSH 密码；留空时用已保存连接的。
+    async fn ssh_secret_for(&self, given: Option<&str>, existing: Option<&str>) -> Result<Option<String>> {
+        match (given.filter(|s| !s.is_empty()), existing) {
+            (Some(s), _) => Ok(Some(s.to_string())),
+            (None, Some(id)) => self.credentials.ssh_secret(id).await,
+            (None, None) => Ok(None),
+        }
     }
 
     /// 新建/编辑连接时"数据库"下拉的候选：用（可能尚未保存的）连接配置临时连一次列出。
@@ -180,14 +266,16 @@ impl Service {
         &self,
         input: ProfileInput,
         password: &str,
+        ssh_secret: Option<&str>,
         existing: Option<&str>,
     ) -> Result<Vec<String>> {
+        let ssh_secret = self.ssh_secret_for(ssh_secret, existing).await?;
         let password = match existing {
             Some(id) if password.is_empty() => self.password(id).await?,
             _ => password.to_string(),
         };
         let p = Profile { id: String::new(), input, variant: None };
-        self.registry.list_databases(&p, password).await
+        self.registry.list_databases(&p, password, ssh_secret).await
     }
 
     /// 连接可用的运维查询（M1c3）：按上次连接时识别出的变体选模板，没连接过时按驱动。不需要连接数据库。

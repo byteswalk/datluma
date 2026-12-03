@@ -13,6 +13,7 @@ import {
   IconChevronUp,
   IconCopy,
   IconDatabase,
+  IconDatabaseImport,
   IconDeviceDesktop,
   IconDownload,
   IconFileCode,
@@ -48,6 +49,7 @@ import {
 import { type MouseEvent, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useConnectionImport } from '../features/connections/ImportConnectionsDialog'
 import { useQueryActions } from '../features/editor/actions'
 import { type EditorCommand, sendCommand } from '../features/editor/commands'
 import { useTabs } from '../features/editor/tabs'
@@ -68,6 +70,7 @@ const RELEASES = 'https://github.com/byteswalk/datluma/releases'
 
 const MENU_ICONS: Record<string, Icon> = {
   'new-connection': IconPlug,
+  'import-connections': IconDatabaseImport,
   'new-query': IconFilePlus,
   'close-tab': IconX,
   'global-search': IconSearch,
@@ -168,6 +171,7 @@ export default function TitleBar() {
   const run = (key: string) => {
     const [kind, arg] = key.split(':')
     if (key === 'new-connection') ui.openConnection(null)
+    else if (key === 'import-connections') useConnectionImport.getState().show(true)
     else if (key === 'new-query') newQuery()
     else if (key === 'close-tab') closeActive()
     else if (key === 'global-search') {

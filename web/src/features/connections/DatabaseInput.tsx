@@ -41,7 +41,7 @@ export default function DatabaseInput({
     if (list?.key === key && (list.loading || !list.error)) return
     setList({ key, loading: true, names: [], error: null })
     try {
-      const names = await api.listDatabases({ ...input, database: input.database || null }, form.password, editingId)
+      const names = await api.listDatabases({ ...input, database: input.database || null }, form.password, editingId, form.sshSecret || null)
       setList((s) => (s?.key === key ? { key, loading: false, names, error: null } : s))
     } catch (e) {
       setList((s) => (s?.key === key ? { key, loading: false, names: [], error: (e as Error).message } : s))

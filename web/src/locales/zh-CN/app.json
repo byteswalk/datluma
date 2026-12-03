@@ -95,7 +95,8 @@
       "newModel": "新建模型…",
       "compare": "结构比对…",
       "lint": "规范检查",
-      "lintRuns": "检查记录"
+      "lintRuns": "检查记录",
+      "importConnections": "导入连接…"
     },
     "view": {
       "title": "查看",

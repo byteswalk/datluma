@@ -12,6 +12,8 @@ export type SqlServerAuth = 'sql' | 'windows' | 'integrated'
 
 export type ClientKind = 'native' | 'jdbc'
 
+export type SshAuth = 'password' | 'key'
+
 export interface ConnectionForm {
   name: string
   /** 选的产品；驱动由产品决定。 */
@@ -49,6 +51,15 @@ export interface ConnectionForm {
   /** 本机智能体可以通过 MCP 查这个连接（选项 mcp_access）。 */
   mcpAccess: boolean
   timeoutSecs: number
+  /** SSH 隧道：开关、跳板机、认证方式（密码 / 私钥文件）、私钥路径。 */
+  ssh: boolean
+  sshHost: string
+  sshPort: number
+  sshUser: string
+  sshAuth: SshAuth
+  sshKey: string
+  /** SSH 密码或私钥口令；编辑时留空表示沿用已保存的。 */
+  sshSecret: string
   /** 其他驱动参数，一行一个 `键=值`。 */
   extra: string
 }
@@ -146,6 +157,13 @@ export function emptyForm(id: ProductId = 'mysql'): ConnectionForm {
     mcpAccess: false,
     trustCert: false,
     timeoutSecs: 10,
+    ssh: false,
+    sshHost: '',
+    sshPort: 22,
+    sshUser: '',
+    sshAuth: 'password',
+    sshKey: '',
+    sshSecret: '',
     extra: '',
   }
 }
@@ -163,7 +181,7 @@ export function switchProduct(f: ConnectionForm, id: ProductId): ConnectionForm 
   return { ...switchDriver(f, next.driver), product: id, port }
 }
 
-const KNOWN_OPTIONS = ['tls', 'tls_ca', 'sid', 'auth', 'instance', 'client', 'jdbc_kind', 'jdbc_dir', 'server_name', 'db_locale', 'trust_server_certificate', 'read_only', 'create', 'ai_samples', 'mcp_access']
+const KNOWN_OPTIONS = ['tls', 'tls_ca', 'sid', 'auth', 'instance', 'client', 'jdbc_kind', 'jdbc_dir', 'server_name', 'db_locale', 'trust_server_certificate', 'read_only', 'create', 'ai_samples', 'mcp_access', 'ssh', 'ssh_host', 'ssh_port', 'ssh_user', 'ssh_auth', 'ssh_key']
 
 export function fromProfile(p: Profile, hasPassword: boolean): ConnectionForm {
   const opts = p.options ?? {}
@@ -199,6 +217,13 @@ export function fromProfile(p: Profile, hasPassword: boolean): ConnectionForm {
     mcpAccess: opts.mcp_access === '1',
     trustCert: opts.trust_server_certificate === 'true',
     timeoutSecs: p.connect_timeout_secs ?? 10,
+    ssh: opts.ssh === '1',
+    sshHost: opts.ssh_host ?? '',
+    sshPort: Number(opts.ssh_port) || 22,
+    sshUser: opts.ssh_user ?? '',
+    sshAuth: opts.ssh_auth === 'key' ? 'key' : 'password',
+    sshKey: opts.ssh_key ?? '',
+    sshSecret: '',
     extra,
   }
 }
@@ -216,6 +241,14 @@ export function toProfileInput(f: ConnectionForm): ProfileInput {
     if (f.tls === 'verify' && f.tlsCa.trim()) options.tls_ca = f.tlsCa.trim()
   }
   if (f.driver === 'oracle' && f.oracleSid.trim()) options.sid = f.oracleSid.trim()
+  if (f.ssh && !isFileDb(f.driver)) {
+    options.ssh = '1'
+    options.ssh_host = f.sshHost.trim()
+    options.ssh_port = String(f.sshPort)
+    options.ssh_user = f.sshUser.trim()
+    options.ssh_auth = f.sshAuth
+    if (f.sshAuth === 'key') options.ssh_key = f.sshKey.trim()
+  }
   if (f.driver === 'sqlserver') {
     if (f.sqlAuth !== 'sql') options.auth = f.sqlAuth
     if (f.instance.trim()) options.instance = f.instance.trim()
@@ -282,6 +315,12 @@ export function validate(f: ConnectionForm): Partial<Record<keyof ConnectionForm
   // “本机”只给本机地址（后端保存时同样检查）
   if (f.environment === 'none' && !isFileDb(f.driver) && f.host.trim() && !isLoopback(f.host)) {
     e.environment = t('connections.validate.localNotLoopback', { host: f.host.trim() })
+  }
+  if (f.ssh && !isFileDb(f.driver)) {
+    if (!f.sshHost.trim()) e.sshHost = t('connections.validate.sshHostRequired')
+    if (!Number.isInteger(f.sshPort) || f.sshPort < 1 || f.sshPort > 65535) e.sshPort = t('connections.validate.portRange')
+    if (!f.sshUser.trim()) e.sshUser = t('connections.validate.sshUserRequired')
+    if (f.sshAuth === 'key' && !f.sshKey.trim()) e.sshKey = t('connections.validate.sshKeyRequired')
   }
   if (f.driver === 'informix' && !f.serverName.trim()) e.serverName = t('connections.validate.serverNameRequired')
   if (f.driver === 'oracle' && f.product !== 'oceanbase_oracle' && !f.database.trim() && !f.oracleSid.trim()) {

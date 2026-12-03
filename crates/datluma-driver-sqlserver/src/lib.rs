@@ -52,14 +52,16 @@ impl Driver for SqlServerDriver {
     async fn connect(&self, p: &ConnectParams) -> Result<Box<dyn Connection>> {
         let cfg = config(p)?;
         let named = option(p, "instance").is_some();
-        let client = match tokio::time::timeout(p.connect_timeout, open(cfg.clone(), named)).await {
+        // 经 SSH 隧道时 TCP 连本机隧道端口，登录和证书校验用原主机名（`config` 里已设）
+        let tunnel = p.tls_host().map(|_| (p.host.clone(), p.port));
+        let client = match tokio::time::timeout(p.connect_timeout, open(cfg.clone(), named, tunnel)).await {
             Err(_) => return Err(Error::Timeout),
             Ok(Err(tiberius::error::Error::Routing { host, port })) => {
                 // Azure 等会把连接重定向到另一个地址：按返回的地址重连一次
                 let mut cfg = cfg;
                 cfg.host(host);
                 cfg.port(port);
-                tokio::time::timeout(p.connect_timeout, open(cfg, false))
+                tokio::time::timeout(p.connect_timeout, open(cfg, false, None))
                     .await
                     .map_err(|_| Error::Timeout)?
                     .map_err(map_err)?
@@ -70,12 +72,12 @@ impl Driver for SqlServerDriver {
     }
 }
 
-/// 建立 TCP 连接并登录。`named` 时先经 SQL Browser 查出命名实例的端口。
-async fn open(cfg: Config, named: bool) -> tiberius::Result<TdsClient> {
-    let tcp = if named {
-        TcpStream::connect_named(&cfg).await?
-    } else {
-        TcpStream::connect(cfg.get_addr()).await?
+/// 建立 TCP 连接并登录。`named` 时先经 SQL Browser 查出命名实例的端口；`tunnel` 是 SSH 隧道的本机地址。
+async fn open(cfg: Config, named: bool, tunnel: Option<(String, u16)>) -> tiberius::Result<TdsClient> {
+    let tcp = match tunnel {
+        Some(addr) => TcpStream::connect(addr).await?,
+        None if named => TcpStream::connect_named(&cfg).await?,
+        None => TcpStream::connect(cfg.get_addr()).await?,
     };
     tcp.set_nodelay(true)?;
     Client::connect(cfg, tcp.compat_write()).await
@@ -87,7 +89,7 @@ fn option<'a>(p: &'a ConnectParams, key: &str) -> Option<&'a str> {
 
 fn config(p: &ConnectParams) -> Result<Config> {
     let mut cfg = Config::new();
-    cfg.host(&p.host);
+    cfg.host(p.tls_host().unwrap_or(&p.host));
     cfg.application_name("DATLUMA");
     // 命名实例的端口由 SQL Browser 给出，不设端口（设了会直接连这个端口）
     match option(p, "instance") {

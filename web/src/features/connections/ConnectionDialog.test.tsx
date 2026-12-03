@@ -87,6 +87,8 @@ describe('连接对话框', () => {
     expect(api.testConnection).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'local-mysql', driver: 'mysql', host: '127.0.0.1', port: 3306, user: 'root' }),
       'pw',
+      null,
+      null,
     )
     expect(await screen.findByText('连接成功：MySQL 9.7.4，识别为 MySQL')).toBeTruthy()
   })

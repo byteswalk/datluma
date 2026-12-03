@@ -337,6 +337,11 @@ impl Secrets {
     }
 }
 
+/// 连接配置的 SSH 密码或私钥口令存成应用密码，名字由连接 id 得出。
+pub(crate) fn ssh_secret_name(profile_id: &str) -> String {
+    format!("ssh.{profile_id}")
+}
+
 fn app_entry(name: &str) -> Result<keyring::Entry> {
     keyring::Entry::new(KEYRING_SERVICE, &format!("app:{name}"))
         .map_err(|e| Error::internal(msg!("secret.keyring_unavailable", error = e)))

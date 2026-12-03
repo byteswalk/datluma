@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import ConnectionDialog from '../features/connections/ConnectionDialog'
+import ImportConnectionsDialog from '../features/connections/ImportConnectionsDialog'
 import { TABS_KEY, persistTabs, useTabs } from '../features/editor/tabs'
 import VaultDialog from '../features/connections/VaultDialog'
 import { type Api, createApi } from '../shared/api'
@@ -49,6 +50,7 @@ function Themed() {
           <Shell />
         </CrashBoundary>
         <ConnectionDialog />
+        <ImportConnectionsDialog />
         <VaultDialog />
         <SettingsDialog />
       </AntApp>

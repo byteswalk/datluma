@@ -25,6 +25,7 @@ export interface MenuState {
 export function buildMenus(s: MenuState): MenuGroup[] {
   const file: MenuEntry[] = [
     { key: 'new-connection', label: t('app.menu.file.newConnection'), shortcut: 'Ctrl+N' },
+    { key: 'import-connections', label: t('app.menu.file.importConnections') },
     { key: 'new-query', label: t('app.menu.file.newQuery'), shortcut: 'Ctrl+T' },
     { key: 'close-tab', label: t('app.menu.file.closeTab'), shortcut: 'Ctrl+W' },
     'divider',

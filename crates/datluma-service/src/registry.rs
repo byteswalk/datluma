@@ -15,7 +15,9 @@ use datluma_driver::{ConnectParams, Connection, Driver, DriverId, collect_all};
 use serde::{Deserialize, Serialize};
 
 use crate::profile::Profile;
+use crate::source::CredentialSource;
 use crate::store::Store;
+use crate::tunnel::{self, SshConfig, Tunnels};
 
 /// 某个驱动的可用状态，供界面展示和安装指引。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +53,9 @@ pub struct ServerSummary {
     pub mode: Option<String>,
     /// 模式名不在已适配的范围内（如 openGauss 的 B 模式），界面据此提示。
     pub unadapted_mode: bool,
+    /// 走 SSH 隧道时 SSH 服务器的指纹（SHA256），供用户核对。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_fingerprint: Option<String>,
 }
 
 fn native_lib(id: DriverId) -> Option<(NativeLib, &'static str)> {
@@ -87,6 +92,10 @@ pub struct DriverRegistry {
     /// 页面和服务在同一台机器上（桌面版、只监听本机的服务器版），可以打开本机文件：只有这时才能用 SQLite，
     /// 否则远程用户就能读写服务器上的任意文件。由接口层按 `ApiConfig::local_files` 设置，默认关闭。
     local_files: AtomicBool,
+    /// SSH 隧道（见 `tunnel`）。
+    tunnels: Tunnels,
+    /// 取已保存连接的 SSH 密码或私钥口令；由服务层在创建时设置。
+    credentials: std::sync::RwLock<Option<Arc<dyn CredentialSource>>>,
 }
 
 /// 这个连接走 JDBC 桥接，不用原生客户端。
@@ -126,7 +135,14 @@ impl DriverRegistry {
 
     /// 指定驱动集合，供测试注入假驱动。
     pub fn with_drivers(store: Arc<Store>, drivers: Vec<Box<dyn Driver>>) -> Self {
-        Self { store, drivers, jdbc_drivers: Vec::new(), local_files: AtomicBool::new(false) }
+        Self {
+            tunnels: Tunnels::new(store.clone()),
+            store,
+            drivers,
+            jdbc_drivers: Vec::new(),
+            local_files: AtomicBool::new(false),
+            credentials: std::sync::RwLock::new(None),
+        }
     }
 
     /// 这个连接配置要用的驱动。
@@ -265,25 +281,28 @@ impl DriverRegistry {
         profile: &Profile,
         password: String,
     ) -> Result<(Box<dyn Connection>, Dialect)> {
-        self.connect_probed(profile, password).await.map(|(conn, dialect, _)| (conn, dialect))
+        self.connect_probed(profile, password, None).await.map(|(conn, dialect, _, _)| (conn, dialect))
     }
 
-    /// 同 `connect`，另外返回探测到的兼容模式名（只有人大金仓、openGauss 有）。
+    /// 同 `connect`，另外返回探测到的兼容模式名（只有人大金仓、openGauss 有）和 SSH 服务器指纹（走隧道时）。
+    /// `ssh_secret` 是尚未保存的连接配置带来的 SSH 密码或私钥口令；为 None 时按连接 id 取保存的。
     async fn connect_probed(
         &self,
         profile: &Profile,
         password: String,
-    ) -> Result<(Box<dyn Connection>, Dialect, Option<String>)> {
-        let (mut conn, driver_id, switched) = match self.open(profile, password.clone()).await {
-            Ok((conn, id)) => (conn, id, None),
-            Err(e) => match oceanbase_oracle_tenant(profile, &e) {
-                Some(p) => {
-                    let (conn, id) = self.open(&p, password).await?;
-                    (conn, id, Some(p))
-                }
-                None => return Err(e),
-            },
-        };
+        ssh_secret: Option<String>,
+    ) -> Result<(Box<dyn Connection>, Dialect, Option<String>, Option<String>)> {
+        let (mut conn, driver_id, fingerprint, switched) =
+            match self.open(profile, password.clone(), ssh_secret.clone()).await {
+                Ok((conn, id, fp)) => (conn, id, fp, None),
+                Err(e) => match oceanbase_oracle_tenant(profile, &e) {
+                    Some(p) => {
+                        let (conn, id, fp) = self.open(&p, password, ssh_secret).await?;
+                        (conn, id, fp, Some(p))
+                    }
+                    None => return Err(e),
+                },
+            };
         // 改走 Oracle 方式连上了：已保存的连接写回新配置，下次直接这样连；界面重新取连接列表后按 Oracle 显示
         if let Some(p) = &switched
             && !profile.id.is_empty()
@@ -320,19 +339,76 @@ impl DriverRegistry {
         if let Err(e) = self.store.set_profile_variant(&profile.id, dialect.variant()) {
             tracing::warn!("记录连接 {} 的数据库变体失败：{e}", profile.id);
         }
-        Ok((conn, dialect, mode))
+        Ok((conn, dialect, mode, fingerprint))
     }
 
-    /// 按连接配置选驱动、建立连接（不识别方言）。
-    async fn open(&self, profile: &Profile, password: String) -> Result<(Box<dyn Connection>, DriverId)> {
-        let params = self.connect_params(profile, password)?;
+    /// 按连接配置选驱动、建立连接（不识别方言）。走 SSH 时另外返回 SSH 服务器指纹。
+    async fn open(
+        &self,
+        profile: &Profile,
+        password: String,
+        ssh_secret: Option<String>,
+    ) -> Result<(Box<dyn Connection>, DriverId, Option<String>)> {
+        let mut params = self.connect_params(profile, password)?;
+        let fingerprint = self.through_tunnel(profile, &mut params, ssh_secret).await?;
         let driver = self.driver_for(profile)?;
-        Ok((driver.connect(&params).await?, driver.id()))
+        Ok((driver.connect(&params).await?, driver.id(), fingerprint))
     }
 
-    /// 测试连接：连上、读出服务器信息后立即断开。
-    pub async fn test_connection(&self, profile: &Profile, password: String) -> Result<ServerSummary> {
-        let (mut conn, dialect, mode) = self.connect_probed(profile, password).await?;
+    /// 连接配置开了 SSH 时，建立（或复用）隧道，把连接参数改成连本机的隧道端口。
+    /// 加密校验证书时仍要按数据库原来的主机名校验，记在 `tls_host` 里交给驱动。
+    async fn through_tunnel(
+        &self,
+        profile: &Profile,
+        params: &mut ConnectParams,
+        ssh_secret: Option<String>,
+    ) -> Result<Option<String>> {
+        let secret = match ssh_secret {
+            Some(s) => Some(s),
+            None if !profile.id.is_empty() => {
+                let creds = self.credentials.read().ok().and_then(|c| c.clone());
+                match creds {
+                    Some(c) => c.ssh_secret(&profile.id).await?,
+                    None => None,
+                }
+            }
+            None => None,
+        };
+        let ssh = SshConfig::from_options(&params.options, secret, self.local_files())?;
+        for k in tunnel::OPTION_KEYS {
+            params.options.remove(k);
+        }
+        let Some(ssh) = ssh else { return Ok(None) };
+        if profile.input.driver == DriverId::Sqlite {
+            return Err(Error::invalid(msg!("ssh.not_for_files")));
+        }
+        if params.options.get("instance").is_some_and(|v| !v.trim().is_empty()) {
+            return Err(Error::invalid(msg!("ssh.no_named_instance")));
+        }
+        let target = (params.host.trim().to_string(), params.port);
+        let opened = self.tunnels.open(&ssh, (&target.0, target.1), params.connect_timeout).await?;
+        params.options.entry("tls_host".into()).or_insert(target.0);
+        params.host = opened.local.ip().to_string();
+        params.port = opened.local.port();
+        Ok(Some(opened.fingerprint))
+    }
+
+    /// 由服务层设置：已保存的连接从这里取 SSH 密码或私钥口令。
+    pub fn set_credentials(&self, credentials: Arc<dyn CredentialSource>) {
+        if let Ok(mut c) = self.credentials.write() {
+            *c = Some(credentials);
+        }
+    }
+
+    /// 测试连接：连上、读出服务器信息后立即断开。`ssh_secret` 见 `connect_probed`。
+    pub async fn test_connection(
+        &self,
+        profile: &Profile,
+        password: String,
+        ssh_secret: Option<String>,
+    ) -> Result<ServerSummary> {
+        let (mut conn, dialect, mode, ssh_fingerprint) =
+            self.connect_probed(profile, password, ssh_secret).await?;
         let info = conn.server_info().await?;
         conn.close().await?;
         Ok(ServerSummary {
@@ -344,6 +420,7 @@ impl DriverRegistry {
             compat: dialect.compat(),
             unadapted_mode: mode.as_deref().is_some_and(|m| !Compat::is_adapted_mode(m)),
             mode,
+            ssh_fingerprint,
         })
     }
 }
@@ -389,7 +466,12 @@ impl DriverRegistry {
     /// 新建连接时的"数据库"下拉：用（可能尚未保存的）连接配置临时连一次，列出能连的库，随即断开。
     /// 不支持的驱动返回空列表。
     /// 连接对话框里"数据库"一栏的候选。达梦和 OceanBase 的 Oracle 租户这一栏填的是模式，列非系统模式。
-    pub async fn list_databases(&self, profile: &Profile, password: String) -> Result<Vec<String>> {
+    pub async fn list_databases(
+        &self,
+        profile: &Profile,
+        password: String,
+        ssh_secret: Option<String>,
+    ) -> Result<Vec<String>> {
         let schema_field = profile.input.driver == DriverId::Dameng
             || profile.input.product.as_deref() == Some("oceanbase_oracle");
         if !schema_field && databases_sql(profile.input.driver).is_none() {
@@ -400,7 +482,7 @@ impl DriverRegistry {
         if schema_field {
             bare.input.database = None;
         }
-        let (mut conn, dialect, _) = self.connect_probed(&bare, password).await?;
+        let (mut conn, dialect, _, _) = self.connect_probed(&bare, password, ssh_secret).await?;
         if schema_field || dialect.variant() == Variant::OceanBaseOracle {
             let rows = match dialect.meta_query(MetaKey::Schemas, &MetaArgs::default()) {
                 Ok(Some(q)) => probe(conn.as_mut(), &q.sql, &q.params).await,

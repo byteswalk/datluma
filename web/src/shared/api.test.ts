@@ -40,6 +40,7 @@ describe('createApi', () => {
     expect(JSON.parse(calls[0].init?.body as string)).toEqual({
       profile: { name: 'x', driver: 'mysql', host: 'h', port: 3306, user: 'u' },
       password: 'pw',
+      ssh_secret: null,
     })
   })
 

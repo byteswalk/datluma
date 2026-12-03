@@ -275,3 +275,25 @@ describe('pickedFile', () => {
     expect(pickedFile({ name: '订单库', database: '/d/a.db' }, '/d/b.db')).toEqual({ name: '订单库', database: '/d/b.db' })
   })
 })
+
+describe('SSH 隧道', () => {
+  it('开了才放进 options，私钥认证带上路径，读回时不进其他参数', () => {
+    const f = { ...emptyForm(), name: 'x', host: 'db', user: 'u', environment: 'dev' as const }
+    expect(toProfileInput(f).options).not.toHaveProperty('ssh')
+    const on = { ...f, ssh: true, sshHost: ' jump ', sshPort: 2222, sshUser: 'ops', sshAuth: 'key' as const, sshKey: '/k', sshSecret: 'x' }
+    const input = toProfileInput(on)
+    expect(input.options).toEqual({ ssh: '1', ssh_host: 'jump', ssh_port: '2222', ssh_user: 'ops', ssh_auth: 'key', ssh_key: '/k' })
+    const back = fromProfile({ ...input, id: 'p' } as Profile, false)
+    expect([back.ssh, back.sshHost, back.sshPort, back.sshUser, back.sshAuth, back.sshKey, back.sshSecret, back.extra]).toEqual([
+      true, 'jump', 2222, 'ops', 'key', '/k', '', '',
+    ])
+    // SQLite 没有 SSH
+    expect(toProfileInput({ ...on, ...switchProduct(on, 'sqlite'), database: 'a.db' }).options).not.toHaveProperty('ssh')
+  })
+
+  it('开了 SSH 要填主机、用户，私钥认证要选文件', () => {
+    const f = { ...emptyForm(), name: 'x', user: 'u', ssh: true, sshPort: 0, sshAuth: 'key' as const }
+    expect(Object.keys(validate(f)).sort()).toEqual(['sshHost', 'sshKey', 'sshPort', 'sshUser'])
+    expect(validate({ ...f, sshHost: 'j', sshPort: 22, sshUser: 'o', sshKey: '/k' })).toEqual({})
+  })
+})

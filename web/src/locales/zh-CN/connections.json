@@ -122,7 +122,10 @@
     "timeoutRange": "超时在 1–600 秒之间",
     "extraBadLine": "无法识别的一行：{{line}}（格式为 键=值）",
     "serverNameRequired": "请填写服务器名",
-    "fileRequired": "请选择数据库文件"
+    "fileRequired": "请选择数据库文件",
+    "sshHostRequired": "填写 SSH 主机",
+    "sshUserRequired": "填写 SSH 用户名",
+    "sshKeyRequired": "选择私钥文件"
   },
   "env": {
     "none": "本机",
@@ -248,5 +251,37 @@
   },
   "oceanbase": {
     "databaseOrSchema": "数据库/模式"
+  },
+  "ssh": {
+    "enable": "SSH 隧道",
+    "enableHint": "经 SSH 跳板机连接数据库",
+    "hostPort": "主机 / 端口",
+    "user": "用户名",
+    "auth": "认证方式",
+    "authPassword": "密码",
+    "authKey": "私钥文件",
+    "keyDesktopOnly": "浏览器版只能用密码认证：私钥文件要在桌面版里选",
+    "keyFile": "私钥",
+    "keyPlaceholder": "如 C:\\Users\\me\\.ssh\\id_ed25519",
+    "passphrase": "私钥口令",
+    "hostKey": "主机指纹",
+    "hostKeyHint": "首次连接时记住，之后不一致会拒绝连接",
+    "forget": "忘记指纹",
+    "forgot": "已忘记这台 SSH 服务器的指纹，下次连接时重新记住",
+    "fingerprint": "SSH 服务器指纹：{{fp}}"
+  },
+  "import": {
+    "title": "导入连接",
+    "choose": "选择文件…",
+    "hint": "Navicat：在 Navicat 里“文件 → 导出连接”，勾选“导出密码”可连密码一起导入，选导出的 .ncx 文件。\nDBeaver：选工作区里的 data-sources.json，同时选同目录的 credentials-config.json 可带上密码（Windows 在 %APPDATA%\\DBeaverData\\workspace6\\General\\.dbeaver）。",
+    "colName": "名称",
+    "colAddress": "地址",
+    "colNote": "说明",
+    "renamed": "已改名",
+    "withPassword": "带密码",
+    "noPassword": "无密码，首次连接时填写",
+    "run": "导入 {{count}} 个",
+    "done": "已导入 {{count}} 个连接",
+    "partly": "已导入 {{count}} 个，以下没有导入："
   }
 }

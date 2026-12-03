@@ -135,7 +135,11 @@ export default function ConnectionDialog() {
     const e = validate(form)
     if (!saving) delete e.environment
     setErrors(e)
-    return Object.keys(e).length === 0
+    // 出错的字段不在当前页时，切到第一个出错的页
+    const tabOf = (k: string) => (k.startsWith('ssh') ? 'ssh' : k === 'timeoutSecs' || k === 'extra' ? 'advanced' : 'general')
+    const tabs = Object.keys(e).map(tabOf)
+    if (tabs.length > 0 && !(tabs as string[]).includes(tab)) setTab(tabs[0])
+    return tabs.length === 0
   }
 
   const test = async () => {
@@ -143,7 +147,7 @@ export default function ConnectionDialog() {
     setBusy('test')
     setResult(null)
     try {
-      const ok = await api.testConnection(toProfileInput(form), form.password)
+      const ok = await api.testConnection(toProfileInput(form), form.password, form.ssh ? form.sshSecret || null : null, editingId)
       setResult({ ok })
       // 选的 OceanBase、实际是 Oracle 模式租户（后端已改走 JDBC 连上）：表单跟着改，保存时直接存成这种连接
       if (ok.variant === 'oceanbase_oracle' && form.product === 'oceanbase') setForm((f) => switchProduct(f, 'oceanbase_oracle'))
@@ -161,13 +165,17 @@ export default function ConnectionDialog() {
       const input = toProfileInput(form)
       if (editingId === null) {
         const pw = form.savePassword && form.password ? form.password : null
-        await withVault(api, () => api.createProfile(input, pw))
+        const sshSecret = form.ssh && form.sshSecret ? form.sshSecret : null
+        await withVault(api, () => api.createProfile(input, pw, sshSecret))
       } else {
         await api.updateProfile(editingId, input)
         // 编辑时密码留空表示沿用已保存的密码
         if (!form.savePassword) await withVault(api, () => api.setPassword(editingId, null))
         else if (form.password) await withVault(api, () => api.setPassword(editingId, form.password))
-        if (form.password || JSON.stringify([input, form.savePassword]) !== opened.current) {
+        // SSH 密码同样留空表示沿用；关掉 SSH 时清掉保存的
+        if (!form.ssh) await withVault(api, () => api.setSshSecret(editingId, null))
+        else if (form.sshSecret) await withVault(api, () => api.setSshSecret(editingId, form.sshSecret))
+        if (form.password || form.sshSecret || JSON.stringify([input, form.savePassword]) !== opened.current) {
           useUi.getState().refreshTree(editingId, null)
         }
       }
@@ -360,6 +368,83 @@ export default function ConnectionDialog() {
     <Alert type="info" showIcon title={t('connections.tls.unsupported', { driver: form.product === 'goldendb' ? 'GoldenDB' : driverLabel(form.driver) })} />
   )
 
+  const forgetHostKey = async () => {
+    try {
+      await api.forgetSshHostKey(form.sshHost.trim(), form.sshPort)
+      message.success(t('connections.ssh.forgot'))
+    } catch (e) {
+      message.error((e as Error).message)
+    }
+  }
+
+  const ssh = (
+    <>
+      <Field label={t('connections.ssh.enable')}>
+        <Checkbox checked={form.ssh} onChange={(e) => set('ssh', e.target.checked)}>
+          {t('connections.ssh.enableHint')}
+        </Checkbox>
+      </Field>
+      {form.ssh && (
+        <>
+          <Field label={t('connections.ssh.hostPort')} error={errors.sshHost ?? errors.sshPort}>
+            <Space.Compact style={{ width: '100%' }}>
+              <Input value={form.sshHost} onChange={(e) => set('sshHost', e.target.value)} placeholder="jump.example.com" />
+              <InputNumber style={{ width: 110 }} min={1} max={65535} value={form.sshPort} onChange={(v) => set('sshPort', v ?? 0)} />
+            </Space.Compact>
+          </Field>
+          <Field label={t('connections.ssh.user')} error={errors.sshUser}>
+            <Input value={form.sshUser} onChange={(e) => set('sshUser', e.target.value)} autoComplete="off" />
+          </Field>
+          <Field label={t('connections.ssh.auth')}>
+            <Radio.Group
+              value={form.sshAuth}
+              onChange={(e) => set('sshAuth', e.target.value)}
+              options={[
+                { value: 'password', label: t('connections.ssh.authPassword') },
+                // 私钥文件在服务端机器上读，浏览器版不提供
+                { value: 'key', label: t('connections.ssh.authKey'), disabled: !desktop && form.sshAuth !== 'key' },
+              ]}
+            />
+            {!desktop && <div className="muted" style={{ marginTop: 4 }}>{t('connections.ssh.keyDesktopOnly')}</div>}
+          </Field>
+          {form.sshAuth === 'key' && (
+            <Field label={t('connections.ssh.keyFile')} error={errors.sshKey}>
+              <Space.Compact style={{ width: '100%' }}>
+                <Input value={form.sshKey} onChange={(e) => set('sshKey', e.target.value)} placeholder={t('connections.ssh.keyPlaceholder')} />
+                {desktop && (
+                  <Button
+                    onClick={async () => {
+                      const path = await desktop!.openDialog([{ name: t('connections.sqlite.allFiles'), extensions: ['*'] }], splitFilePath(form.sshKey))
+                      if (path) set('sshKey', path)
+                    }}
+                  >
+                    {t('connections.sqlite.choose')}
+                  </Button>
+                )}
+              </Space.Compact>
+            </Field>
+          )}
+          <Field label={form.sshAuth === 'key' ? t('connections.ssh.passphrase') : t('connections.general.password')}>
+            <Input.Password
+              value={form.sshSecret}
+              onChange={(e) => set('sshSecret', e.target.value)}
+              autoComplete="new-password"
+              placeholder={editingId ? t('connections.general.passwordKeepPlaceholder') : form.sshAuth === 'key' ? t('connections.general.optional') : undefined}
+            />
+          </Field>
+          <Field label={t('connections.ssh.hostKey')}>
+            <Space>
+              <span className="muted">{t('connections.ssh.hostKeyHint')}</span>
+              <Button size="small" disabled={!form.sshHost.trim()} onClick={forgetHostKey}>
+                {t('connections.ssh.forget')}
+              </Button>
+            </Space>
+          </Field>
+        </>
+      )}
+    </>
+  )
+
   // 生产连接打开样例数据要再确认
   const aiView = useAiConfig().data
   const setAiSamples = (on: boolean) => {
@@ -487,12 +572,17 @@ export default function ConnectionDialog() {
           <Tabs
             size="small"
             // 停在 SSL/TLS 页时换成本地文件库，这一页没有了，回到常规页（文件路径在那里）
-            activeKey={tab === 'tls' && isFileDb(form.driver) ? 'general' : tab}
+            activeKey={(tab === 'tls' || tab === 'ssh') && isFileDb(form.driver) ? 'general' : tab}
             onChange={setTab}
             items={[
               { key: 'general', label: t('connections.dialog.tabGeneral'), children: general },
               // 本地文件库没有网络连接，不显示 SSL/TLS 页
-              ...(isFileDb(form.driver) ? [] : [{ key: 'tls', label: 'SSL/TLS', children: tls }]),
+              ...(isFileDb(form.driver)
+                ? []
+                : [
+                    { key: 'tls', label: 'SSL/TLS', children: tls },
+                    { key: 'ssh', label: 'SSH', children: ssh },
+                  ]),
               { key: 'advanced', label: t('connections.dialog.tabAdvanced'), children: advanced },
             ]}
           />
@@ -504,12 +594,18 @@ export default function ConnectionDialog() {
                 icon={<IconCircleCheck size={16} />}
                 title={t('connections.dialog.testOk', { server: serverText(result.ok), variant: result.ok.variant_name })}
                 description={
-                  serverNotes(result.ok, form.product).length > 0 &&
-                  serverNotes(result.ok, form.product).map((n) => (
-                    <div key={n.text} style={n.warn ? { color: 'var(--warn)' } : undefined}>
-                      {n.text}
-                    </div>
-                  ))
+                  (serverNotes(result.ok, form.product).length > 0 || result.ok.ssh_fingerprint) && (
+                    <>
+                      {serverNotes(result.ok, form.product).map((n) => (
+                        <div key={n.text} style={n.warn ? { color: 'var(--warn)' } : undefined}>
+                          {n.text}
+                        </div>
+                      ))}
+                      {result.ok.ssh_fingerprint && (
+                        <div className="muted">{t('connections.ssh.fingerprint', { fp: result.ok.ssh_fingerprint })}</div>
+                      )}
+                    </>
+                  )
                 }
               />
             ) : (

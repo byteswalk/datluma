@@ -65,8 +65,12 @@ impl Driver for PgDriver {
 
     async fn connect(&self, p: &ConnectParams) -> Result<Box<dyn Connection>> {
         let mut cfg = tokio_postgres::Config::new();
-        cfg.host(&p.host)
-            .port(p.port)
+        // 经 SSH 隧道时连本机隧道端口，证书仍按原主机名校验
+        match (p.tls_host(), p.host.parse::<std::net::IpAddr>()) {
+            (Some(name), Ok(addr)) => cfg.host(name).hostaddr(addr),
+            _ => cfg.host(&p.host),
+        };
+        cfg.port(p.port)
             .user(&p.user)
             .password(&p.password)
             .dbname(p.database.as_deref().unwrap_or("postgres"))

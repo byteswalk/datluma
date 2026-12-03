@@ -2379,5 +2379,101 @@
   "document.ai_inferred": {
     "zh-CN": "（AI 推断）",
     "en": " (AI inferred)"
+  },
+  "ssh.host_required": {
+    "zh-CN": "开启 SSH 隧道时要填 SSH 主机",
+    "en": "SSH host is required when the SSH tunnel is on"
+  },
+  "ssh.user_required": {
+    "zh-CN": "开启 SSH 隧道时要填 SSH 用户名",
+    "en": "SSH user is required when the SSH tunnel is on"
+  },
+  "ssh.bad_port": {
+    "zh-CN": "SSH 端口不对：%{value}",
+    "en": "Invalid SSH port: %{value}"
+  },
+  "ssh.bad_auth": {
+    "zh-CN": "不支持的 SSH 认证方式：%{value}",
+    "en": "Unsupported SSH authentication method: %{value}"
+  },
+  "ssh.key_required": {
+    "zh-CN": "选了私钥认证时要指定私钥文件",
+    "en": "Choose a private key file for key authentication"
+  },
+  "ssh.key_desktop_only": {
+    "zh-CN": "私钥文件只能在桌面版使用；浏览器版请改用密码认证",
+    "en": "Private key files can only be used in the desktop app; use password authentication in the browser"
+  },
+  "ssh.key_load_failed": {
+    "zh-CN": "读取私钥 %{path} 失败（口令不对或格式不支持）：%{error}",
+    "en": "Failed to read private key %{path} (wrong passphrase or unsupported format): %{error}"
+  },
+  "ssh.timeout": {
+    "zh-CN": "连接 SSH 服务器 %{host} 超时（%{seconds} 秒）",
+    "en": "Timed out connecting to SSH server %{host} (%{seconds}s)"
+  },
+  "ssh.connect_failed": {
+    "zh-CN": "连接 SSH 服务器 %{host} 失败：%{error}",
+    "en": "Failed to connect to SSH server %{host}: %{error}"
+  },
+  "ssh.auth_failed": {
+    "zh-CN": "SSH 认证失败：%{user}@%{host}，请检查用户名、密码或私钥",
+    "en": "SSH authentication failed for %{user}@%{host}; check the user, password or key"
+  },
+  "ssh.host_key_changed": {
+    "zh-CN": "SSH 服务器 %{host} 的指纹变了：记住的是 %{expected}，这次是 %{actual}。可能是服务器重装或换了密钥，也可能有人冒充。确认无误后在连接的 SSH 页签里点“忘记指纹”再连",
+    "en": "The host key of SSH server %{host} changed: expected %{expected}, got %{actual}. The server may have been reinstalled, or someone may be impersonating it. If you are sure it is fine, click \"Forget host key\" on the SSH tab and connect again"
+  },
+  "ssh.listen_failed": {
+    "zh-CN": "无法在本机开启隧道端口：%{error}",
+    "en": "Could not open a local port for the tunnel: %{error}"
+  },
+  "ssh.not_for_files": {
+    "zh-CN": "SQLite 是本地文件，不能走 SSH 隧道",
+    "en": "SQLite is a local file and cannot go through an SSH tunnel"
+  },
+  "ssh.no_named_instance": {
+    "zh-CN": "SSH 隧道下不能按实例名连接 SQL Server，请改填端口",
+    "en": "SQL Server named instances do not work through an SSH tunnel; enter the port instead"
+  },
+  "mysql.tls_verify_over_ssh": {
+    "zh-CN": "经 SSH 隧道连接 MySQL 时不支持“校验证书”，请改用“加密但不校验”",
+    "en": "Certificate verification is not supported for MySQL through an SSH tunnel; use \"require\" instead"
+  },
+  "conn_import.unknown_file": {
+    "zh-CN": "认不出文件 %{file}：请选 Navicat 导出的 .ncx，或 DBeaver 的 data-sources.json",
+    "en": "Unrecognized file %{file}: choose a Navicat .ncx export or DBeaver's data-sources.json"
+  },
+  "conn_import.no_connection_file": {
+    "zh-CN": "没有连接文件：DBeaver 要同时选 data-sources.json",
+    "en": "No connection file: for DBeaver, also choose data-sources.json"
+  },
+  "conn_import.bad_ncx": {
+    "zh-CN": "Navicat 连接文件格式不对：%{error}",
+    "en": "Malformed Navicat connection file: %{error}"
+  },
+  "conn_import.bad_dbeaver": {
+    "zh-CN": "DBeaver 连接文件格式不对：%{error}",
+    "en": "Malformed DBeaver connection file: %{error}"
+  },
+  "conn_import.bad_dbeaver_credentials": {
+    "zh-CN": "credentials-config.json 解不开，可能设了主密码；去掉它只导入连接，密码首次连接时再填",
+    "en": "Could not decrypt credentials-config.json (a master password may be set); leave it out and enter passwords on first connect"
+  },
+  "conn_import.unsupported_type": {
+    "zh-CN": "暂不支持的数据库类型：%{kind}",
+    "en": "Unsupported database type: %{kind}"
+  },
+  "conn_import.tns_unsupported": {
+    "zh-CN": "TNS 方式的 Oracle 连接暂不支持导入，请手工新建",
+    "en": "Oracle connections that use TNS cannot be imported yet; create them manually"
+  },
+  "conn_import.url_only": {
+    "zh-CN": "只填了 JDBC URL 的连接暂不支持导入，请手工新建",
+    "en": "Connections defined only by a JDBC URL cannot be imported yet; create them manually"
+  },
+  "conn_import.bad_upload": {
+    "zh-CN": "文件 %{file} 上传内容损坏：%{error}",
+    "en": "Uploaded file %{file} is corrupt: %{error}"
   }
 }

@@ -10,12 +10,21 @@ use crate::store::Store;
 #[async_trait]
 pub trait CredentialSource: Send + Sync {
     async fn password(&self, profile_id: &str) -> Result<Option<String>>;
+
+    /// SSH 隧道的密码或私钥口令（见 `tunnel`）；没有时为 None。
+    async fn ssh_secret(&self, _profile_id: &str) -> Result<Option<String>> {
+        Ok(None)
+    }
 }
 
 #[async_trait]
 impl CredentialSource for Secrets {
     async fn password(&self, profile_id: &str) -> Result<Option<String>> {
         self.get(profile_id)
+    }
+
+    async fn ssh_secret(&self, profile_id: &str) -> Result<Option<String>> {
+        self.get_app(&crate::secret::ssh_secret_name(profile_id))
     }
 }
 

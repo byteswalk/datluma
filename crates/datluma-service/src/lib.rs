@@ -3,6 +3,7 @@
 pub mod ai;
 mod changes;
 mod compare;
+mod connimport;
 mod design;
 /// 文档导出（M4c）。
 pub mod document;
@@ -34,12 +35,13 @@ mod source;
 mod sqlfile;
 mod store;
 mod task;
+mod tunnel;
 
 pub use changes::ChangeSet;
 pub use compare::{
     CompareRequest, CompareResult, CompareSideRef, ModelWriteInfo, SyncPreview, SyncRequest, SyncStarted,
 };
-pub use recycle::DropCheck;
+pub use connimport::{ImportFile, ImportOutcome, PreviewRow};
 pub use design::{
     DesignPreview, DesignRequest, DesignTable, DropTableRequest, PreviewStatement, RebuildInfo,
 };
@@ -83,6 +85,7 @@ pub use privilege::{
     Coverage, ObjectAccessReport, PrincipalPrivileges, PrivApplyResult, PrivPreview, PrivilegeOverview,
 };
 pub use profile::{Environment, Profile, ProfileInput};
+pub use recycle::DropCheck;
 pub use registry::{DriverRegistry, DriverStatus, ServerSummary};
 pub use secret::{SecretBackend, SecretStatus, Secrets};
 pub use service::{LANG_SETTING, Service};

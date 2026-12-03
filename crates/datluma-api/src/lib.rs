@@ -82,11 +82,15 @@ pub fn api_routes() -> Router<AppState> {
         .route("/profiles", get(routes::profiles).post(routes::create_profile))
         .route("/profiles/test", post(routes::test_connection))
         .route("/profiles/databases", post(routes::list_databases))
+        .route("/profiles/import/preview", post(routes::preview_connection_import))
+        .route("/profiles/import", post(routes::import_connections))
         .route(
             "/profiles/{id}",
             get(routes::profile).put(routes::update_profile).delete(routes::delete_profile),
         )
         .route("/profiles/{id}/password", put(routes::set_password))
+        .route("/profiles/{id}/ssh-secret", put(routes::set_ssh_secret))
+        .route("/ssh/forget-host-key", post(routes::forget_ssh_host_key))
         .route("/profiles/{id}/refresh", post(routes::refresh))
         .route("/profiles/{id}/catalogs", get(routes::catalogs))
         .route("/profiles/{id}/schemas", get(routes::schemas))

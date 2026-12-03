@@ -202,6 +202,39 @@ export interface ServerSummary {
   mode: string | null
   /** 模式名不在已适配的范围内（如 openGauss 的 B 模式）。 */
   unadapted_mode: boolean
+  /** 走 SSH 隧道时 SSH 服务器的指纹（SHA256）。 */
+  ssh_fingerprint?: string
+}
+
+/** 导入连接时选的文件，内容 base64 编码。 */
+export interface UploadedFile {
+  name: string
+  content: string
+}
+
+/** 导入连接的预览行（不含密码）。 */
+export interface ImportPreviewRow {
+  index: number
+  name: string
+  source_type: string
+  driver: DriverId | null
+  product: string | null
+  host: string
+  port: number
+  user: string
+  database: string | null
+  ssh: boolean
+  has_password: boolean
+  /** 不能导入的原因。 */
+  skip: string | null
+  /** 和已有连接重名，已加后缀。 */
+  renamed: boolean
+}
+
+export interface ImportOutcome {
+  created: Profile[]
+  /** [导入后的名字, 原因] */
+  failed: [string, string][]
 }
 
 export type Compat = 'native' | 'oracle' | 'sqlserver'
@@ -1526,16 +1559,24 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
     lockVault: () => request<SecretStatus>('POST', '/secrets/lock'),
     profiles: () => request<Profile[]>('GET', '/profiles'),
     profile: (id: string) => request<Profile>('GET', p(id)),
-    createProfile: (profile: ProfileInput, password: string | null) =>
-      request<Profile>('POST', '/profiles', { profile, password }),
+    createProfile: (profile: ProfileInput, password: string | null, sshSecret: string | null = null) =>
+      request<Profile>('POST', '/profiles', { profile, password, ssh_secret: sshSecret }),
     updateProfile: (id: string, profile: ProfileInput) => request<Profile>('PUT', p(id), profile),
     setPassword: (id: string, password: string | null) => request<null>('PUT', `${p(id)}/password`, { password }),
+    /** 设置或清除（null）SSH 密码或私钥口令。 */
+    setSshSecret: (id: string, password: string | null) => request<null>('PUT', `${p(id)}/ssh-secret`, { password }),
+    forgetSshHostKey: (host: string, port: number) => request<null>('POST', '/ssh/forget-host-key', { host, port }),
+    previewConnectionImport: (files: UploadedFile[]) =>
+      request<ImportPreviewRow[]>('POST', '/profiles/import/preview', { files }),
+    importConnections: (files: UploadedFile[], indices: number[]) =>
+      request<ImportOutcome>('POST', '/profiles/import', { files, indices }),
     deleteProfile: (id: string) => request<null>('DELETE', p(id)),
-    testConnection: (profile: ProfileInput, password: string) =>
-      request<ServerSummary>('POST', '/profiles/test', { profile, password }),
+    /** `sshSecret` 留空、`id` 给出时用已保存连接的 SSH 密码。 */
+    testConnection: (profile: ProfileInput, password: string, sshSecret: string | null = null, id: string | null = null) =>
+      request<ServerSummary>('POST', '/profiles/test', { profile, password, ssh_secret: sshSecret, id }),
     /** 用（可能尚未保存的）连接配置列出服务器上的数据库（MySQL 系、PG 系、SQL Server），其他驱动为空。 */
-    listDatabases: (profile: ProfileInput, password: string, id?: string | null) =>
-      request<string[]>('POST', '/profiles/databases', { profile, password, id: id ?? null }),
+    listDatabases: (profile: ProfileInput, password: string, id?: string | null, sshSecret: string | null = null) =>
+      request<string[]>('POST', '/profiles/databases', { profile, password, id: id ?? null, ssh_secret: sshSecret }),
     /** 库列表（只有 SQL Server 有这一层，其他驱动为空）。 */
     catalogs: (id: string, filter?: string) => request<SchemaInfo[]>('GET', `${p(id)}/catalogs${q({ filter })}`),
     /** `catalog`：SQL Server 中列出哪个库的架构，不给时是连接的初始库。 */

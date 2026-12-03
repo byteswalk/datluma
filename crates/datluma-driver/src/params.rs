@@ -140,6 +140,11 @@ impl ConnectParams {
         }
     }
 
+    /// 校验证书时用的主机名：经 SSH 隧道连接时 `host` 是本机隧道地址，原主机名记在选项 `tls_host` 里。
+    pub fn tls_host(&self) -> Option<&str> {
+        self.options.get("tls_host").map(|v| v.trim()).filter(|v| !v.is_empty() && *v != self.host)
+    }
+
     /// 不支持 TLS 的驱动调用：要求了加密时报错，而不是悄悄用明文连接。
     pub fn reject_tls(&self, driver: &str) -> Result<()> {
         match self.tls_mode()? {

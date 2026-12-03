@@ -204,13 +204,19 @@ pub struct CreateProfile {
     pub profile: ProfileInput,
     #[serde(default)]
     pub password: Option<String>,
+    /// SSH 密码或私钥口令。
+    #[serde(default)]
+    pub ssh_secret: Option<String>,
 }
 
 pub async fn create_profile(
     State(s): State<AppState>,
     Json(b): Json<CreateProfile>,
 ) -> ApiResult<(StatusCode, Json<Profile>)> {
-    Ok((StatusCode::CREATED, Json(s.service.create_profile(b.profile, b.password.as_deref())?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(s.service.create_profile_with_ssh(b.profile, b.password.as_deref(), b.ssh_secret.as_deref())?),
+    ))
 }
 
 pub async fn profile(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Profile>> {
@@ -245,11 +251,92 @@ pub async fn set_password(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub async fn set_ssh_secret(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(b): Json<PasswordBody>,
+) -> ApiResult<StatusCode> {
+    s.service.set_ssh_secret(&id, b.password.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// 页面上传的文件：内容用 base64 编码。
+#[derive(Deserialize)]
+pub struct UploadedFile {
+    pub name: String,
+    pub content: String,
+}
+
+fn decode_files(files: Vec<UploadedFile>) -> ApiResult<Vec<datluma_service::ImportFile>> {
+    use base64::Engine;
+    files
+        .into_iter()
+        .map(|f| {
+            let content =
+                base64::engine::general_purpose::STANDARD.decode(f.content.as_bytes()).map_err(|e| {
+                    datluma_core::Error::invalid(datluma_core::msg!(
+                        "conn_import.bad_upload",
+                        file = &f.name,
+                        error = e
+                    ))
+                })?;
+            Ok(datluma_service::ImportFile { name: f.name, content })
+        })
+        .collect()
+}
+
+#[derive(Deserialize)]
+pub struct ImportPreviewBody {
+    pub files: Vec<UploadedFile>,
+}
+
+/// 预览从 Navicat、DBeaver 导入的连接。
+pub async fn preview_connection_import(
+    State(s): State<AppState>,
+    Json(b): Json<ImportPreviewBody>,
+) -> ApiResult<Json<Vec<datluma_service::PreviewRow>>> {
+    Ok(Json(s.service.preview_connection_import(&decode_files(b.files)?)?))
+}
+
+#[derive(Deserialize)]
+pub struct ImportConnectionsBody {
+    pub files: Vec<UploadedFile>,
+    /// 选中的预览行。
+    pub indices: Vec<usize>,
+}
+
+pub async fn import_connections(
+    State(s): State<AppState>,
+    Json(b): Json<ImportConnectionsBody>,
+) -> ApiResult<Json<datluma_service::ImportOutcome>> {
+    Ok(Json(s.service.import_connections(&decode_files(b.files)?, &b.indices)?))
+}
+
+#[derive(Deserialize)]
+pub struct HostKeyBody {
+    pub host: String,
+    pub port: u16,
+}
+
+/// 忘记记住的 SSH 主机指纹。
+pub async fn forget_ssh_host_key(
+    State(s): State<AppState>,
+    Json(b): Json<HostKeyBody>,
+) -> ApiResult<StatusCode> {
+    s.service.forget_ssh_host_key(&b.host, b.port)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[derive(Deserialize)]
 pub struct TestBody {
     pub profile: ProfileInput,
     #[serde(default)]
     pub password: String,
+    #[serde(default)]
+    pub ssh_secret: Option<String>,
+    /// 编辑已有连接时它的 id：SSH 密码留空时用保存的。
+    #[serde(default)]
+    pub id: Option<String>,
 }
 
 /// 测试一个（可能尚未保存的）连接配置。
@@ -257,7 +344,11 @@ pub async fn test_connection(
     State(s): State<AppState>,
     Json(b): Json<TestBody>,
 ) -> ApiResult<Json<ServerSummary>> {
-    Ok(Json(s.service.test_connection(b.profile, &b.password).await?))
+    Ok(Json(
+        s.service
+            .test_connection_with_ssh(b.profile, &b.password, b.ssh_secret.as_deref(), b.id.as_deref())
+            .await?,
+    ))
 }
 
 /// 用（可能尚未保存的）连接配置列出服务器上的数据库，供新建连接时选择。不支持的数据库返回空数组。
@@ -269,13 +360,17 @@ pub struct ListDatabasesBody {
     /// 编辑已有连接时它的 id：密码留空时用保存的密码。
     #[serde(default)]
     pub id: Option<String>,
+    #[serde(default)]
+    pub ssh_secret: Option<String>,
 }
 
 pub async fn list_databases(
     State(s): State<AppState>,
     Json(b): Json<ListDatabasesBody>,
 ) -> ApiResult<Json<Vec<String>>> {
-    Ok(Json(s.service.list_databases(b.profile, &b.password, b.id.as_deref()).await?))
+    Ok(Json(
+        s.service.list_databases(b.profile, &b.password, b.ssh_secret.as_deref(), b.id.as_deref()).await?,
+    ))
 }
 
 // ---- 元数据 ----

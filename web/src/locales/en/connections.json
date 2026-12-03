@@ -122,7 +122,10 @@
     "timeoutRange": "Timeout must be between 1 and 600 seconds",
     "extraBadLine": "Unrecognized line: {{line}} (expected key=value)",
     "serverNameRequired": "Enter the server name",
-    "fileRequired": "Choose the database file"
+    "fileRequired": "Choose the database file",
+    "sshHostRequired": "Enter the SSH host",
+    "sshUserRequired": "Enter the SSH user",
+    "sshKeyRequired": "Choose a private key file"
   },
   "env": {
     "none": "Local",
@@ -248,5 +251,37 @@
   },
   "oceanbase": {
     "databaseOrSchema": "Database / schema"
+  },
+  "ssh": {
+    "enable": "SSH tunnel",
+    "enableHint": "Connect through an SSH jump host",
+    "hostPort": "Host / port",
+    "user": "User",
+    "auth": "Authentication",
+    "authPassword": "Password",
+    "authKey": "Private key file",
+    "keyDesktopOnly": "The browser version only supports password authentication; choose key files in the desktop app",
+    "keyFile": "Private key",
+    "keyPlaceholder": "e.g. C:\\Users\\me\\.ssh\\id_ed25519",
+    "passphrase": "Key passphrase",
+    "hostKey": "Host key",
+    "hostKeyHint": "Remembered on first connect; a different key is refused later",
+    "forget": "Forget host key",
+    "forgot": "Host key forgotten; it will be remembered again on the next connect",
+    "fingerprint": "SSH server fingerprint: {{fp}}"
+  },
+  "import": {
+    "title": "Import connections",
+    "choose": "Choose files…",
+    "hint": "Navicat: use File → Export Connections (tick \"Export Password\" to bring passwords along) and choose the .ncx file.\nDBeaver: choose data-sources.json from your workspace, plus credentials-config.json from the same folder for passwords (on Windows: %APPDATA%\\DBeaverData\\workspace6\\General\\.dbeaver).",
+    "colName": "Name",
+    "colAddress": "Address",
+    "colNote": "Notes",
+    "renamed": "Renamed",
+    "withPassword": "with password",
+    "noPassword": "no password; enter it on first connect",
+    "run": "Import {{count}}",
+    "done": "Imported {{count}} connections",
+    "partly": "Imported {{count}}; these were not imported:"
   }
 }

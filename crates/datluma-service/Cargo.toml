@@ -18,9 +18,11 @@ sqlite = ["dep:datluma-driver-sqlite"]
 testing = []
 
 [dependencies]
+aes.workspace = true
 argon2.workspace = true
 async-trait.workspace = true
 base64.workspace = true
+cbc.workspace = true
 chacha20poly1305.workspace = true
 calamine.workspace = true
 chrono.workspace = true
@@ -43,12 +45,13 @@ keyring.workspace = true
 minijinja = { workspace = true, features = ["serde"] }
 quick-xml.workspace = true
 rusqlite.workspace = true
+russh.workspace = true
 rust_xlsxwriter.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde-saphyr.workspace = true
 sqlparser.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["net", "io-util"] }
 tracing.workspace = true
 uuid.workspace = true
 zip.workspace = true

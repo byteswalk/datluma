@@ -96,7 +96,8 @@
       "newModel": "New Model…",
       "compare": "Compare Schemas…",
       "lint": "Design lint",
-      "lintRuns": "Lint history"
+      "lintRuns": "Lint history",
+      "importConnections": "Import connections…"
     },
     "view": {
       "title": "View",
