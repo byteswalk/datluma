@@ -5,7 +5,7 @@
 // "生成 SQL"（插入到当前编辑器）。
 // SQL Server（M6a）：连接下先列库，库下是架构。
 
-import { App, Dropdown, Input, type MenuProps, Tree } from 'antd'
+import { App, Dropdown, Input, type MenuProps, Modal, Tree } from 'antd'
 import type { DataNode, EventDataNode } from 'antd/es/tree'
 import {
   IconColumns,
@@ -58,6 +58,7 @@ import { hasCatalogs } from '../../shared/schemaOptions'
 import EnvTag from '../../shared/EnvTag'
 import { isLoopback, profileKind } from '../connections/form'
 import { withVault } from '../connections/vault'
+import { arrange, folderNames, groupKey, groupOf } from './folders'
 import { isSchemaField } from '../connections/DatabaseInput'
 import DropTableDialog from './DropTableDialog'
 import { NamespaceDialog, PrincipalDialog } from './ServerDialogs'
@@ -243,6 +244,10 @@ export default function ObjectTree() {
   const [envs, setEnvs] = useState<Environment[]>(ALL_ENVS)
   const [selected, setSelected] = useState<Key[]>([])
   const [menuNode, setMenuNode] = useState<NodeKey | null>(null)
+  /** 右键的分组名；右键的不是分组时为 null。 */
+  const [menuGroup, setMenuGroup] = useState<string | null>(null)
+  /** 填分组名的对话框（新分组、重命名）。 */
+  const [folderPrompt, setFolderPrompt] = useState<{ title: string; value: string; onOk: (name: string) => Promise<unknown> } | null>(null)
   const [ddl, setDdl] = useState<DdlTarget | null>(null)
   // 新建、删除库或模式：`after` 是完成后要刷新的节点，`inside` 判断标签页里的 schema 是否在被删的库或模式里
   const [nsDialog, setNsDialog] = useState<{
@@ -435,7 +440,7 @@ export default function ObjectTree() {
     }
     const text = filter.trim()
     // 过滤词先对连接（名称、地址、数据库类型）；连接不匹配时，看已展开的对象里有没有匹配的，有就保留连接、只显示匹配的对象
-    return profiles.flatMap((p) => {
+    const connNodes = (list: Profile[]): DataNode[] => list.flatMap((p) => {
       const key = encodeKey({ type: 'c', profileId: p.id })
       const env = p.environment ?? 'none'
       if (!envs.includes(env)) return []
@@ -458,10 +463,71 @@ export default function ObjectTree() {
         children,
       }]
     })
+    // 分组在前；分组里没有要显示的连接（被环境、过滤词筛掉）时不显示分组
+    const { folders, loose } = arrange(profiles)
+    const groups = folders.flatMap(([name, list]): DataNode[] => {
+      const children = connNodes(list)
+      if (!children.length) return []
+      return [{
+        key: groupKey(name),
+        isLeaf: false,
+        icon: <IconFolder size={16} />,
+        title: (
+          <span>
+            {name}
+            <span className="cm">{children.length}</span>
+          </span>
+        ),
+        children,
+      }]
+    })
+    return [...groups, ...connNodes(loose)]
   }, [profiles, loaded, filter, envs, t])
 
-  const menuItems: MenuProps['items'] =
-    menuNode?.type === 'c'
+  /** 连接节点（可以拖进分组）。 */
+  const isConnKey = (key: string) => groupOf(key) === null && !key.includes('\u0002') && decodeKey(key).type === 'c'
+
+  const moveTo = async (ids: string[], folder: string | null) => {
+    await api.moveProfiles(ids, folder)
+    await qc.invalidateQueries({ queryKey: ['profiles'] })
+  }
+
+  const submitFolder = async () => {
+    const name = folderPrompt?.value.trim()
+    if (!folderPrompt || !name) return
+    try {
+      await folderPrompt.onOk(name)
+      await qc.invalidateQueries({ queryKey: ['profiles'] })
+      setFolderPrompt(null)
+    } catch (e) {
+      message.error((e as Error).message)
+    }
+  }
+
+  /** 连接上的“移到分组”子菜单：已有分组、新分组，在分组里时还有“移出分组”。 */
+  function moveItems(profileId: string): NonNullable<MenuProps['items']> {
+    const current = profiles.find((p) => p.id === profileId)?.folder?.trim() || null
+    return [
+      {
+        key: 'move',
+        label: t('tree.menu.moveTo'),
+        children: [
+          ...folderNames(profiles)
+            .filter((f) => f !== current)
+            .map((f) => ({ key: `move:${f}`, label: f, icon: <IconFolder size={14} /> })),
+          { key: 'move-new', label: t('tree.menu.newFolder') },
+          ...(current ? [{ type: 'divider' as const }, { key: 'move-out', label: t('tree.menu.moveOut') }] : []),
+        ],
+      },
+    ]
+  }
+
+  const menuItems: MenuProps['items'] = menuGroup !== null
+    ? [
+        { key: 'group-rename', label: t('tree.folder.rename') },
+        { key: 'group-dissolve', label: t('tree.folder.dissolve') },
+      ]
+    : menuNode?.type === 'c'
       ? [
           { key: 'new-query', label: t('tree.menu.newQuery'), extra: 'Ctrl+T' },
           { key: 'sql-file', label: t('tree.menu.sqlFile') },
@@ -470,6 +536,7 @@ export default function ObjectTree() {
           ...createNamespaceItems(menuNode),
           { type: 'divider' },
           { key: 'edit', label: t('tree.menu.editConnection') },
+          ...moveItems(menuNode.profileId),
           {
             key: 'env',
             label: t('tree.menu.environment'),
@@ -662,6 +729,20 @@ export default function ObjectTree() {
   }
 
   const onMenu = async (key: string) => {
+    const group = menuGroup
+    if (group !== null) {
+      try {
+        if (key === 'group-rename') {
+          setFolderPrompt({ title: t('tree.folder.renameTitle'), value: group, onOk: (name) => api.renameFolder(group, name) })
+        } else if (key === 'group-dissolve') {
+          await api.renameFolder(group, '')
+          await qc.invalidateQueries({ queryKey: ['profiles'] })
+        }
+      } catch (e) {
+        message.error((e as Error).message)
+      }
+      return
+    }
     const k = menuNode
     if (!k) return
     try {
@@ -715,6 +796,12 @@ export default function ObjectTree() {
         if (kind && driver) setDdl({ profileId: k.profileId, driver, schema: k.schema, kind, name: k.name })
       } else if (key === 'new-query') newQuery(k.profileId)
       else if (key === 'edit' && k.type === 'c') openConnection(k.profileId)
+      else if (key.startsWith('move:') && k.type === 'c') await moveTo([k.profileId], key.slice(5))
+      else if (key === 'move-out' && k.type === 'c') await moveTo([k.profileId], null)
+      else if (key === 'move-new' && k.type === 'c') {
+        const id = k.profileId
+        setFolderPrompt({ title: t('tree.folder.newTitle'), value: '', onOk: (name) => api.moveProfiles([id], name) })
+      }
       else if (key.startsWith('env:') && k.type === 'c') changeEnvironment(k.profileId, key.slice(4) as Environment)
       else if (key === 'duplicate' && k.type === 'c') {
         const p = await api.profile(k.profileId)
@@ -774,15 +861,34 @@ export default function ObjectTree() {
             expandedKeys={expanded}
             onExpand={(keys) => setExpanded(keys)}
             loadedKeys={Object.keys(loaded)}
-            loadData={(node: EventDataNode<DataNode>) => load(String(node.key))}
+            loadData={(node: EventDataNode<DataNode>) => (groupOf(String(node.key)) !== null ? Promise.resolve() : load(String(node.key)))}
+            // 拖连接：放到分组上（不论前后）进这个分组；放到别的连接旁边，进那个连接所在的分组，它不在分组里就回到顶层
+            // 分组节点也要可拖，rc-tree 才会在它上面接收放下；拖分组本身不做什么
+            draggable={
+              hidden?.('tree:move') ? false : { icon: false, nodeDraggable: (n) => isConnKey(String(n.key)) || groupOf(String(n.key)) !== null }
+            }
+            allowDrop={({ dragNode, dropNode, dropPosition }) => {
+              if (!isConnKey(String(dragNode.key))) return false
+              const key = String(dropNode.key)
+              return groupOf(key) !== null || (dropPosition !== 0 && isConnKey(key))
+            }}
+            onDrop={(info) => {
+              if (!isConnKey(String(info.dragNode.key))) return
+              const id = decodeKey(String(info.dragNode.key)).profileId
+              const target = String(info.node.key)
+              const folder = groupOf(target) ?? (profiles.find((p) => p.id === decodeKey(target).profileId)?.folder || null)
+              if (folder === (profiles.find((p) => p.id === id)?.folder || null)) return
+              void moveTo([id], folder).catch((e) => message.error((e as Error).message))
+            }}
             selectedKeys={selected}
             onSelect={(keys, { node }) => {
               setSelected(keys)
+              if (groupOf(String(node.key)) !== null) return
               selectProfile(decodeKey(String(node.key)).profileId)
             }}
             onDoubleClick={(_, node) => {
               const key = String(node.key)
-              if (key.includes('\u0002')) return
+              if (key.includes('\u0002') || groupOf(key) !== null) return
               const k = decodeKey(key)
               // 双击用户、角色：打开账号权限并选中它
               if (k.type === 'p') useTabs.getState().openPrivileges(k.profileId, t('privilege.title'), undefined, k.id)
@@ -790,11 +896,30 @@ export default function ObjectTree() {
             }}
             onRightClick={({ node }) => {
               const key = String(node.key)
-              setMenuNode(key.includes('\u0002') ? null : decodeKey(key))
+              const group = groupOf(key)
+              setMenuGroup(group)
+              setMenuNode(group !== null || key.includes('\u0002') ? null : decodeKey(key))
             }}
           />
         </div>
       </Dropdown>
+      <Modal
+        open={!!folderPrompt}
+        title={folderPrompt?.title}
+        width={360}
+        destroyOnHidden
+        okButtonProps={{ disabled: !folderPrompt?.value.trim() }}
+        onCancel={() => setFolderPrompt(null)}
+        onOk={submitFolder}
+      >
+        <Input
+          autoFocus
+          placeholder={t('tree.folder.placeholder')}
+          value={folderPrompt?.value ?? ''}
+          onChange={(e) => setFolderPrompt((f) => f && { ...f, value: e.target.value })}
+          onPressEnter={submitFolder}
+        />
+      </Modal>
       {ddl && (
         <Suspense fallback={null}>
           <DdlDialog target={ddl} onClose={() => setDdl(null)} />

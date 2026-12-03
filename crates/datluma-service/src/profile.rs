@@ -91,6 +91,9 @@ pub struct Profile {
     /// 主机、端口或驱动变了则清空，下次连接再识别。
     #[serde(default)]
     pub variant: Option<Variant>,
+    /// 所在分组（一层文件夹）；不随“修改连接”变，用 `Store::move_profiles` 改。
+    #[serde(default)]
+    pub folder: Option<String>,
 }
 
 impl Profile {
@@ -211,6 +214,7 @@ fn from_row(r: &Row) -> rusqlite::Result<Profile> {
     let environment: String = r.get(8)?;
     let variant: Option<String> = r.get(11)?;
     let product: Option<String> = r.get(12)?;
+    let folder: Option<String> = r.get(13)?;
     let parse =
         |code: Option<String>| code.and_then(|v| serde_json::from_value(serde_json::Value::String(v)).ok());
     Ok(Profile {
@@ -229,6 +233,7 @@ fn from_row(r: &Row) -> rusqlite::Result<Profile> {
             product,
         },
         variant: parse(variant),
+        folder,
     })
 }
 
@@ -239,8 +244,9 @@ fn now() -> String {
 impl Store {
     pub fn list_profiles(&self) -> Result<Vec<Profile>> {
         self.with(|c| {
-            let mut st =
-                c.prepare(&format!("SELECT {COLUMNS}, variant, product FROM profiles ORDER BY name, id"))?;
+            let mut st = c.prepare(&format!(
+                "SELECT {COLUMNS}, variant, product, folder FROM profiles ORDER BY name, id"
+            ))?;
             st.query_map([], from_row)?.collect()
         })
     }
@@ -248,7 +254,7 @@ impl Store {
     pub fn profile(&self, id: &str) -> Result<Profile> {
         self.with(|c| {
             c.query_row(
-                &format!("SELECT {COLUMNS}, variant, product FROM profiles WHERE id = ?1"),
+                &format!("SELECT {COLUMNS}, variant, product, folder FROM profiles WHERE id = ?1"),
                 params![id],
                 from_row,
             )
@@ -259,7 +265,7 @@ impl Store {
 
     pub fn create_profile(&self, input: ProfileInput) -> Result<Profile> {
         validate(&input)?;
-        let p = Profile { id: uuid::Uuid::new_v4().to_string(), input, variant: None };
+        let p = Profile { id: uuid::Uuid::new_v4().to_string(), input, variant: None, folder: None };
         let i = &p.input;
         let options = serde_json::to_string(&i.options).map_err(|e| Error::internal(e.to_string()))?;
         let ts = now();
@@ -322,6 +328,26 @@ impl Store {
             return Err(Error::not_found(msg!("noun.profile", id = id)));
         }
         self.profile(id)
+    }
+
+    /// 把连接移进分组；`folder` 为空表示移出分组。分组名去掉首尾空白。
+    pub fn move_profiles(&self, ids: &[String], folder: Option<&str>) -> Result<()> {
+        let folder = folder.map(str::trim).filter(|f| !f.is_empty());
+        self.with(|c| {
+            let tx = c.transaction()?;
+            for id in ids {
+                tx.execute("UPDATE profiles SET folder = ?2 WHERE id = ?1", params![id, folder])?;
+            }
+            tx.commit()
+        })?;
+        Ok(())
+    }
+
+    /// 分组改名；新名字为空等于解散分组（连接回到顶层）。改成已有分组的名字就是合并。
+    pub fn rename_folder(&self, from: &str, to: &str) -> Result<()> {
+        let to = Some(to.trim()).filter(|t| !t.is_empty());
+        self.with(|c| c.execute("UPDATE profiles SET folder = ?2 WHERE folder = ?1", params![from, to]))?;
+        Ok(())
     }
 
     /// 记下连接成功时识别出的变体。配置不存在（如测试尚未保存的配置）时什么也不做。
@@ -466,6 +492,25 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn folders() {
+        let s = Store::open_in_memory().unwrap();
+        let a = s.create_profile(input("a")).unwrap();
+        let b = s.create_profile(input("b")).unwrap();
+        assert_eq!(a.folder, None);
+        s.move_profiles(&[a.id.clone(), b.id.clone()], Some(" 生产 ")).unwrap();
+        assert_eq!(s.profile(&a.id).unwrap().folder.as_deref(), Some("生产"));
+        // 修改连接不动分组
+        s.update_profile(&a.id, input("a2")).unwrap();
+        assert_eq!(s.profile(&a.id).unwrap().folder.as_deref(), Some("生产"));
+        s.rename_folder("生产", "线上").unwrap();
+        assert!(s.list_profiles().unwrap().iter().all(|p| p.folder.as_deref() == Some("线上")));
+        s.move_profiles(std::slice::from_ref(&b.id), Some("  ")).unwrap();
+        assert_eq!(s.profile(&b.id).unwrap().folder, None);
+        s.rename_folder("线上", "").unwrap();
+        assert_eq!(s.profile(&a.id).unwrap().folder, None);
+    }
+
+    #[test]
     fn validation() {
         let s = Store::open_in_memory().unwrap();
         for bad in [
@@ -484,6 +529,7 @@ pub(crate) mod tests {
             id: "1".into(),
             input: ProfileInput { database: Some(String::new()), ..input("x") },
             variant: Some(Variant::Kingbase),
+            folder: None,
         };
         let cp = p.params("pw".into());
         assert_eq!((cp.host.as_str(), cp.port, cp.password.as_str()), ("db.local", 5432, "pw"));

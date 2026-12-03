@@ -1078,7 +1078,7 @@ mod tests {
     fn open(m: &SessionManager, env: Environment) -> (SessionId, Log) {
         let log: Log = Arc::default();
         let input = ProfileInput { environment: env, ..crate::profile::tests::input("开发库") };
-        let profile = Profile { id: "p1".into(), input, variant: None };
+        let profile = Profile { id: "p1".into(), input, variant: None, folder: None };
         let id =
             m.open(&profile, Box::new(FakeConn::new(log.clone())), Dialect::new(Variant::Postgres)).unwrap();
         (id, log)

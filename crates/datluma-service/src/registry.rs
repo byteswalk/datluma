@@ -540,7 +540,7 @@ mod tests {
         if tls {
             input.options.insert("tls".into(), "require".into());
         }
-        Profile { id: "p1".into(), input, variant: Some(Variant::OceanBase) }
+        Profile { id: "p1".into(), input, variant: Some(Variant::OceanBase), folder: None }
     }
 
     fn sql_error(code: &str) -> Error {
@@ -610,6 +610,7 @@ mod tests {
             id: "1".into(),
             input: ProfileInput { driver: DriverId::Oracle, ..input("o") },
             variant: None,
+            folder: None,
         };
         assert!(matches!(r.connect_params(&p, "pw".into()), Err(Error::DriverUnavailable { .. })));
 

@@ -207,6 +207,16 @@ impl Service {
         self.store.set_setting(&crate::tunnel::host_key_setting(host, port), None)
     }
 
+    /// 把连接移进分组（`folder` 为空表示移出）。
+    pub fn move_profiles(&self, ids: &[String], folder: Option<&str>) -> Result<()> {
+        self.store.move_profiles(ids, folder)
+    }
+
+    /// 分组改名；新名字为空等于解散分组。
+    pub fn rename_folder(&self, from: &str, to: &str) -> Result<()> {
+        self.store.rename_folder(from, to)
+    }
+
     /// 修改连接配置。已建立的元数据连接和缓存作废；已打开的编辑器会话不受影响。
     pub async fn update_profile(&self, id: &str, input: ProfileInput) -> Result<Profile> {
         let p = self.store.update_profile(id, input)?;
@@ -247,7 +257,7 @@ impl Service {
         existing: Option<&str>,
     ) -> Result<ServerSummary> {
         let ssh_secret = self.ssh_secret_for(ssh_secret, existing).await?;
-        let p = Profile { id: String::new(), input, variant: None };
+        let p = Profile { id: String::new(), input, variant: None, folder: None };
         self.registry.test_connection(&p, password.to_string(), ssh_secret).await
     }
 
@@ -274,7 +284,7 @@ impl Service {
             Some(id) if password.is_empty() => self.password(id).await?,
             _ => password.to_string(),
         };
-        let p = Profile { id: String::new(), input, variant: None };
+        let p = Profile { id: String::new(), input, variant: None, folder: None };
         self.registry.list_databases(&p, password, ssh_secret).await
     }
 

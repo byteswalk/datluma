@@ -328,6 +328,34 @@ pub async fn forget_ssh_host_key(
 }
 
 #[derive(Deserialize)]
+pub struct MoveBody {
+    pub ids: Vec<String>,
+    #[serde(default)]
+    pub folder: Option<String>,
+}
+
+/// 把连接移进分组，`folder` 为空时移出。
+pub async fn move_profiles(State(s): State<AppState>, Json(b): Json<MoveBody>) -> ApiResult<StatusCode> {
+    s.service.move_profiles(&b.ids, b.folder.as_deref())?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct RenameFolderBody {
+    pub from: String,
+    pub to: String,
+}
+
+/// 分组改名；新名字为空等于解散分组。
+pub async fn rename_folder(
+    State(s): State<AppState>,
+    Json(b): Json<RenameFolderBody>,
+) -> ApiResult<StatusCode> {
+    s.service.rename_folder(&b.from, &b.to)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
 pub struct TestBody {
     pub profile: ProfileInput,
     #[serde(default)]

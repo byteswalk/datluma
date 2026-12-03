@@ -71,7 +71,10 @@
     "dropDatabase": "Drop Database…",
     "dropSchema": "Drop Schema…",
     "dropSqlServerSchema": "Drop Schema…",
-    "grantTo": "Grant To…"
+    "grantTo": "Grant To…",
+    "moveTo": "Move to group",
+    "newFolder": "New group…",
+    "moveOut": "Remove from group"
   },
   "duplicate": {
     "name": "{{name}} copy",
@@ -170,5 +173,12 @@
     "drop_constraints": "Drop the same-named constraints from the old copy (its data is kept)",
     "purge_old": "Purge the old copy from the recycle bin",
     "purge_current": "Skip the recycle bin and drop this table permanently"
+  },
+  "folder": {
+    "rename": "Rename group…",
+    "dissolve": "Ungroup",
+    "newTitle": "New group",
+    "renameTitle": "Rename group",
+    "placeholder": "Group name"
   }
 }

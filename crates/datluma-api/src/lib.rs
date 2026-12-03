@@ -91,6 +91,8 @@ pub fn api_routes() -> Router<AppState> {
         .route("/profiles/{id}/password", put(routes::set_password))
         .route("/profiles/{id}/ssh-secret", put(routes::set_ssh_secret))
         .route("/ssh/forget-host-key", post(routes::forget_ssh_host_key))
+        .route("/profiles/move", post(routes::move_profiles))
+        .route("/folders/rename", post(routes::rename_folder))
         .route("/profiles/{id}/refresh", post(routes::refresh))
         .route("/profiles/{id}/catalogs", get(routes::catalogs))
         .route("/profiles/{id}/schemas", get(routes::schemas))

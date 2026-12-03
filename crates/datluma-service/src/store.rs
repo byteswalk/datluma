@@ -102,6 +102,8 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     "UPDATE profiles SET environment = 'dev'
       WHERE environment NOT IN ('dev', 'test', 'prod') AND driver <> 'sqlite'
         AND NOT (LOWER(TRIM(host)) IN ('localhost', '::1', '[::1]') OR TRIM(host) LIKE '127.%');",
+    // 版本 8：连接分组（一层文件夹）；为空表示不在任何分组里
+    "ALTER TABLE profiles ADD COLUMN folder TEXT;",
 ];
 
 pub(crate) fn db_err(e: rusqlite::Error) -> Error {

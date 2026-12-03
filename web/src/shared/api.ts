@@ -188,6 +188,8 @@ export interface Profile extends ProfileInput {
   id: string
   /** 上次连接成功时识别出的数据库变体（如 kingbase），没连接过时为空。 */
   variant?: string | null
+  /** 所在分组（一层文件夹），不在分组里时为空。 */
+  folder?: string | null
 }
 
 export interface ServerSummary {
@@ -1566,6 +1568,10 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
     /** 设置或清除（null）SSH 密码或私钥口令。 */
     setSshSecret: (id: string, password: string | null) => request<null>('PUT', `${p(id)}/ssh-secret`, { password }),
     forgetSshHostKey: (host: string, port: number) => request<null>('POST', '/ssh/forget-host-key', { host, port }),
+    /** 把连接移进分组；folder 为 null 表示移出。 */
+    moveProfiles: (ids: string[], folder: string | null) => request<null>('POST', '/profiles/move', { ids, folder }),
+    /** 分组改名；新名字为空等于解散分组。 */
+    renameFolder: (from: string, to: string) => request<null>('POST', '/folders/rename', { from, to }),
     previewConnectionImport: (files: UploadedFile[]) =>
       request<ImportPreviewRow[]>('POST', '/profiles/import/preview', { files }),
     importConnections: (files: UploadedFile[], indices: number[]) =>

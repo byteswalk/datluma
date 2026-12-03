@@ -71,7 +71,10 @@
     "dropDatabase": "删除数据库…",
     "dropSchema": "删除模式…",
     "dropSqlServerSchema": "删除架构…",
-    "grantTo": "授权给…"
+    "grantTo": "授权给…",
+    "moveTo": "移到分组",
+    "newFolder": "新分组…",
+    "moveOut": "移出分组"
   },
   "duplicate": {
     "name": "{{name}} 副本",
@@ -170,5 +173,12 @@
     "drop_constraints": "去掉旧副本上的同名约束（旧副本的数据保留）",
     "purge_old": "彻底清除回收站里的旧副本",
     "purge_current": "这张表不进回收站，直接彻底删除"
+  },
+  "folder": {
+    "rename": "重命名分组…",
+    "dissolve": "解散分组",
+    "newTitle": "新分组",
+    "renameTitle": "重命名分组",
+    "placeholder": "分组名称"
   }
 }
