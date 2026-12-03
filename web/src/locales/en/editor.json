@@ -1,4 +1,9 @@
 {
+  "vars": {
+    "title": "Variables",
+    "run": "Run",
+    "hint": "Values are inserted into the SQL as-is; quote strings yourself, e.g. 'London'."
+  },
   "refresh": {
     "prodTitle": "Auto refresh on a production connection?",
     "prodContent": "The query will run again every {{seconds}} seconds and keep using production resources.",

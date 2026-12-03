@@ -26,7 +26,10 @@ import Toolbar from './Toolbar'
 import { onCommand, onInsert, sendInsert } from './commands'
 import { editorLanguage, formatSql } from './dialect'
 import { errorMarks } from './markers'
+import { type ExecOptions } from '../../shared/exec'
 import { runnerFor, useTabRuntime } from './runner'
+import { bindVars, findVars, maskVars, varNames } from './sqlVars'
+import VarsDialog, { type VarsRequest } from './VarsDialog'
 import { monaco } from './monaco'
 import SqlEditor, { type MonacoEditor } from './SqlEditor'
 import { type QueryTab, takeRun, useTabs } from './tabs'
@@ -58,6 +61,37 @@ export default function QueryView({ tab, profiles }: { tab: QueryTab; profiles: 
       : (rt.session?.schema ?? defaultSchema(profile.driver, profile.user, profile.database))
     : undefined
   const aiScope = useMemo(() => ({ catalog: aiCatalog, schema: aiSchema ?? undefined }), [aiCatalog, aiSchema])
+  // SQL 变量：执行前弹框填值
+  const [varsReq, setVarsReq] = useState<VarsRequest | null>(null)
+  const backslash = profile?.driver === 'mysql'
+  const askVars = useCallback(
+    (names: string[]) =>
+      new Promise<Record<string, string> | null>((resolve) =>
+        setVarsReq({
+          names,
+          resolve: (v) => {
+            setVarsReq(null)
+            resolve(v)
+          },
+        }),
+      ),
+    [],
+  )
+  /** 执行一段 SQL；里面有变量时先问值。 */
+  const runPart = useCallback(
+    async (sql: string, base: number, opts: ExecOptions, source: string) => {
+      const names = varNames(findVars(sql, backslash))
+      if (!names.length) return runner.run(sql, base, opts, source)
+      const values = await askVars(names)
+      if (values) await runner.run(sql, base, opts, source, { values, backslash })
+    },
+    [runner, askVars, backslash],
+  )
+  /** 有变量时把一段原文换成提交的样子（确认框、导出用）。 */
+  const boundText = (text: string) => {
+    const v = rt.submission?.vars
+    return v ? bindVars(text, v.values, v.backslash).sql : text
+  }
   const onReady = useCallback((e: MonacoEditor | null) => {
     editor.current = e
   }, [])
@@ -90,13 +124,24 @@ export default function QueryView({ tab, profiles }: { tab: QueryTab; profiles: 
           case 'explain': {
             const explain = cmd === 'explain'
             const p = part()
-            if (p) void runner.run(p.sql, p.base, { explain }, model.getValue())
-            else void runner.run(model.getValue(), 0, { cursor, explain })
+            const all = model.getValue()
+            if (p) void runPart(p.sql, p.base, { explain }, all)
+            else if (!findVars(all, backslash).length || !profile) void runner.run(all, 0, { cursor, explain })
+            else {
+              // 有变量：只问光标所在那条语句里的
+              void sqlClient
+                .statementAt(sqlDialect(profile.driver, variant, rt.session?.compat).dialect, maskVars(all, backslash), cursor)
+                .then((r) =>
+                  r?.ok && r.value
+                    ? runPart(all.slice(r.value.start, r.value.end), r.value.start, { explain }, all)
+                    : runPart(all, 0, { cursor, explain }, all),
+                )
+            }
             break
           }
           case 'run-all': {
             const p = part() ?? { sql: model.getValue(), base: 0 }
-            void runner.run(p.sql, p.base, {}, model.getValue())
+            void runPart(p.sql, p.base, {}, model.getValue())
             break
           }
           case 'cancel':
@@ -159,7 +204,7 @@ export default function QueryView({ tab, profiles }: { tab: QueryTab; profiles: 
           }
         }
       }),
-    [runner, profile, rt.session?.variant, rt.session?.compat, message, t, tab.id, aiScope],
+    [runner, runPart, backslash, profile, rt.session?.variant, rt.session?.compat, message, t, tab.id, aiScope],
   )
 
   // 运维查询打开的标签：打开后立即执行全文
@@ -321,7 +366,7 @@ export default function QueryView({ tab, profiles }: { tab: QueryTab; profiles: 
       return
     }
     const timer = setTimeout(() => {
-      void runner.stop().then(() => runner.run(sub.sql, sub.base, sub.opts, rt.source))
+      void runner.stop().then(() => runner.run(sub.sql, sub.base, sub.opts, rt.source, sub.vars))
     }, refresh * 1000)
     return () => clearTimeout(timer)
   }, [refresh, idle, sub, rt.exec, rt.source, runner, message, t])
@@ -379,7 +424,7 @@ export default function QueryView({ tab, profiles }: { tab: QueryTab; profiles: 
               }
               useExportDialog.getState().open({
                 profileId: tab.profileId,
-                source: { sql: rt.source.slice(s.start, s.end) },
+                source: { sql: boundText(rt.source.slice(s.start, s.end)) },
                 baseName: 'export',
                 inTransaction: !!rt.session?.in_transaction,
               })
@@ -409,11 +454,12 @@ export default function QueryView({ tab, profiles }: { tab: QueryTab; profiles: 
       </Group>
       <ConfirmDialog
         open={confirm !== null}
-        sql={confirm && sub ? sub.sql.slice(confirm.start - sub.base, confirm.end - sub.base) : ''}
+        sql={confirm && sub ? boundText(sub.sql.slice(confirm.start - sub.base, confirm.end - sub.base)) : ''}
         reason={confirm?.reason ?? ''}
         onConfirm={() => void runner.confirm()}
         onCancel={() => runner.dismissConfirm()}
       />
+      <VarsDialog request={varsReq} />
     </div>
   )
 }

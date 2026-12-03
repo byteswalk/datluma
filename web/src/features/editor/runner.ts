@@ -19,6 +19,7 @@ import {
 import { t } from '../../shared/i18n'
 import { useSettings } from '../../shared/settings'
 import { withVault } from '../connections/vault'
+import { type Bound, bindVars } from './sqlVars'
 import { useTabs } from './tabs'
 
 /** 结果行数上限的设置项，默认 10 万行（M1 设计文档第 4 节）。 */
@@ -35,6 +36,14 @@ export interface Submission {
   sql: string
   base: number
   opts: ExecOptions
+  /** SQL 变量的值；发送时替换进 sql，sql 本身保持编辑器里的原文（偏移都按原文算）。 */
+  vars?: SqlVars
+}
+
+export interface SqlVars {
+  values: Record<string, string>
+  /** 字符串里反斜杠是转义（MySQL）。 */
+  backslash: boolean
 }
 
 export interface TabRuntime {
@@ -88,16 +97,17 @@ export function useTabRuntime(id: string | null): TabRuntime {
   return useRuntime((s) => (id ? (s.tabs[id] ?? emptyRuntime) : emptyRuntime))
 }
 
-/** 把服务端事件中的偏移换成编辑器全文中的偏移。 */
-export function shiftEvent(ev: ServerEvent, base: number): ServerEvent {
-  if (base === 0) return ev
+/** 把服务端事件中的偏移换成编辑器全文中的偏移；替换过变量时先用 toOriginal 换回替换前的位置。 */
+export function shiftEvent(ev: ServerEvent, base: number, toOriginal?: (n: number) => number): ServerEvent {
+  if (base === 0 && !toOriginal) return ev
+  const at = (n: number) => (toOriginal ? toOriginal(n) : n) + base
   switch (ev.type) {
     case 'statement_start':
-      return { ...ev, start: ev.start + base, end: ev.end + base }
+      return { ...ev, start: at(ev.start), end: at(ev.end) }
     case 'confirm_required':
-      return { ...ev, start: ev.start + base, end: ev.end + base }
+      return { ...ev, start: at(ev.start), end: at(ev.end) }
     case 'failed':
-      return ev.offset === undefined ? ev : { ...ev, offset: ev.offset + base }
+      return ev.offset === undefined ? ev : { ...ev, offset: at(ev.offset) }
     default:
       return ev
   }
@@ -107,7 +117,7 @@ export function shiftEvent(ev: ServerEvent, base: number): ServerEvent {
 export function resumeAfterConfirm(sub: Submission, confirmStart: number): Submission {
   const opts = { ...sub.opts, confirmed: true }
   if (sub.opts.cursor !== undefined) return { ...sub, opts }
-  return { sql: sub.sql.slice(confirmStart - sub.base), base: confirmStart, opts }
+  return { sql: sub.sql.slice(confirmStart - sub.base), base: confirmStart, opts, vars: sub.vars }
 }
 
 function message(e: unknown): string {
@@ -116,6 +126,8 @@ function message(e: unknown): string {
 
 export class Runner {
   private socket: ExecSocket | null = null
+  /** 正在执行的提交替换过变量时的映射。 */
+  private bound: Bound | null = null
 
   constructor(
     private api: Api,
@@ -158,12 +170,13 @@ export class Runner {
   }
 
   /** 执行 sql；base 是它在编辑器全文 source 中的起点。正在执行时忽略。 */
-  async run(sql: string, base: number, opts: ExecOptions = {}, source = sql) {
+  async run(sql: string, base: number, opts: ExecOptions = {}, source = sql, vars?: SqlVars) {
     if (this.rt().running) return
     const submission: Submission = {
       sql,
       base,
       opts: { ...opts, continueOnError: this.rt().continueOnError, maxRows: DEFAULT_MAX_ROWS },
+      vars,
     }
     this.patch({
       exec: initialExec,
@@ -177,7 +190,7 @@ export class Runner {
     })
     try {
       await this.ensureSession()
-      await this.socket!.exec(submission.sql, submission.opts)
+      await this.send(submission)
     } catch (e) {
       this.patch({ running: false, error: message(e) })
     }
@@ -214,7 +227,16 @@ export class Runner {
     if (!exec.confirm || !submission || !this.socket) return
     const next = resumeAfterConfirm(submission, exec.confirm.start)
     this.patch({ exec: { ...exec, confirm: null, done: false }, running: true, submission: next })
-    await this.socket.exec(next.sql, next.opts).catch((e: unknown) => this.patch({ running: false, error: message(e) }))
+    await this.send(next).catch((e: unknown) => this.patch({ running: false, error: message(e) }))
+  }
+
+  /** 发出一次提交；有变量时先替换。 */
+  private send(sub: Submission) {
+    const b = sub.vars ? bindVars(sub.sql, sub.vars.values, sub.vars.backslash) : null
+    this.bound = b
+    if (!b) return this.socket!.exec(sub.sql, sub.opts)
+    const cursor = sub.opts.cursor
+    return this.socket!.exec(b.sql, cursor === undefined ? sub.opts : { ...sub.opts, cursor: b.toBound(cursor) })
   }
 
   /** 用户取消确认：脚本已经停下，关掉确认框，消息中说明没有执行。 */
@@ -224,7 +246,7 @@ export class Runner {
 
   private onEvent(raw: ServerEvent) {
     const { submission, exec, capped } = this.rt()
-    const ev = shiftEvent(raw, submission?.base ?? 0)
+    const ev = shiftEvent(raw, submission?.base ?? 0, this.bound?.toOriginal)
     const next = reduceExec(exec, ev, submission?.opts.maxRows ?? DEFAULT_MAX_ROWS)
     const p: Partial<TabRuntime> = { exec: next }
     if (ev.type === 'done' || ev.type === 'error') {

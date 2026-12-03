@@ -6,6 +6,7 @@
 import { driverLabel } from '../connections/form'
 import { variantName } from '../editor/dialect'
 import { monaco } from '../editor/monaco'
+import { maskVars } from '../editor/sqlVars'
 import { currentLang } from '../../shared/i18n'
 import { useSettings } from '../../shared/settings'
 import { sqlDialect } from './dialects'
@@ -42,7 +43,9 @@ async function check(model: Model) {
   if (sqlClient.unavailable(d.dialect)) return clear(NO_SYNTAX)
 
   const version = model.getVersionId()
-  const r = await sqlClient.validate(d.dialect, text, currentLang() === 'zh-CN' ? 'zh_CN' : 'en_US')
+  // SQL 变量换成等长的标识符再检查，不报语法错
+  const masked = maskVars(text, ctx.driver === 'mysql')
+  const r = await sqlClient.validate(d.dialect, masked, currentLang() === 'zh-CN' ? 'zh_CN' : 'en_US')
   // 检查期间又改过：结果作废（改动会触发新的检查）
   if (model.isDisposed() || model.getVersionId() !== version) return
   if (!r.ok) {
