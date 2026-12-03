@@ -45,6 +45,8 @@ export interface EditableGridProps {
   onSelectRows(rows: number[]): void
   /** 列注释，悬停列头时显示。 */
   comments?: ColumnComments
+  /** 右键列头（数据标签的列筛选菜单）；at 是页面坐标。 */
+  onHeaderMenu?(column: string, at: { x: number; y: number }): void
 }
 
 const emptySelection: GridSelection = { columns: CompactSelection.empty(), rows: CompactSelection.empty() }
@@ -55,7 +57,7 @@ function truncated(v: CellValue | undefined): boolean {
 }
 
 export default function EditableGrid(props: EditableGridProps) {
-  const { result, waiting, onFetchMore, sort, onSort, columns, readOnly, edit, onEdit, failedRow, onSelectRows, comments } = props
+  const { result, waiting, onFetchMore, sort, onSort, columns, readOnly, edit, onEdit, failedRow, onSelectRows, comments, onHeaderMenu } = props
   const { t } = useTranslation()
   const { message } = App.useApp()
   const theme = useGridTheme()
@@ -166,6 +168,16 @@ export default function EditableGrid(props: EditableGridProps) {
           if (shouldFetchMore(range.y + range.height, loaded, waiting)) onFetchMore()
         }}
         onHeaderClicked={onSort ? (col) => onSort(result.columns[col].name) : undefined}
+        onHeaderContextMenu={
+          onHeaderMenu
+            ? (col, e) => {
+                e.preventDefault()
+                onHeaderMenu(result.columns[col].name, { x: e.bounds.x + e.localEventX, y: e.bounds.y + e.localEventY })
+              }
+            : undefined
+        }
+        // Ctrl+F 在已加载的行里查找（表格自带的查找框，高亮匹配的单元格）
+        keybindings={{ search: true }}
         onCellEdited={([col, row], cell) => {
           if (cell.kind !== GridCellKind.Text || !canEdit(row, col)) return
           const before = getCellContent([col, row])

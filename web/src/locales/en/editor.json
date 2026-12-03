@@ -86,7 +86,7 @@
     "count": "Count Rows",
     "total": "{{count}} rows in total",
     "loaded": "{{count}} rows loaded",
-    "sortHint": "Click a column header to sort: ascending, descending, none",
+    "sortHint": "Click a column header to sort (ascending, descending, none); right-click it to filter; Ctrl+F finds in loaded rows",
     "edit": {
       "bad": "Not a valid {{kind}}",
       "outOfRange": "Out of range for this column",
@@ -128,6 +128,12 @@
       "emptyIsNull": "This database stores empty strings as NULL"
     },
     "import": "Import",
-    "design": "Design"
+    "design": "Design",
+    "columnFilter": {
+      "eq": "{{column}} equals…",
+      "contains": "{{column}} contains…",
+      "null": "{{column}} is null",
+      "clear": "Clear filter"
+    }
   }
 }

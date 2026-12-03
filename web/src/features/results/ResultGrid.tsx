@@ -68,6 +68,8 @@ export function useGridTheme(): Partial<Theme> {
       bgHeaderHasFocus: v('--hover'),
       bgHeaderHovered: v('--hover'),
       borderColor: v('--border'),
+      // Ctrl+F 命中格：半透明琥珀色，深浅主题下文字都看得清
+      bgSearchResult: 'rgba(245, 180, 40, 0.3)',
       fontFamily: v('--mono'),
       baseFontStyle: '13px',
       headerFontStyle: '600 13px',
@@ -88,9 +90,11 @@ export interface ResultGridProps {
   fitKey?: number
   /** 列注释，悬停列头时显示。 */
   comments?: ColumnComments
+  /** 右键列头（数据标签的列筛选菜单）；at 是页面坐标。 */
+  onHeaderMenu?(column: string, at: { x: number; y: number }): void
 }
 
-export default function ResultGrid({ result, waiting, onFetchMore, sort, onSort, fitKey = 0, comments }: ResultGridProps) {
+export default function ResultGrid({ result, waiting, onFetchMore, sort, onSort, fitKey = 0, comments, onHeaderMenu }: ResultGridProps) {
   const theme = useGridTheme()
   const [viewed, setViewed] = useState<ViewedCell | null>(null)
   // 列宽在列信息和第一批行到达时估计，续取的行不影响
@@ -144,6 +148,16 @@ export default function ResultGrid({ result, waiting, onFetchMore, sort, onSort,
           else setLocalSort((o) => nextOrder(o, name))
         }}
         onColumnResize={(_, width, col) => setWidths((w) => ({ ...w, [col]: width }))}
+        onHeaderContextMenu={
+          onHeaderMenu
+            ? (col, e) => {
+                e.preventDefault()
+                onHeaderMenu(result.columns[col].name, { x: e.bounds.x + e.localEventX, y: e.bounds.y + e.localEventY })
+              }
+            : undefined
+        }
+        // Ctrl+F 在已加载的行里查找（表格自带的查找框，高亮匹配的单元格）
+        keybindings={{ search: true }}
         onCellActivated={([col, row]) =>
           setViewed({ column: result.columns[col].name, row: view[row] + 1, value: result.rows[view[row]][col] })
         }

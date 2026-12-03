@@ -86,7 +86,7 @@
     "count": "统计行数",
     "total": "共 {{count}} 行",
     "loaded": "已读取 {{count}} 行",
-    "sortHint": "点列头排序：升序、降序、不排序",
+    "sortHint": "点列头排序：升序、降序、不排序；右键列头筛选；Ctrl+F 在已加载的行里查找",
     "edit": {
       "bad": "不是有效的{{kind}}",
       "outOfRange": "超出这一列的取值范围",
@@ -125,6 +125,12 @@
       "emptyIsNull": "此库空串按 NULL 存储"
     },
     "import": "导入",
-    "design": "设计表"
+    "design": "设计表",
+    "columnFilter": {
+      "eq": "{{column}} 等于…",
+      "contains": "{{column}} 包含…",
+      "null": "{{column}} 为空",
+      "clear": "清除筛选"
+    }
   }
 }

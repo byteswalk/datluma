@@ -17,7 +17,7 @@ import {
   IconUpload,
 } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
-import { Alert, App, Button, Input, Tooltip } from 'antd'
+import { Alert, App, Button, Dropdown, Input, Modal, Tooltip } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -38,6 +38,8 @@ import { buildComments } from '../results/headerComment'
 import { editInfo } from './editable'
 import { useEdits } from './editStore'
 import { nextOrder } from './sort'
+import { type FilterOp, andFilter, columnCondition } from './columnFilter'
+import { sqlDialect } from '../sql/dialects'
 
 export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: Profile[] }) {
   const api = useApi()
@@ -104,6 +106,18 @@ export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: P
       message.error((e as Error).message)
     }
   }
+
+  // ---- 列头筛选：右键列头选等于、包含、为空，接到过滤条件后面 ----
+  const [headerMenu, setHeaderMenu] = useState<{ column: string; x: number; y: number } | null>(null)
+  const [valuePrompt, setValuePrompt] = useState<{ column: string; op: FilterOp; value: string } | null>(null)
+  const addCondition = (column: string, op: FilterOp, value: string) => {
+    if (!profile) return
+    const dialect = sqlDialect(profile.driver, rt.session?.variant ?? profile.variant, rt.session?.compat).dialect
+    const next = andFilter(data.filter, columnCondition(column, op, value, dialect, profile.driver))
+    setFilter(next)
+    apply({ filter: next })
+  }
+  const onHeaderMenu = (column: string, at: { x: number; y: number }) => setHeaderMenu({ column, ...at })
 
   /** 改过滤条件或排序：保存到标签，重新读取。 */
   const apply = (patch: Pick<DataTarget, 'filter' | 'order'>) =>
@@ -314,6 +328,7 @@ export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: P
           onFetchMore={() => runner.fetchMore()}
           sort={data.order ?? null}
           onSort={(column) => apply({ order: nextOrder(data.order, column) })}
+          onHeaderMenu={profile ? onHeaderMenu : undefined}
           renderResult={
             isTable && info
               ? (r, waiting) => (
@@ -330,6 +345,7 @@ export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: P
                     failedRow={failedRow}
                     onSelectRows={setSelectedRows}
                     comments={comments}
+                    onHeaderMenu={profile ? onHeaderMenu : undefined}
                   />
                 )
               : undefined
@@ -341,6 +357,53 @@ export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: P
         <span className="grow" />
         <span>{t('editor.data.sortHint')}</span>
       </div>
+      <Dropdown
+        open={headerMenu !== null}
+        onOpenChange={(open) => !open && setHeaderMenu(null)}
+        trigger={['contextMenu']}
+        menu={{
+          items: [
+            { key: 'eq', label: t('editor.data.columnFilter.eq', { column: headerMenu?.column }) },
+            { key: 'contains', label: t('editor.data.columnFilter.contains', { column: headerMenu?.column }) },
+            { key: 'null', label: t('editor.data.columnFilter.null', { column: headerMenu?.column }) },
+            ...(data.filter ? [{ type: 'divider' as const }, { key: 'clear', label: t('editor.data.columnFilter.clear') }] : []),
+          ],
+          onClick: ({ key }) => {
+            const column = headerMenu?.column
+            setHeaderMenu(null)
+            if (!column) return
+            if (key === 'clear') {
+              setFilter('')
+              apply({ filter: undefined })
+            } else if (key === 'null') addCondition(column, 'null', '')
+            else setValuePrompt({ column, op: key as FilterOp, value: '' })
+          },
+        }}
+      >
+        <span style={{ position: 'fixed', left: headerMenu?.x ?? 0, top: headerMenu?.y ?? 0, width: 1, height: 1 }} />
+      </Dropdown>
+      <Modal
+        open={valuePrompt !== null}
+        width={380}
+        destroyOnHidden
+        title={valuePrompt && t(`editor.data.columnFilter.${valuePrompt.op}`, { column: valuePrompt.column })}
+        onCancel={() => setValuePrompt(null)}
+        onOk={() => {
+          if (valuePrompt) addCondition(valuePrompt.column, valuePrompt.op, valuePrompt.value)
+          setValuePrompt(null)
+        }}
+      >
+        <Input
+          autoFocus
+          style={{ fontFamily: 'var(--mono)' }}
+          value={valuePrompt?.value ?? ''}
+          onChange={(e) => setValuePrompt((v) => v && { ...v, value: e.target.value })}
+          onPressEnter={() => {
+            if (valuePrompt) addCondition(valuePrompt.column, valuePrompt.op, valuePrompt.value)
+            setValuePrompt(null)
+          }}
+        />
+      </Modal>
       <ChangePreview
         statements={preview?.sql ?? null}
         prod={profile?.environment === 'prod'}

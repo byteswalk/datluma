@@ -21,6 +21,8 @@ export interface ResultsPanelProps {
   /** 数据标签的排序（见 ResultGrid）。 */
   sort?: Order
   onSort?(column: string): void
+  /** 右键列头（数据标签的列筛选）。 */
+  onHeaderMenu?(column: string, at: { x: number; y: number }): void
   /** 导出第 `stmt` 条语句的结果；不给时不显示导出按钮。 */
   onExport?(stmt: number): void
   /** 自己画结果集（数据标签的可编辑表格，M2a）；不给时用只读的结果表格。 */
@@ -51,6 +53,7 @@ export default function ResultsPanel({
   onFetchMore,
   sort,
   onSort,
+  onHeaderMenu,
   onExport,
   renderResult,
   onAiFix,
@@ -151,6 +154,7 @@ export default function ResultsPanel({
             onSort={onSort}
             fitKey={fitKey}
             comments={explain ? undefined : commentsFor?.(current.stmt)}
+            onHeaderMenu={onHeaderMenu}
           />
         )}
         {current.kind === 'error' && (
