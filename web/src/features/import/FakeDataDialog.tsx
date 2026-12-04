@@ -1,0 +1,298 @@
+// 生成测试数据：每列一种生成方式（打开时按列名和类型给出建议），可预览 10 行，确认后在后台按批写入
+// （导入任务，右下角通知跟踪进度）。
+
+import { useQuery } from '@tanstack/react-query'
+import { Alert, App, Button, Input, InputNumber, Modal, Select, Table } from 'antd'
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { useApi } from '../../app/context'
+import { type FakeColumn, type FakeGenerator, type FakePreview, schemaLabel } from '../../shared/api'
+import { withVault } from '../connections/vault'
+import { useImportDialogs } from './dialog'
+import { useTaskTracker } from './track'
+
+type Kind = FakeGenerator['kind']
+
+const KINDS: Kind[] = [
+  'skip',
+  'null',
+  'fixed',
+  'sequence',
+  'int_range',
+  'decimal_range',
+  'bool',
+  'text',
+  'name',
+  'email',
+  'phone',
+  'city',
+  'address',
+  'company',
+  'uuid',
+  'date_range',
+  'date_time_range',
+  'pick',
+  'regex',
+]
+
+const today = () => new Date().toISOString().slice(0, 10)
+
+/** 换成另一种生成方式时的默认参数。 */
+export function defaultGenerator(kind: Kind): FakeGenerator {
+  switch (kind) {
+    case 'fixed':
+      return { kind, value: '' }
+    case 'sequence':
+      return { kind, start: 1, step: 1 }
+    case 'int_range':
+      return { kind, min: 0, max: 100 }
+    case 'decimal_range':
+      return { kind, min: 0, max: 1000, scale: 2 }
+    case 'text':
+      return { kind, min_len: 4, max_len: 20 }
+    case 'date_range':
+      return { kind, from: '2025-01-01', to: today() }
+    case 'date_time_range':
+      return { kind, from: '2025-01-01T00:00:00', to: `${today()}T23:59:59` }
+    case 'pick':
+      return { kind, values: ['A', 'B', 'C'] }
+    case 'regex':
+      return { kind, pattern: '[A-Z]{2}[0-9]{6}' }
+    default:
+      return { kind } as FakeGenerator
+  }
+}
+
+/** 生成方式的参数输入。 */
+function Params({ gen, onChange }: { gen: FakeGenerator; onChange(g: FakeGenerator): void }) {
+  const { t } = useTranslation()
+  const num = (key: string, value: number, extra: { min?: number; precision?: number } = {}) => (
+    <InputNumber
+      size="small"
+      style={{ width: 96 }}
+      value={value}
+      {...extra}
+      onChange={(v) => onChange({ ...gen, [key]: v ?? 0 } as FakeGenerator)}
+    />
+  )
+  const text = (key: string, value: string, width = 160, placeholder?: string) => (
+    <Input
+      size="small"
+      style={{ width }}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => onChange({ ...gen, [key]: e.target.value } as FakeGenerator)}
+    />
+  )
+  const sep = <span className="muted">–</span>
+  switch (gen.kind) {
+    case 'fixed':
+      return text('value', gen.value, 220)
+    case 'sequence':
+      return (
+        <span className="row" style={{ gap: 6 }}>
+          {num('start', gen.start)}
+          <span className="muted">{t('import.fake.step')}</span>
+          {num('step', gen.step)}
+        </span>
+      )
+    case 'int_range':
+      return (
+        <span className="row" style={{ gap: 6 }}>
+          {num('min', gen.min)}
+          {sep}
+          {num('max', gen.max)}
+        </span>
+      )
+    case 'decimal_range':
+      return (
+        <span className="row" style={{ gap: 6 }}>
+          {num('min', gen.min)}
+          {sep}
+          {num('max', gen.max)}
+          <span className="muted">{t('import.fake.scale')}</span>
+          {num('scale', gen.scale, { min: 0 })}
+        </span>
+      )
+    case 'text':
+      return (
+        <span className="row" style={{ gap: 6 }}>
+          <span className="muted">{t('import.fake.length')}</span>
+          {num('min_len', gen.min_len, { min: 0 })}
+          {sep}
+          {num('max_len', gen.max_len, { min: 1 })}
+        </span>
+      )
+    case 'date_range':
+    case 'date_time_range': {
+      const w = gen.kind === 'date_range' ? 110 : 170
+      return (
+        <span className="row" style={{ gap: 6 }}>
+          {text('from', gen.from, w)}
+          {sep}
+          {text('to', gen.to, w)}
+        </span>
+      )
+    }
+    case 'pick':
+      return (
+        <Input
+          size="small"
+          style={{ width: 220 }}
+          value={gen.values.join(',')}
+          placeholder={t('import.fake.pickPlaceholder')}
+          onChange={(e) => onChange({ ...gen, values: e.target.value.split(',') })}
+        />
+      )
+    case 'regex':
+      return text('pattern', gen.pattern, 220)
+    default:
+      return null
+  }
+}
+
+export default function FakeDataDialog() {
+  const api = useApi()
+  const { t } = useTranslation()
+  const { modal } = App.useApp()
+  const target = useImportDialogs((s) => s.fakeTarget)
+  const close = useImportDialogs((s) => s.closeFake)
+  const track = useTaskTracker()
+  const [columns, setColumns] = useState<FakeColumn[]>([])
+  const [rows, setRows] = useState(1000)
+  const [preview, setPreview] = useState<FakePreview | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const suggest = useQuery({
+    queryKey: ['fake-suggest', target?.profileId, target?.schema, target?.table],
+    queryFn: () => withVault(api, () => api.fakeSuggest(target!.profileId, target!.schema, target!.table)),
+    enabled: !!target,
+    retry: false,
+    gcTime: 0,
+  })
+  const { data: profiles = [] } = useQuery({ queryKey: ['profiles'], queryFn: () => api.profiles() })
+
+  useEffect(() => {
+    setColumns(suggest.data ?? [])
+    setPreview(null)
+    setError(null)
+  }, [suggest.data])
+  useEffect(() => setRows(1000), [target])
+
+  if (!target) return null
+  const prod = profiles.find((p) => p.id === target.profileId)?.environment === 'prod'
+  const req = () => ({ profile_id: target.profileId, schema: target.schema, table: target.table, rows, columns })
+  const setGen = (i: number, gen: FakeGenerator) => {
+    setColumns((cs) => cs.map((c, k) => (k === i ? { ...c, gen } : c)))
+    setPreview(null)
+  }
+
+  const runPreview = async () => {
+    setError(null)
+    try {
+      setPreview(await withVault(api, () => api.fakePreview(req())))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  const start = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const id = await withVault(api, () => api.startFake(req()))
+      close()
+      void track(id, {
+        title: t('import.fake.taskTitle', { table: target.table, rows }),
+        profileId: target.profileId,
+        schema: target.schema,
+        table: target.table,
+      })
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const confirmStart = () => {
+    if (!prod) return void start()
+    modal.confirm({
+      title: t('import.fake.prodTitle'),
+      content: t('import.fake.prodContent', { table: `${schemaLabel(target.schema)}.${target.table}`, rows }),
+      okType: 'danger',
+      okText: t('import.fake.start'),
+      onOk: start,
+    })
+  }
+
+  return (
+    <Modal
+      open
+      width={860}
+      title={t('import.fake.title', { table: `${schemaLabel(target.schema)}.${target.table}` })}
+      onCancel={close}
+      footer={
+        <div className="row" style={{ gap: 8 }}>
+          <span className="muted">{t('import.fake.rows')}</span>
+          <InputNumber size="small" min={1} max={1_000_000} value={rows} onChange={(v) => setRows(v ?? 1)} style={{ width: 120 }} />
+          <span className="grow" />
+          <Button onClick={() => void runPreview()} disabled={!columns.length}>
+            {t('import.fake.preview')}
+          </Button>
+          <Button onClick={close}>{t('import.fake.cancel')}</Button>
+          <Button type="primary" danger={prod} loading={busy} disabled={!columns.length} onClick={confirmStart}>
+            {t('import.fake.start')}
+          </Button>
+        </div>
+      }
+    >
+      {prod && <Alert type="error" showIcon title={t('import.fake.prodNote')} style={{ marginBottom: 8 }} />}
+      {(error || suggest.error) && (
+        <Alert type="error" showIcon title={error ?? (suggest.error as Error).message} style={{ marginBottom: 8 }} />
+      )}
+      <Table
+        size="small"
+        rowKey="name"
+        loading={suggest.isLoading}
+        pagination={false}
+        scroll={{ y: 300 }}
+        dataSource={columns}
+        columns={[
+          { title: t('import.fake.column'), dataIndex: 'name', width: 160, ellipsis: true },
+          {
+            title: t('import.fake.generator'),
+            width: 150,
+            render: (_, c, i) => (
+              <Select
+                size="small"
+                style={{ width: 140 }}
+                value={c.gen.kind}
+                onChange={(k: Kind) => setGen(i, defaultGenerator(k))}
+                options={KINDS.map((k) => ({ value: k, label: t(`import.fake.kinds.${k}`) }))}
+              />
+            ),
+          },
+          { title: t('import.fake.params'), render: (_, c, i) => <Params gen={c.gen} onChange={(g) => setGen(i, g)} /> },
+        ]}
+      />
+      {preview && (
+        <Table
+          size="small"
+          style={{ marginTop: 12 }}
+          pagination={false}
+          scroll={{ x: true, y: 160 }}
+          rowKey={(_, i) => String(i)}
+          dataSource={preview.rows.map((r) => Object.fromEntries(r.map((v, k) => [k, v])))}
+          columns={preview.columns.map((name, k) => ({
+            title: name,
+            dataIndex: k,
+            ellipsis: true,
+            width: 140,
+            render: (v: string | null) => (v === null ? <span className="muted">NULL</span> : v),
+          }))}
+        />
+      )}
+    </Modal>
+  )
+}

@@ -12,6 +12,7 @@ mod export;
 /// 测试用的假驱动，供本 crate 和 `datluma-api` 的测试使用（feature `testing`）。
 #[cfg(any(test, feature = "testing"))]
 pub mod fake;
+mod fakedata;
 mod favorite;
 mod history;
 mod import;
@@ -52,6 +53,7 @@ pub use export::{
     EXPORT_LOB_LIMIT, ExportFormat, ExportManager, ExportOptions, ExportRequest, ExportSource, ExportState,
     ExportStatus, ExportWarnings, MAX_RUNNING_EXPORTS,
 };
+pub use fakedata::{FakeColumn, FakePreview, FakeRequest, Generator};
 pub use favorite::{Favorite, FavoriteKind, FavoriteMove, FavoritePatch, NewFavorite};
 pub use history::{
     DEFAULT_HISTORY_LIMIT, HISTORY_ENABLED_SETTING, HISTORY_LIMIT_SETTING, HistoryItem, HistoryLog,

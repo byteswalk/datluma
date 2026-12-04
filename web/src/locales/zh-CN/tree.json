@@ -58,6 +58,7 @@
     "joinNone": "没有外键",
     "loading": "加载中…",
     "import": "导入数据…",
+    "fakeData": "生成测试数据…",
     "importNew": "导入到新表…",
     "sqlFile": "执行 SQL 文件…",
     "exportData": "导出数据…",

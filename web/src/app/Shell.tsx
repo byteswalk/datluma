@@ -13,6 +13,7 @@ import { useQueryActions } from '../features/editor/actions'
 import { type EditorCommand, sendCommand } from '../features/editor/commands'
 import { useTabs } from '../features/editor/tabs'
 import ExportDialog from '../features/export/ExportDialog'
+import FakeDataDialog from '../features/import/FakeDataDialog'
 import ImportDialog from '../features/import/ImportDialog'
 import SqlFileDialog from '../features/import/SqlFileDialog'
 import FavoriteDialog from '../features/favorites/FavoriteDialog'
@@ -205,6 +206,7 @@ export default function Shell() {
       <SearchDialog />
       <ExportDialog />
       <ImportDialog />
+      <FakeDataDialog />
       <SqlFileDialog />
       <ModelDialogs />
       <ExportDocDialog />

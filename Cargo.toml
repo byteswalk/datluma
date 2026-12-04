@@ -64,6 +64,9 @@ semver = "1.0.28"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 regex = "1.13.1"
+fake = "5.1.0"
+rand = "0.10.4"
+rand_regex = "0.19.0"
 serde-saphyr = { version = "2.0.0", default-features = false, features = ["serialize", "deserialize"] }
 sqlparser = { version = "0.63.0", features = ["visitor"] }
 sys-locale = "0.3.2"

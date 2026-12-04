@@ -706,6 +706,7 @@ export default function ObjectTree() {
     if (target) items.push({ key: 'view-data', label: t('tree.menu.viewData') })
     if (target === 'table') items.push({ key: 'design', label: t('tree.menu.design') })
     if (target === 'table') items.push({ key: 'import', label: t('tree.menu.import') })
+    if (target === 'table') items.push({ key: 'fake-data', label: t('tree.menu.fakeData') })
     if (target) items.push({ key: 'export-data', label: t('tree.menu.exportData') })
     if (ddlKind(k.kind, k.routineKind)) items.push({ key: 'ddl', label: t('tree.menu.viewDdl') })
     if (target) {
@@ -777,6 +778,8 @@ export default function ObjectTree() {
       else if (key === 'migrate' && k.type === 's') useTabs.getState().openMigrate(emptyPlan({ profile: k.profileId, schema: k.schema }))
       else if (key === 'import' && k.type === 'o') {
         useImportDialogs.getState().openImport({ profileId: k.profileId, schema: k.schema, table: k.name, create: false })
+      } else if (key === 'fake-data' && k.type === 'o') {
+        useImportDialogs.getState().openFake({ profileId: k.profileId, schema: k.schema, table: k.name })
       } else if (key === 'import-new' && k.type === 's') {
         useImportDialogs.getState().openImport({ profileId: k.profileId, schema: k.schema, table: null, create: true })
       } else if (key === 'sql-file') {

@@ -17,20 +17,33 @@ export interface SqlFileTarget {
   schema: string | null
 }
 
+/** 生成测试数据的目标表。 */
+export interface FakeTarget {
+  profileId: string
+  schema: string
+  table: string
+}
+
 interface DialogState {
   importTarget: ImportTarget | null
   sqlTarget: SqlFileTarget | null
+  fakeTarget: FakeTarget | null
   openImport(target: ImportTarget): void
   openSqlFile(target: SqlFileTarget): void
+  openFake(target: FakeTarget): void
   closeImport(): void
   closeSqlFile(): void
+  closeFake(): void
 }
 
 export const useImportDialogs = create<DialogState>()((set) => ({
   importTarget: null,
   sqlTarget: null,
+  fakeTarget: null,
   openImport: (importTarget) => set({ importTarget }),
   openSqlFile: (sqlTarget) => set({ sqlTarget }),
+  openFake: (fakeTarget) => set({ fakeTarget }),
   closeImport: () => set({ importTarget: null }),
   closeSqlFile: () => set({ sqlTarget: null }),
+  closeFake: () => set({ fakeTarget: null }),
 }))

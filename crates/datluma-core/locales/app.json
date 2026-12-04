@@ -2519,5 +2519,33 @@
   "proxy.with_ssh": {
     "zh-CN": "SSH 隧道和代理只能选一个",
     "en": "Use either an SSH tunnel or a proxy, not both"
+  },
+  "fake.regex_too_long": {
+    "zh-CN": "正则表达式最长 %{max} 个字符",
+    "en": "The pattern can be at most %{max} characters"
+  },
+  "fake.bad_regex": {
+    "zh-CN": "正则表达式不能用：%{error}",
+    "en": "Invalid pattern: %{error}"
+  },
+  "fake.bad_range": {
+    "zh-CN": "范围的下限不能大于上限",
+    "en": "The lower bound cannot be greater than the upper bound"
+  },
+  "fake.empty_pick": {
+    "zh-CN": "“从列表取值”至少要给一个值",
+    "en": "Give at least one value to pick from"
+  },
+  "fake.unknown_column": {
+    "zh-CN": "表里没有列 %{name}",
+    "en": "The table has no column %{name}"
+  },
+  "fake.no_columns": {
+    "zh-CN": "至少要生成一列",
+    "en": "Generate at least one column"
+  },
+  "fake.bad_rows": {
+    "zh-CN": "行数要在 1 到 %{max} 之间",
+    "en": "Rows must be between 1 and %{max}"
   }
 }

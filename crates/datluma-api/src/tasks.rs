@@ -9,7 +9,8 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use datluma_core::{Error, msg};
 use datluma_service::{
-    FileOptions, FilePreview, FileSource, ImportRequest, NewTable, SqlFileRequest, TaskStatus, UploadInfo,
+    FakeColumn, FakePreview, FakeRequest, FileOptions, FilePreview, FileSource, ImportRequest, NewTable,
+    SqlFileRequest, TaskStatus, UploadInfo,
 };
 use futures::StreamExt;
 use serde::Deserialize;
@@ -172,4 +173,39 @@ pub async fn statement(
     Path((id, n)): Path<(String, usize)>,
 ) -> ApiResult<Json<Value>> {
     Ok(Json(json!({ "sql": s.service.tasks.statement(&id, n)? })))
+}
+
+// ---- 测试数据生成 ----
+
+#[derive(Deserialize)]
+pub struct FakeTarget {
+    #[serde(default)]
+    catalog: Option<String>,
+    schema: String,
+    table: String,
+}
+
+/// 按列名和类型建议的生成方式。
+pub async fn fake_suggest(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(t): Json<FakeTarget>,
+) -> ApiResult<Json<Vec<FakeColumn>>> {
+    Ok(Json(s.service.fake_suggest(&id, t.catalog.as_deref(), &t.schema, &t.table).await?))
+}
+
+pub async fn fake_preview(
+    State(s): State<AppState>,
+    Json(req): Json<FakeRequest>,
+) -> ApiResult<Json<FakePreview>> {
+    Ok(Json(s.service.fake_preview(&req).await?))
+}
+
+/// 生成并写入（导入任务）。
+pub async fn fake(
+    State(s): State<AppState>,
+    Json(req): Json<FakeRequest>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let id = s.service.start_fake(req).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }

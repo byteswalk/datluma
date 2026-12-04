@@ -719,6 +719,37 @@ export interface NewTable {
 
 export type WriteMode = 'append' | 'replace' | 'upsert'
 
+/** 测试数据一列的生成方式（datluma_service::Generator）。 */
+export type FakeGenerator =
+  | { kind: 'skip' | 'null' | 'bool' | 'name' | 'email' | 'phone' | 'city' | 'address' | 'company' | 'uuid' }
+  | { kind: 'fixed'; value: string }
+  | { kind: 'sequence'; start: number; step: number }
+  | { kind: 'int_range'; min: number; max: number }
+  | { kind: 'decimal_range'; min: number; max: number; scale: number }
+  | { kind: 'text'; min_len: number; max_len: number }
+  | { kind: 'date_range'; from: string; to: string }
+  | { kind: 'date_time_range'; from: string; to: string }
+  | { kind: 'pick'; values: string[] }
+  | { kind: 'regex'; pattern: string }
+
+export interface FakeColumn {
+  name: string
+  gen: FakeGenerator
+}
+
+export interface FakeRequest {
+  profile_id: string
+  schema: string
+  table: string
+  rows: number
+  columns: FakeColumn[]
+}
+
+export interface FakePreview {
+  columns: string[]
+  rows: (string | null)[][]
+}
+
 export interface ImportRequest {
   profile_id: string
   source: FileSource
@@ -1730,6 +1761,10 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
     importDdl: async (id: string, schema: string, table: string, create: NewTable) =>
       (await request<{ sql: string }>('POST', `${p(id)}/imports/ddl`, withCatalog({ schema, table, create }))).sql,
     startImport: async (req: ImportRequest) => (await request<{ id: string }>('POST', '/imports', withCatalog(req))).id,
+    fakeSuggest: (id: string, schema: string, table: string) =>
+      request<FakeColumn[]>('POST', `${p(id)}/fake/suggest`, withCatalog({ schema, table })),
+    fakePreview: (req: FakeRequest) => request<FakePreview>('POST', '/fake/preview', withCatalog(req)),
+    startFake: async (req: FakeRequest) => (await request<{ id: string }>('POST', '/fake', withCatalog(req))).id,
     startSqlFile: async (req: SqlFileRequest) => (await request<{ id: string }>('POST', '/sql-files', req)).id,
     task: (id: string) => request<TaskStatus>('GET', `/tasks/${encodeURIComponent(id)}`),
     /** 进行中的任务取消；已结束的删除记录和报告。 */

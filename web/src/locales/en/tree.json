@@ -58,6 +58,7 @@
     "joinNone": "No foreign keys",
     "loading": "Loading…",
     "import": "Import Data…",
+    "fakeData": "Generate test data…",
     "importNew": "Import into New Table…",
     "sqlFile": "Run SQL File…",
     "exportData": "Export Data…",
