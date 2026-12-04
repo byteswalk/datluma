@@ -52,7 +52,7 @@ FREE 版 9.5.3.28.12，单节点集群（gcware、coordinator、data 各一个�
 5. `gcinstall.py --silent=/opt/pkg/gcinstall/single.options`，安装到 `/opt/gbase`，dba 用户 `gbase`。
 6. 以 `gbase` 用户建分布：`gcChangeInfo.xml` 只列本节点，`echo y | gcadmin distribution gcChangeInfo.xml p 1 d 0`（会问“没有副本是否继续”，不喂 `y` 会一直等）；然后 `gccli -uroot` 执行 `initnodedatamap;`。
 7. 建用户 `datluma`（`GRANT ALL ON *.* … WITH GRANT OPTION`）和库 `datluma_test`。
-8. 重启：容器重启后服务不会自动起来，IP 也可能变（集群按 172.17.0.4 安装）。以 root 执行容器里的 `/root/start8a.sh`：没有 172.17.0.4 时给 eth0 加这个别名，删掉 `/run/nologin`，起 sshd，再以 gbase 用户 `gcware_services all start`、`gcluster_services all start`。
+8. 重启：容器重启后服务不会自动起来，IP 也可能变（集群按 172.17.0.4 安装）。以 root 执行容器里的 `/root/start8a.sh`（2026-12-04 起先删掉指向别的进程的旧 `gclusterd.pid`：容器重启后这个 pid 常被 gbased 占用，gcluster 会报“have another program is running”起不来）：没有 172.17.0.4 时给 eth0 加这个别名，删掉 `/run/nologin`，起 sshd，再以 gbase 用户 `gcware_services all start`、`gcluster_services all start`。
 
 ### 连接
 
@@ -105,6 +105,7 @@ MySQL 协议能连。mysql_async（DATLUMA 的 MySQL 驱动）和 MySQL 5.7 客�
 - 表设计器：类型列表去掉 8a 没有的类型（JSON、ENUM、SET、无符号、小数秒、空间类型）；唯一约束、外键、检查约束、生成列、多列或唯一索引在预览时报出原因；索引单独用 `CREATE INDEX` 建。修改列只支持加长 VARCHAR 和改注释，其他改动报服务器原文，不走重建。
 - 结构同步、模型同步：外键、唯一约束、检查约束、多列或唯一索引跳过，每项一条说明。
 - 迁移到 8a：自增列改成普通列（迁来的主键值写不进自增列），唯一约束和外键跳过并说明，时间类型去掉小数秒。
+- 分布方式（2026-12-04）：表结构的只读字段 `distribution` 从 `gbase.table_distribution` 读（`isReplicate=YES` 是 `REPLICATED`，`hash_column` 的 `k,j` 拼成 `DISTRIBUTED BY('k','j')`，随机分布两者都空）。建表到 8a 时原样带上：导出 DDL、结构比对同步、模型、8a 到 8a 迁移（列名都没变时）；迁到别的库给有损提示。表设计器新建表还不能选分布列，比对也不报分布方式的差别。
 
 其他：
 
