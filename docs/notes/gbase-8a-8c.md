@@ -39,7 +39,25 @@
 
 ### 分布键
 
-2026-12-04 实测：106 上这套是单机（集中式）部署，`DISTRIBUTE BY HASH(k)`、`DISTRIBUTE BY REPLICATION` 都能执行但被忽略——`pgxc_class` 没有记录，`pg_get_tabledef` 读回也不带分布子句。所以单机 8c 没有分布信息可读，也不会丢。分布式部署（多节点 CN/DN/GTM）上的分布键没测。
+2026-12-04 实测：106 上这套是单机（集中式）部署，`DISTRIBUTE BY HASH(k)`、`DISTRIBUTE BY REPLICATION` 都能执行但被忽略——`pgxc_class` 没有记录，`pg_get_tabledef` 读回也不带分布子句。所以单机 8c 没有分布信息可读，也不会丢。
+
+### 分布式部署（gbase8c-mpp）
+
+同一个安装包里两个内包：`install.sh single|mult` 按版本号奇偶挑，B19 是单机，B10 是分布式。分布式用 `gha_ctl` 管理，etcd 当协调存储，组件是 GTM、CN、DN。
+
+106 上的容器 `gbase8c-mpp`（`centos:7`，固定 IP 172.30.0.13，宿主 5442 → CN 5432），一台机器装 1 etcd、1 GTM、1 CN、2 个只有主的 DN（dn1 15432、dn2 20010）：
+
+1. yum 指向阿里云 centos-vault 7.9.2009，装 openssh-server、sudo、libaio、libedit、file、patch 等；`gbase` 用户免密 sudo，对自己（IP、主机名、localhost）免密 ssh。
+2. 容器里没有 systemd：`/usr/bin/systemctl` 换成脚本（原文件在 `systemctl.real`），按 unit 文件后台起 `ExecStart`，status 用 pid 文件，并像 systemd 一样输出 `Active: active (running)`、找不到 unit 时退出码 4。`EnvironmentFile` 里 `KEY = "v"` 这种带空格的写法要自己转成 export（etcd 的配置就是这样，读不到 `ETCD_ENABLE_V2` 时 gha 用的 v2 接口全 404）。
+3. 安装包放 `/home/gbase/gbase_package`（B10 内包本身也要在，不能只放解开的文件），改写 `gbase.yml`，`gha_preinstall -i A -f gbase.yml` 检查后 `gha_ctl install -c gbase -p /home/gbase/gbase_package`（`-p` 是目录）。状态 `gha_ctl monitor all -l http://172.30.0.13:2379`。
+4. 宿主盘超过 85% 时 gha 把集群切成只读（`default_transaction_read_only=on`）；106 当时 88%，用 `gha_ctl set gha -p read_only_threshold=95 -l http://172.30.0.13:2379 -c gbase` 调到 95。
+5. 库 `datluma_test_pg`（PG）、`datluma_test`（A），用户 `datluma`（口令同单机 8c，连接串里是 URL 编码过的）；CN 的 `pg_hba.conf` 加 `host all all 0.0.0.0/0 md5`。连接串 `DATLUMA_TEST_GBASE8C_MPP_URL`、`DATLUMA_TEST_GBASE8C_MPP_A_URL`。
+
+分布方式：`HASH(列…)`、`REPLICATION`、`RANGE(列)`／`LIST(列)` 带 SLICE（写明 DATANODE）；`MODULO`、`ROUNDROBIN` 不支持。不写时按第一列哈希。分布信息在 `pgxc_class`（`pclocatortype` H/R/G/L、`pcattnum`），`pg_get_tabledef` 读回带 `DISTRIBUTE BY … TO GROUP default_nodegroup`。
+
+适配（2026-12-04）：openGauss 模板的 `[tables]` 读 `distribution`，哈希、复制从 `pgxc_class` 拼，范围、列表从 `pg_get_tabledef` 截出带 SLICE 的原文；单机库 `pgxc_class` 为空，读出来是空。建到 openGauss 系时 `DISTRIBUTE BY` 放在 `PARTITION BY` 前面；8a 和 8c 的写法互不带过去。
+
+测试：`gbase8c_mpp_distribution` 通过（六种表读回、DDL、比对同步到另一个 schema 后分布一致）。openGauss 测试集在分布式上 24 个过 22 个，`model` 两个失败是库本身的限制：外键列必须和被引用表的分布列一致（`The foreign key(cust_id) does not match the distribute column(id)`），DATLUMA 如实报服务器原文，不另做处理。og7、GaussDB、单机 8c 的同一测试集回归全过。
 
 ## GBase 8a
 

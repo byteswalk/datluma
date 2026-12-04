@@ -240,13 +240,30 @@ impl Dialect {
             items.push(format!("{}CHECK {e}", constraint(&c.name)));
         }
         let mut out = format!("CREATE TABLE {q} (\n    {}\n)", items.join(",\n    "));
+        let dist = self.distribution_clause(t);
+        // openGauss 系的 DISTRIBUTE BY 在 PARTITION BY 之前
+        if let Some(d) = dist.filter(|_| self.variant() == crate::Variant::OpenGauss) {
+            out += &format!(" {d}");
+        }
         if let Some(p) = &t.partition {
             out += &format!(" PARTITION BY {p}");
         }
-        if let Some(d) = t.distribution.as_deref().filter(|_| self.variant() == crate::Variant::Gbase8a) {
+        if let Some(d) = dist.filter(|_| self.variant() == crate::Variant::Gbase8a) {
             out += &format!(" {d}");
         }
         out + ";\n"
+    }
+
+    /// 建表时能原样带上的分布方式：GBase 8a 的 `DISTRIBUTED BY(…)`、`REPLICATED`，
+    /// openGauss 系（GBase 8c 分布式）的 `DISTRIBUTE BY …`。别的库读来的写法对不上时不带。
+    pub(crate) fn distribution_clause<'a>(&self, t: &'a Table) -> Option<&'a str> {
+        let d = t.distribution.as_deref()?;
+        let fits = match self.variant() {
+            crate::Variant::Gbase8a => d.starts_with("DISTRIBUTED BY") || d == "REPLICATED",
+            crate::Variant::OpenGauss => d.starts_with("DISTRIBUTE BY"),
+            _ => false,
+        };
+        fits.then_some(d)
     }
 
     /// 建表语句之后的部分：不属于约束的索引、触发器（`triggers` 为 true 时）、表和列的注释，每条一行、以 `;` 结束。
@@ -666,6 +683,17 @@ EXEC sys.sp_addextendedproperty N'MS_Description', N'名称', N'SCHEMA', N'dbo',
         assert!(g8.contains(") DISTRIBUTED BY('k');"), "{g8}");
         let my = Dialect::new(Variant::MySql).table_ddl("s", &t).unwrap();
         assert!(!my.contains("DISTRIBUTED"), "{my}");
+        // 8a 的写法不带到 openGauss；openGauss 系自己的写法在 PARTITION BY 之前
+        let og = Dialect::new(Variant::OpenGauss);
+        assert!(!og.table_ddl("s", &t).unwrap().contains("DISTRIBUTED"));
+        let t = Table {
+            distribution: Some("DISTRIBUTE BY HASH(k)".into()),
+            partition: Some("RANGE (k)".into()),
+            ..t
+        };
+        let ddl = og.table_ddl("s", &t).unwrap();
+        assert!(ddl.contains(") DISTRIBUTE BY HASH(k) PARTITION BY RANGE (k);"), "{ddl}");
+        assert!(!Dialect::new(Variant::Gbase8a).table_ddl("s", &t).unwrap().contains("DISTRIBUTE"));
     }
 
     #[test]

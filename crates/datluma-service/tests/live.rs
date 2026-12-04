@@ -3105,6 +3105,90 @@ async fn gbase8a_browse() {
     s.delete_profile(&live.profile_id).await.unwrap();
 }
 
+/// GBase 8c 分布式部署（gha_ctl 装的 CN + 两个 DN）：读出各种分布方式，比对同步到另一个 schema 时原样带上。
+#[tokio::test]
+async fn gbase8c_mpp_distribution() {
+    let Some(live) = setup("DATLUMA_TEST_GBASE8C_MPP_URL").await else { return };
+    let s = &live.service;
+    let profile = s.profile(&live.profile_id).unwrap();
+    let id = s.open_session(&live.profile_id).await.unwrap().id;
+    let sc = &live.schema;
+    let other = "dc_sync";
+    let tables = ["dc_h", "dc_hm", "dc_r", "dc_rg", "dc_l", "dc_n"];
+    live.run(id, &format!("DROP SCHEMA IF EXISTS {other} CASCADE")).await;
+    for t in tables {
+        live.run(id, &format!("DROP TABLE IF EXISTS {t}")).await;
+    }
+    for sql in [
+        "CREATE TABLE dc_h (id INT PRIMARY KEY, k INT) DISTRIBUTE BY HASH(id)",
+        "CREATE TABLE dc_hm (id INT, k INT, j INT) DISTRIBUTE BY HASH(k, j)",
+        "CREATE TABLE dc_r (id INT) DISTRIBUTE BY REPLICATION",
+        "CREATE TABLE dc_rg (id INT, k INT) DISTRIBUTE BY RANGE(k) \
+         (SLICE s1 VALUES LESS THAN (100) DATANODE dn1, SLICE s2 VALUES LESS THAN (MAXVALUE) DATANODE dn2)",
+        "CREATE TABLE dc_l (id INT, k INT) DISTRIBUTE BY LIST(k) \
+         (SLICE s1 VALUES (1, 2) DATANODE dn1, SLICE s2 VALUES (DEFAULT) DATANODE dn2)",
+        "CREATE TABLE dc_n (id INT, k INT)",
+    ] {
+        live.run(id, sql).await;
+    }
+    let dist = |ts: Vec<datluma_core::schema::Table>| {
+        ts.into_iter()
+            .filter(|t| t.name.starts_with("dc_"))
+            .map(|t| (t.name, t.distribution.unwrap_or_default()))
+            .collect::<Vec<_>>()
+    };
+    let mine = dist(s.metadata.tables(&profile, sc, None).await.unwrap());
+    let expect = |n: &str| mine.iter().find(|(t, _)| t == n).map(|(_, d)| d.clone()).unwrap_or_default();
+    assert_eq!(expect("dc_h"), "DISTRIBUTE BY HASH(id)", "{mine:?}");
+    assert_eq!(expect("dc_hm"), "DISTRIBUTE BY HASH(k, j)", "{mine:?}");
+    assert_eq!(expect("dc_r"), "DISTRIBUTE BY REPLICATION", "{mine:?}");
+    // 没写分布方式时按第一列哈希
+    assert_eq!(expect("dc_n"), "DISTRIBUTE BY HASH(id)", "{mine:?}");
+    for t in ["dc_rg", "dc_l"] {
+        let d = expect(t);
+        assert!(
+            d.starts_with("DISTRIBUTE BY ") && d.contains("SLICE s2") && d.contains("DATANODE dn2"),
+            "{t}: {d}"
+        );
+    }
+    let ddl = s.metadata.ddl(&profile, sc, DdlKind::Table, "dc_hm").await.unwrap();
+    assert!(ddl.contains("DISTRIBUTE BY HASH(k, j)"), "{ddl}");
+
+    live.run(id, &format!("CREATE SCHEMA {other}")).await;
+    let side = |schema: &str| CompareSideRef::Database {
+        profile: live.profile_id.clone(),
+        catalog: live.catalog(),
+        schema: schema.into(),
+    };
+    let compare = CompareRequest {
+        source: side(sc),
+        target: side(other),
+        options: CompareOptions::default(),
+        renames: CompareRenames::default(),
+    };
+    let r = s.compare(&compare).await.unwrap();
+    let selected: BTreeSet<u32> = r
+        .diff
+        .tables
+        .iter()
+        .filter(|t| t.source.as_deref().is_some_and(|n| tables.contains(&n)))
+        .flat_map(|t| t.items.iter().map(|i| i.id))
+        .collect();
+    let sync = SyncRequest { compare, selected, fingerprint: None };
+    let p = s.preview_sync(&sync).await.unwrap();
+    let st = wait_task(s, &s.start_sync(sync).await.unwrap().task.unwrap()).await;
+    assert_eq!(st.state, TaskState::Done, "{st:?}\n{}", p.text);
+    let theirs = dist(s.metadata.tables(&profile, other, None).await.unwrap());
+    assert_eq!(theirs, mine, "{}", p.text);
+
+    live.run(id, &format!("DROP SCHEMA {other} CASCADE")).await;
+    for t in tables {
+        live.run(id, &format!("DROP TABLE {t}")).await;
+    }
+    s.sessions.close(id, false).await.unwrap();
+    s.delete_profile(&live.profile_id).await.unwrap();
+}
+
 #[tokio::test]
 async fn goldendb_flow() {
     full_flow("DATLUMA_TEST_GOLDENDB_URL").await;

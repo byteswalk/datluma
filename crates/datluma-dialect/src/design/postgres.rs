@@ -91,7 +91,11 @@ impl Dialect {
         for c in &t.checks {
             items.push(self.check_clause(c));
         }
-        let mut out = vec![format!("CREATE TABLE {q} (\n    {}\n)", items.join(",\n    "))];
+        let mut create = format!("CREATE TABLE {q} (\n    {}\n)", items.join(",\n    "));
+        if let Some(d) = self.distribution_clause(t) {
+            create += &format!(" {d}");
+        }
+        let mut out = vec![create];
         for x in &t.indexes {
             out.push(self.pg_index(schema, &t.name, x));
         }

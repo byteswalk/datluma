@@ -33,7 +33,22 @@ SELECT c.relname AS name,
                               WHERE a.attrelid = c.oid AND a.attnum = ANY (p.partkey::int2[])) || ')'
             FROM pg_catalog.pg_partition p
            WHERE p.parentid = c.oid AND p.parttype = 'r')
-       END AS partition
+       END AS partition,
+       -- Distributed deployments (GBase 8c multiple-nodes) record the distribution in pgxc_class; single-node
+       -- ones accept DISTRIBUTE BY but leave pgxc_class empty. Range and list carry slices naming data nodes,
+       -- so those come verbatim from pg_get_tabledef.
+       (SELECT CASE x.pclocatortype
+                 WHEN 'R' THEN 'DISTRIBUTE BY REPLICATION'
+                 WHEN 'H' THEN 'DISTRIBUTE BY HASH('
+                   || (SELECT pg_catalog.string_agg(pg_catalog.quote_ident(a.attname), ', ' ORDER BY i)
+                         FROM pg_catalog.generate_subscripts(x.pcattnum::int2[], 1) i
+                         JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = (x.pcattnum::int2[])[i])
+                   || ')'
+                 WHEN 'G' THEN pg_catalog.substring(pg_catalog.pg_get_tabledef(c.oid), '(DISTRIBUTE BY RANGE.*\))\s+TO GROUP')
+                 WHEN 'L' THEN pg_catalog.substring(pg_catalog.pg_get_tabledef(c.oid), '(DISTRIBUTE BY LIST.*\))\s+TO GROUP')
+               END
+          FROM pg_catalog.pgxc_class x
+         WHERE x.pcrelid = c.oid) AS distribution
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = {{ bind("schema") }}
