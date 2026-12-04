@@ -48,7 +48,7 @@ pub use changes::ChangeSet;
 pub use compare::{
     CompareRequest, CompareResult, CompareSideRef, ModelWriteInfo, SyncPreview, SyncRequest, SyncStarted,
 };
-pub use connimport::{ImportFile, ImportOutcome, PreviewRow};
+pub use connimport::{Candidate, ImportFile, ImportOutcome, PreviewRow, parse as parse_connections};
 pub use datacompare::{
     DataCompareRequest, DataCompareResult, DataSide, DataSyncPreview, DataSyncRequest, RowDiffKind,
     RowSample, TableDataDiff,
