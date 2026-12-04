@@ -19,7 +19,8 @@ fn production(path: &Path) -> String {
     if matches!(path.file_name().and_then(|n| n.to_str()), Some("fake.rs" | "path_tests.rs")) {
         return String::new();
     }
-    let text = std::fs::read_to_string(path).unwrap();
+    // core.autocrlf 签出的文件是 CRLF，先统一成 LF 再找测试模块
+    let text = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
     text.split("#[cfg(test)]\nmod tests").next().unwrap().to_string()
 }
 
@@ -53,6 +54,8 @@ fn connections_are_opened_in_known_places() {
         users_of(".registry.connect("),
         [
             "ai.rs",
+            "cell.rs",
+            "datacompare.rs",
             "design.rs",
             "export/job.rs",
             "import/job.rs",

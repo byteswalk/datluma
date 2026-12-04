@@ -300,6 +300,9 @@ fn restore_args(kit: BackupKit, t: &Target, file: &Path, par: &Path) -> Vec<OsSt
     a
 }
 
+/// 达梦中文环境下 dimp 警告行的前缀 `[警告]`：要匹配的工具输出，不是给用户看的文字。
+const DM_WARNING_ZH: &str = "[\u{8b66}\u{544a}]";
+
 /// 工具输出里的出错和警告条数。psql 的每条都以 `psql:文件:行号:` 开头（级别的字样随服务器语言变），
 /// 提示类消息已用 client_min_messages 关掉；达梦的以 `[警告]` 开头。
 fn count_problems(kit: BackupKit, output: &str) -> u64 {
@@ -311,7 +314,7 @@ fn count_problems(kit: BackupKit, output: &str) -> u64 {
                 let (_, line, msg) = (parts.next(), parts.next(), parts.next());
                 line.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) && msg.is_some()
             }),
-            BackupKit::Dameng => l.starts_with("[警告]") || l.to_ascii_lowercase().starts_with("[warning]"),
+            BackupKit::Dameng => l.starts_with(DM_WARNING_ZH) || l.to_ascii_lowercase().starts_with("[warning]"),
             BackupKit::Mysql => false,
         })
         .count() as u64

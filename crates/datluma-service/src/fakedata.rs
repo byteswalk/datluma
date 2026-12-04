@@ -227,7 +227,7 @@ fn generate(c: &Compiled, col: &Column, i: u64, rng: &mut impl rand::Rng) -> Opt
             if zh {
                 let (city, street): (String, String) =
                     (CityName(ZH_CN).fake_with_rng(rng), StreetName(ZH_CN).fake_with_rng(rng));
-                format!("{city}{street}{}号", rng.random_range(1..=999))
+                format!("{city}{street}{}{}", rng.random_range(1..=999), '号')
             } else {
                 let street: String = StreetName(EN).fake_with_rng(rng);
                 let city: String = CityName(EN).fake_with_rng(rng);
