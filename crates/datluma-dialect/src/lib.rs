@@ -204,6 +204,9 @@ impl Dialect {
         if self.family() == Family::Oracle && self.oracle_release().is_some_and(|v| v < 120100) {
             return literal::paginate_rownum(sql, offset, limit);
         }
+        if self.family() == Family::SqlServer && self.version.is_some_and(|v| v < 110000) {
+            return literal::paginate_top(sql, offset, limit);
+        }
         // 用反引号的 JDBC 来源（MySQL、Hive、Spark）不认 FETCH FIRST，按 LIMIT 写
         literal::paginate(self.quote_family(), sql, offset, limit)
     }
@@ -597,6 +600,25 @@ mod tests {
         // 浏览用不到的查询没有
         assert!(d.meta_query(MetaKey::Triggers, &args).unwrap().is_none());
         assert!(!d.has_meta(MetaKey::Sequences));
+    }
+
+    #[test]
+    fn sqlserver_before_2017_and_2012() {
+        let args = MetaArgs { schema: Some("dbo".into()), ..MetaArgs::default() };
+        let triggers = |v| {
+            let d = Dialect::new(Variant::SqlServer).with_version(v);
+            d.meta_query(MetaKey::Triggers, &args).unwrap().unwrap().sql
+        };
+        assert!(triggers(Some(140000)).contains("STRING_AGG"));
+        assert!(triggers(None).contains("STRING_AGG"));
+        let old = triggers(Some(130099));
+        assert!(old.contains("FOR XML PATH") && !old.contains("STRING_AGG"), "{old}");
+
+        let sql = "SELECT a FROM t ORDER BY a";
+        let r2 = Dialect::new(Variant::SqlServer).with_version(Some(105099));
+        assert_eq!(r2.paginate(sql, 0, 5), "SELECT TOP (5) a FROM t ORDER BY a");
+        let d2012 = Dialect::new(Variant::SqlServer).with_version(Some(110000));
+        assert!(d2012.paginate(sql, 0, 5).ends_with("FETCH NEXT 5 ROWS ONLY"));
     }
 
     #[test]

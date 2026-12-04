@@ -5,7 +5,9 @@
 -- name.zh-CN: 会话列表
 -- name.en: Sessions
 -- category: session
-SELECT s.session_id, s.login_name AS [user], s.host_name AS host, DB_NAME(s.database_id) AS db,
+-- sys.dm_exec_sessions.database_id 是 2012 起才有的列，当前库从各版本都有的 sys.sysprocesses 取
+SELECT s.session_id, s.login_name AS [user], s.host_name AS host,
+       (SELECT DB_NAME(p.dbid) FROM sys.sysprocesses p WHERE p.spid = s.session_id AND p.ecid = 0) AS db,
        s.program_name AS application, s.status AS state,
        DATEDIFF(SECOND, COALESCE(r.start_time, s.last_request_start_time), SYSDATETIME()) AS seconds,
        LEFT(t.text, 200) AS current_sql,

@@ -271,6 +271,29 @@ pub fn paginate_rownum(sql: &str, offset: u64, limit: u64) -> String {
     }
 }
 
+/// SQL Server 2012 以前没有 `OFFSET … FETCH`：在开头的 `SELECT [DISTINCT]` 后插 `TOP`；有偏移时再包一层
+/// ROW_NUMBER，结果多一列 `DATLUMA_RN`。不以 SELECT 开头的查询（WITH）原样返回。
+pub fn paginate_top(sql: &str, offset: u64, limit: u64) -> String {
+    let inner = sql.trim_start().trim_end_matches(|c: char| c == ';' || c.is_whitespace());
+    let head = |kw: &str, s: &str| s.get(..kw.len()).is_some_and(|h| h.eq_ignore_ascii_case(kw));
+    if !head("select", inner) {
+        return inner.to_string();
+    }
+    let rest = inner[6..].trim_start();
+    let (select, rest) =
+        if head("distinct ", rest) { ("SELECT DISTINCT", &rest[9..]) } else { ("SELECT", rest) };
+    let top = format!("{select} TOP ({}) {rest}", offset + limit);
+    if offset == 0 {
+        top
+    } else {
+        format!(
+            "SELECT * FROM (SELECT q.*, ROW_NUMBER() OVER (ORDER BY (SELECT 0)) AS DATLUMA_RN FROM (
+{top}
+) q) w WHERE DATLUMA_RN > {offset}"
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -287,6 +310,20 @@ mod tests {
         assert_eq!(lit(f, Value::Date(NaiveDate::from_ymd_opt(2024, 2, 29).unwrap())), "MDY(2, 29, 2024)");
         assert_eq!(paginate(f, "SELECT * FROM t;", 5, 10), "SELECT SKIP 5 FIRST 10 * FROM t");
         assert!(literal(f, &Value::Bytes(vec![1])).is_err());
+    }
+
+    #[test]
+    fn sqlserver_before_2012() {
+        assert_eq!(paginate_top("SELECT a FROM t ORDER BY a;", 0, 5), "SELECT TOP (5) a FROM t ORDER BY a");
+        assert_eq!(paginate_top("select distinct a FROM t", 0, 5), "SELECT DISTINCT TOP (5) a FROM t");
+        assert!(paginate_top("SELECT a FROM t ORDER BY a", 20, 10).contains(
+            "TOP (30) a FROM t ORDER BY a
+) q) w WHERE DATLUMA_RN > 20"
+        ));
+        assert_eq!(
+            paginate_top("WITH x AS (SELECT 1) SELECT * FROM x", 0, 5),
+            "WITH x AS (SELECT 1) SELECT * FROM x"
+        );
     }
 
     #[test]

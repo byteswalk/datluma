@@ -1,4 +1,5 @@
--- SQL Server metadata queries (catalog views only). Base: SQL Server 2017+ (STRING_AGG); tested on 2022.
+-- SQL Server metadata queries (catalog views only). Base: SQL Server 2008 R2+; tested on 2008 R2, 2016, 2017, 2022, 2025.
+-- Version blocks: STRING_AGG is 2017+ (version 140000); older servers concatenate with FOR XML PATH.
 -- Every query runs in the CURRENT database: the service switches with USE [catalog] first (catalogs lists them).
 -- Booleans are returned as bit. Microsoft-shipped objects are excluded.
 -- Comments are the MS_Description extended property.
@@ -223,7 +224,12 @@ ORDER BY t.name, i.name, ic.key_ordinal
 SELECT o.name AS table_name,
        tr.name AS name,
        CASE WHEN tr.is_instead_of_trigger = 1 THEN 'INSTEAD OF' ELSE 'AFTER' END AS timing,
+{% if version >= 140000 %}
        (SELECT STRING_AGG(te.type_desc, ',') FROM sys.trigger_events te WHERE te.object_id = tr.object_id) AS events,
+{% else %}
+       STUFF((SELECT ',' + te.type_desc FROM sys.trigger_events te WHERE te.object_id = tr.object_id
+              FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 1, '') AS events,
+{% endif %}
        m.definition AS definition
 FROM sys.triggers tr
 JOIN sys.objects o ON o.object_id = tr.parent_id
