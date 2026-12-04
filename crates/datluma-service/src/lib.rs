@@ -19,6 +19,7 @@ mod favorite;
 mod history;
 mod import;
 mod lint;
+mod mask;
 mod metadata;
 mod migrate;
 mod model;
@@ -75,6 +76,7 @@ pub use lint::{
     ClauseMeta, LintRequest, LintRun, LintRunSummary, LintSource, LintTableRequest, ReportFormat,
     ReviewInput, RulesetSummary, WaiveInput,
 };
+pub use mask::{MaskKind, MaskedColumn, Masker, mask_text, mask_value};
 pub use metadata::{METADATA_POOL_SIZE, MetadataCache, MetadataService, SearchHit};
 pub use migrate::{
     DataOptions, MigrationEnd, MigrationMode, MigrationPhase, MigrationPlan, MigrationPreview,

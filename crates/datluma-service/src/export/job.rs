@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::write::{ExportFormat, ExportOptions, ExportWarnings, writer};
 use crate::history::NewHistory;
+use crate::mask::Masker;
 use crate::objects::DataOrder;
 use crate::operator::Operator;
 use crate::policy::{ExecContext, Operation, StatementKind, ask, classify, report};
@@ -333,6 +334,8 @@ impl Service {
                     if cancelled.load(Ordering::SeqCst) {
                         return Err(Error::Cancelled);
                     }
+                    let rules = policy.masked_columns(&ctx).await;
+                    let mut masker = None;
                     let mut stream = conn.execute(&sql, &[]).await?;
                     let mut begun = false;
                     // 只导出第一个结果集
@@ -342,10 +345,14 @@ impl Service {
                         }
                         match ev {
                             ExecEvent::ResultStart { columns } if !begun => {
+                                masker = Masker::plan(&ctx.dialect, &sql, &columns, &rules);
                                 out.begin(&columns)?;
                                 begun = true;
                             }
-                            ExecEvent::Rows(batch) if begun => {
+                            ExecEvent::Rows(mut batch) if begun => {
+                                if let Some(m) = &masker {
+                                    m.apply(&mut batch);
+                                }
                                 out.rows(&batch)?;
                                 rows.fetch_add(batch.len() as u64, Ordering::Relaxed);
                             }

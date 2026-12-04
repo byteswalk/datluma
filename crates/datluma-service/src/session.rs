@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::history::{HistoryLog, NewHistory};
+use crate::mask::{MaskedColumn, Masker};
 use crate::metadata::MetadataCache;
 use crate::operator::Operator;
 use crate::policy::{Decision, ExecContext, Operation, Outcome, Policy, StatementInfo, StatementKind, ask};
@@ -882,6 +883,8 @@ impl Actor {
         let mut pending: Option<(usize, oneshot::Sender<Result<Option<SessionEvent>>>)> = None;
 
         let total = steps.len();
+        // 遮掩规则：第一次出结果集时取一次，整段脚本共用
+        let mut rules: Option<Vec<MaskedColumn>> = None;
         'script: for step in steps {
             let index = step.index;
             // 执行计划按生成的语句（EXPLAIN …）分类：它不修改数据，不需要确认
@@ -945,6 +948,7 @@ impl Actor {
             let mut fetched = None;
             let mut result: Result<()> = Ok(());
             for text in &step.texts {
+                let mut masker: Option<Masker> = None;
                 result = match conn.execute(text, &[]).await {
                     Err(e) => Err(e),
                     Ok(mut stream) => loop {
@@ -962,7 +966,24 @@ impl Actor {
                             },
                         };
                         match stream.next(max_rows).await {
-                            Ok(Some(ev)) => reply(tx, Ok(Some(convert(ev, &mut affected, &mut fetched)))),
+                            Ok(Some(mut ev)) => {
+                                match &mut ev {
+                                    ExecEvent::ResultStart { columns } => {
+                                        if rules.is_none() {
+                                            rules = Some(policy.masked_columns(ctx).await);
+                                        }
+                                        let r = rules.as_deref().unwrap_or_default();
+                                        masker = Masker::plan(&ctx.dialect, text, columns, r);
+                                    }
+                                    ExecEvent::Rows(rows) => {
+                                        if let Some(m) = &masker {
+                                            m.apply(rows);
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                                reply(tx, Ok(Some(convert(ev, &mut affected, &mut fetched))))
+                            }
                             Ok(None) => {
                                 pending = Some((max_rows, tx));
                                 break Ok(());
@@ -1220,6 +1241,28 @@ mod tests {
         m.execute(id, "DROP TABLE t", true).await.unwrap();
         drain(&m, id).await;
         assert_eq!(store.history(&HistoryQuery::default()).unwrap()[0].entry.sql, "DROP TABLE t");
+    }
+
+    #[tokio::test]
+    async fn sensitive_columns_are_masked_in_results() {
+        let rule = crate::mask::MaskedColumn {
+            schema: None,
+            table: "t".into(),
+            column: "n".into(),
+            mask: crate::mask::MaskKind::Full,
+        };
+        let policy = crate::fake::SpyPolicy { masked: vec![rule], ..Default::default() };
+        let m = SessionManager::new(Arc::new(policy), Arc::new(MetadataCache::new()), HistoryLog::off());
+        let (id, _) = open(&m, Environment::Dev);
+        m.execute(id, "ROWS 3", false).await.unwrap();
+        let rows: Vec<Row> = drain(&m, id)
+            .await
+            .into_iter()
+            .filter_map(|e| if let SessionEvent::Rows { rows } = e { Some(rows) } else { None })
+            .flatten()
+            .collect();
+        assert_eq!(rows.len(), 3);
+        assert!(rows.iter().all(|r| r[0] == Value::String("******".into())), "{rows:?}");
     }
 
     /// 取完全部事件（每批最多 2 行）。

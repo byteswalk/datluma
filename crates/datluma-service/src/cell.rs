@@ -100,7 +100,12 @@ impl Service {
         let n = result.as_ref().map(|r| r.is_some() as u64).map_err(Clone::clone);
         crate::policy::report(&policy, &ctx, &sql, &n).await;
         let row = result?.ok_or_else(|| Error::not_found(msg!("cell.row_gone")))?;
-        value_bytes(row.into_iter().next().unwrap_or(Value::Null))
+        let value = row.into_iter().next().unwrap_or(Value::Null);
+        let rules = policy.masked_columns(&ctx).await;
+        match crate::mask::Masker::for_cell(&req.table, &req.column, &rules) {
+            Some(kind) => value_bytes(crate::mask::mask_value(&value, kind)),
+            None => value_bytes(value),
+        }
     }
 }
 

@@ -145,6 +145,10 @@ pub trait Policy: Send + Sync {
         outcome: &Outcome,
         elapsed_ms: Option<u64>,
     );
+    /// 结果出口要遮掩的列（审计版）。个人版没有。
+    async fn masked_columns(&self, _ctx: &ExecContext) -> Vec<crate::mask::MaskedColumn> {
+        Vec::new()
+    }
 }
 
 /// 分析一条语句并询问策略。所有执行路径都从这里进，不直接调用 `before_execute`。

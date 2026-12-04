@@ -603,15 +603,21 @@ Statements:
         let result = async {
             // 不支持事务的驱动照常执行（语句已确认只读）
             let _ = conn.set_autocommit(false).await;
+            let rules = policy.masked_columns(&ctx).await;
+            let mut masker = None;
             let mut stream = conn.execute(sql, &[]).await?;
             let mut columns = Vec::new();
             let mut rows = Vec::new();
             while let Some(event) = stream.next(max_rows.max(1)).await? {
                 match event {
                     ExecEvent::ResultStart { columns: c } if columns.is_empty() => {
+                        masker = crate::mask::Masker::plan(&ctx.dialect, sql, &c, &rules);
                         columns = c.into_iter().map(|c| c.name).collect();
                     }
-                    ExecEvent::Rows(batch) => {
+                    ExecEvent::Rows(mut batch) => {
+                        if let Some(m) = &masker {
+                            m.apply(&mut batch);
+                        }
                         rows.extend(batch.into_iter().take(max_rows - rows.len().min(max_rows)));
                         if rows.len() >= max_rows {
                             break;

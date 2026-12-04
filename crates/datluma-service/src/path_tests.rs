@@ -78,6 +78,32 @@ async fn export_reports_its_result() {
     assert_eq!(reported, [("SELECT 1".to_string(), Operation::Export)]);
 }
 
+fn masking_spy() -> Arc<SpyPolicy> {
+    let rule = crate::mask::MaskedColumn {
+        schema: None,
+        table: "t".into(),
+        column: "n".into(),
+        mask: crate::mask::MaskKind::Full,
+    };
+    Arc::new(SpyPolicy { masked: vec![rule], ..Default::default() })
+}
+
+#[tokio::test]
+async fn export_and_read_only_queries_are_masked() {
+    let spy = masking_spy();
+    let (s, id, _dir) = service(spy.clone());
+    let req = ExportRequest { source: ExportSource::Sql("SELECT n FROM t LIMIT 3".into()), ..export(&id) };
+    let job = s.start_export(req, false).await.unwrap();
+    reported_after(&spy, || s.exports.status(&job).unwrap().state != ExportState::Running).await;
+    assert_eq!(s.exports.status(&job).unwrap().state, ExportState::Done);
+    let text = std::fs::read_to_string(s.exports.take_file(&job).unwrap().0).unwrap();
+    assert_eq!(text.matches("******").count(), 3, "{text}");
+
+    let profile = s.profile(&id).unwrap();
+    let (_, rows) = s.read_rows(&profile, "SELECT n FROM t LIMIT 2", 10).await.unwrap();
+    assert!(rows.iter().all(|r| r[0] == datluma_core::Value::String("******".into())), "{rows:?}");
+}
+
 #[tokio::test]
 async fn sql_file_reports_each_statement() {
     let spy = Arc::new(SpyPolicy::default());

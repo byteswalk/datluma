@@ -29,6 +29,8 @@ pub type Log = Arc<Mutex<Vec<String>>>;
 pub struct SpyPolicy {
     pub block: Option<Operation>,
     pub reported: Mutex<Vec<(String, Operation)>>,
+    /// 要遮掩的列。
+    pub masked: Vec<crate::mask::MaskedColumn>,
 }
 
 #[async_trait]
@@ -43,6 +45,10 @@ impl Policy for SpyPolicy {
 
     async fn after_execute(&self, ctx: &ExecContext, _: &StatementInfo, sql: &str, _: &Outcome, _: Option<u64>) {
         self.reported.lock().unwrap().push((sql.to_string(), ctx.operation));
+    }
+
+    async fn masked_columns(&self, _: &ExecContext) -> Vec<crate::mask::MaskedColumn> {
+        self.masked.clone()
     }
 }
 
@@ -202,7 +208,12 @@ impl Connection for FakeConn {
             }
             // 表数据编辑的冲突：没有影响任何行
             _ if sql.contains("zero_rows") => stream.events.push_back(ExecEvent::Affected(0)),
-            _ => match sql.strip_prefix("ROWS ").and_then(|n| n.parse::<i64>().ok()) {
+            // `SELECT n FROM t LIMIT 3` 和 `ROWS 3` 一样，只是能当查询解析
+            _ => match sql
+                .strip_prefix("ROWS ")
+                .or_else(|| sql.strip_prefix("SELECT n FROM t LIMIT "))
+                .and_then(|n| n.parse::<i64>().ok())
+            {
                 Some(n) => {
                     stream
                         .events
