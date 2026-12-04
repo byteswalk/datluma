@@ -301,11 +301,11 @@ impl Dialect {
                     Variant::TiDb => false,
                     _ => v >= 80016,
                 },
-                // 8.0 起支持降序索引；TiDB、OceanBase 接受 DESC 但按升序建
+                // MySQL 8.0、MariaDB 10.8 起支持降序索引，更早的接受 DESC 但按升序建；TiDB、OceanBase 也是
                 comments: !matches!(self.family(), Family::Sqlite),
                 generated: true,
                 descending_index: match self.variant() {
-                    Variant::MariaDb => true,
+                    Variant::MariaDb => v >= 100800,
                     Variant::TiDb | Variant::OceanBase => false,
                     _ => v >= 80000,
                 },
@@ -410,7 +410,9 @@ mod tests {
         let mysql8 = Dialect::new(Variant::MySql).with_version(Some(80040)).design_caps();
         assert!(mysql8.checks && mysql8.descending_index);
         let maria = Dialect::new(Variant::MariaDb).with_version(Some(100411)).design_caps();
-        assert!(maria.checks && maria.descending_index);
+        assert!(maria.checks && !maria.descending_index);
+        let maria1011 = Dialect::new(Variant::MariaDb).with_version(Some(101106)).design_caps();
+        assert!(maria1011.descending_index);
         let pg = Dialect::new(Variant::Kingbase).design_caps();
         assert!(!pg.reorder && pg.on_update.contains(&"SET DEFAULT"));
         assert!(pg.types.iter().any(|t| t.name == "jsonb"));

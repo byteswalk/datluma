@@ -1,4 +1,4 @@
--- PostgreSQL metadata queries (pg_catalog only). Base: PG 10+ (tested on 18.6); version blocks cover prokind (11+) and attgenerated (12+).
+-- PostgreSQL metadata queries (pg_catalog only). Base: PG 10+ (tested on 18.6); version blocks cover prokind and indnkeyatts (11+) and attgenerated (12+).
 -- Booleans are returned as native bool. Internal/temp objects are excluded everywhere.
 
 -- [schemas]
@@ -211,7 +211,9 @@ WHERE n.nspname = {{ bind("schema") }}
   AND c.relkind IN ('r', 'p', 'm')
   AND NOT c.relispartition
   AND c.relpersistence <> 't'
+{% if version >= 110000 %}
   AND k.pos <= i.indnkeyatts
+{% endif %}
   AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint cc
                   WHERE cc.conindid = i.indexrelid AND cc.contype IN ('p', 'u') AND cc.conrelid = i.indrelid)
 {% if table %}

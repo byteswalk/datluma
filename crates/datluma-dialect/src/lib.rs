@@ -622,6 +622,17 @@ mod tests {
     }
 
     #[test]
+    fn postgres_10_has_no_include_columns() {
+        let args = MetaArgs { schema: Some("public".into()), ..MetaArgs::default() };
+        let indexes = |v| {
+            let d = Dialect::new(Variant::Postgres).with_version(Some(v));
+            d.meta_query(MetaKey::Indexes, &args).unwrap().unwrap().sql
+        };
+        assert!(!indexes(102300).contains("<= i.indnkeyatts"));
+        assert!(indexes(110000).contains("<= i.indnkeyatts"));
+    }
+
+    #[test]
     fn generic_jdbc_writes_standard_sql() {
         let d = Dialect::new(Variant::Jdbc);
         // 不知道大小写怎样折叠：总是加引号

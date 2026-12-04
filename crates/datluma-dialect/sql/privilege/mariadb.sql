@@ -1,6 +1,7 @@
 -- MariaDB：角色在 mysql.user 里 is_role = 'Y'，host 为空；GRANTEE 对角色写 'role'@''。
 -- information_schema 的角色行含继承来的权限，下面用 mysql 库的授权表滤掉，来源路径才准。
 -- 全局权限存成位掩码没法这样比，角色的全局权限行可能含继承。
+-- mysql.global_priv 和账号锁定是 10.4 起才有的，10.3 没有锁定一说。
 
 -- [principals]
 SELECT CONCAT('''', u.User, '''@''', u.Host, '''') AS id,
@@ -8,15 +9,22 @@ SELECT CONCAT('''', u.User, '''@''', u.Host, '''') AS id,
        NULLIF(u.Host, '') AS host,
        CASE WHEN u.is_role = 'Y' THEN 'role' ELSE 'user' END AS principal_kind,
        'server' AS principal_level,
+{% if version >= 100400 %}
        CASE WHEN u.is_role = 'Y' OR JSON_VALUE(g.Priv, '$.account_locked') IN ('1', 'true') THEN 0 ELSE 1 END AS can_login,
        CASE WHEN JSON_VALUE(g.Priv, '$.account_locked') IN ('1', 'true') THEN 1 ELSE 0 END AS locked,
+{% else %}
+       CASE WHEN u.is_role = 'Y' THEN 0 ELSE 1 END AS can_login,
+       0 AS locked,
+{% endif %}
        NULL AS expires_at,
        CASE WHEN u.User IN ('mariadb.sys', 'PUBLIC') THEN 1 ELSE 0 END AS builtin,
        u.plugin AS attr_plugin,
        u.password_expired AS attr_password_expired,
        u.default_role AS attr_default_role
 FROM mysql.user u
+{% if version >= 100400 %}
 LEFT JOIN mysql.global_priv g ON g.User = u.User AND g.Host = u.Host
+{% endif %}
 ORDER BY u.User, u.Host
 
 -- [caps]

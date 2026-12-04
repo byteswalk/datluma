@@ -281,7 +281,13 @@ impl Dialect {
         PrivCaps {
             write: !matches!(family, Family::Sqlite | Family::Jdbc),
             os_accounts: family == Family::Informix,
-            lock: family != Family::Postgres || gauss,
+            // ACCOUNT LOCK：MySQL 5.7.6、MariaDB 10.4 起才有
+            lock: (family != Family::Postgres || gauss)
+                && !self.version().is_some_and(|v| match self.variant() {
+                    Variant::MariaDb => v < 100400,
+                    Variant::MySql => v < 50706,
+                    _ => false,
+                }),
             // MySQL 8.0 起才有角色；GBase 8a 的权限体系同 MySQL 5.x，没有角色
             roles: !(matches!(self.variant(), Variant::MySql | Variant::Gbase8a)
                 && self.version().is_some_and(|v| v < 80000)),
@@ -965,6 +971,8 @@ mod tests {
         assert!(Dialect::new(Variant::Postgres).privilege_statements(&lock).is_err());
         assert!(!Dialect::new(Variant::Postgres).privilege_caps().lock);
         assert!(Dialect::new(Variant::OpenGauss).privilege_caps().lock);
+        assert!(!Dialect::new(Variant::MariaDb).with_version(Some(100339)).privilege_caps().lock);
+        assert!(Dialect::new(Variant::MariaDb).with_version(Some(101106)).privilege_caps().lock);
         let login = PrincipalRef { kind: PrincipalKind::Login, ..user("u", None) };
         let c = PrivChange::SetLocked { principal: login, locked: false };
         assert_eq!(masked(Variant::SqlServer, &c), ["ALTER LOGIN [u] ENABLE"]);
