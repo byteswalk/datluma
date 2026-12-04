@@ -199,6 +199,12 @@ pub fn sequence_next_sql(d: &Dialect, schema: &str, name: &str) -> Result<Option
             d.literal(&Value::String(schema.to_string()))?,
             d.literal(&Value::String(name.to_string()))?
         )),
+        // last_used_value 是 2017 起才有的；更早的分不清“从未取过”和“只取过起始值”，按取过算，最多空一个号
+        Family::SqlServer if d.version().is_some_and(|v| v < 140000) => Some(format!(
+            "SELECT CAST(current_value AS bigint) + CAST(increment AS bigint) AS n \
+             FROM sys.sequences WHERE object_id = OBJECT_ID({})",
+            d.literal(&Value::String(d.qualified(Some(schema), name)))?
+        )),
         Family::SqlServer => Some(format!(
             "SELECT CASE WHEN last_used_value IS NULL THEN CAST(start_value AS bigint) \
              ELSE CAST(current_value AS bigint) + CAST(increment AS bigint) END AS n \
@@ -317,6 +323,8 @@ LIMIT 50 OFFSET 0"
         );
         assert_eq!(identity_insert_sql(&pg, "app", "t", true), None);
         assert!(sequence_next_sql(&pg, "app", "s").unwrap().unwrap().contains("is_called"));
+        let ms2016 = Dialect::new(crate::Variant::SqlServer).with_version(Some(130099));
+        assert!(!sequence_next_sql(&ms2016, "dbo", "s").unwrap().unwrap().contains("last_used_value"));
         let seq = Sequence {
             name: "S".into(),
             start: Some("1".into()),

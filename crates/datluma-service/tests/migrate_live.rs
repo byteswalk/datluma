@@ -50,7 +50,9 @@ impl End {
     }
 
     fn has_sequences(&self) -> bool {
+        // SQL Server 2012 起才有序列
         !matches!(self.driver, DriverId::Mysql | DriverId::Sqlite)
+            && !(self.driver == DriverId::SqlServer && self.version.is_some_and(|v| v < 110000))
     }
 }
 
@@ -177,7 +179,8 @@ fn drops(end: &End, names: &[String], seq: &str) -> Vec<String> {
             }
             DriverId::Dameng | DriverId::Postgres => format!("DROP TABLE IF EXISTS \"{n}\" CASCADE"),
             DriverId::Mysql => format!("DROP TABLE IF EXISTS `{n}`"),
-            DriverId::SqlServer => format!("DROP TABLE IF EXISTS [{n}]"),
+            // DROP … IF EXISTS 是 2016 起才有的
+            DriverId::SqlServer => format!("IF OBJECT_ID('{n}') IS NOT NULL DROP TABLE [{n}]"),
             DriverId::Informix | DriverId::Sqlite => format!("DROP TABLE IF EXISTS \"{n}\""),
         })
         .collect();
@@ -193,7 +196,8 @@ fn drops(end: &End, names: &[String], seq: &str) -> Vec<String> {
         ),
         DriverId::Dameng | DriverId::Postgres => format!("DROP SEQUENCE IF EXISTS \"{seq}\""),
         DriverId::Mysql | DriverId::Sqlite => "SELECT 1".into(),
-        DriverId::SqlServer => format!("DROP SEQUENCE IF EXISTS [{seq}]"),
+        DriverId::SqlServer if !end.has_sequences() => "SELECT 1".into(),
+        DriverId::SqlServer => format!("IF OBJECT_ID('{seq}') IS NOT NULL DROP SEQUENCE [{seq}]"),
         DriverId::Informix => format!("DROP SEQUENCE IF EXISTS \"{seq}\""),
     });
     out
@@ -304,7 +308,8 @@ fn source_ddl(end: &End, p: &str) -> Vec<String> {
             ),
             format!(
                 "WITH s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < {n}) \
-                 INSERT INTO {p}_cust (name, amount, note) SELECT CONCAT('name', n), n * 1.5, CONCAT(N'备注', n) FROM s OPTION (MAXRECURSION 0)"
+                 INSERT INTO {p}_cust (name, amount, note) \
+                 SELECT 'name' + CAST(n AS varchar(10)), n * 1.5, N'备注' + CAST(n AS nvarchar(10)) FROM s OPTION (MAXRECURSION 0)"
             ),
             format!(
                 "INSERT INTO {p}_ord (id, cust_id, qty, status) VALUES (1, 1, 2, 'paid'), (2, 3, 1, 'new')"

@@ -779,6 +779,7 @@ impl Dialect {
         let (m, r) = (self.grantee_name(member), self.role_name(role));
         let sql = match self.family() {
             Family::SqlServer if admin => return Err(unsupported()),
+            Family::SqlServer if self.before_sqlserver_2012() => self.role_member_proc(member, role, true),
             Family::SqlServer if role.level == PrincipalLevel::Server => {
                 format!("ALTER SERVER ROLE {r} ADD MEMBER {m}")
             }
@@ -795,6 +796,7 @@ impl Dialect {
     fn remove_role(&self, member: &PrincipalRef, role: &PrincipalRef) -> Result<Vec<PrivStatement>> {
         let (m, r) = (self.grantee_name(member), self.role_name(role));
         let sql = match self.family() {
+            Family::SqlServer if self.before_sqlserver_2012() => self.role_member_proc(member, role, false),
             Family::SqlServer if role.level == PrincipalLevel::Server => {
                 format!("ALTER SERVER ROLE {r} DROP MEMBER {m}")
             }
@@ -802,6 +804,22 @@ impl Dialect {
             _ => format!("REVOKE {r} FROM {m}"),
         };
         Ok(vec![PrivStatement::plain(sql)])
+    }
+
+    /// SQL Server 2012 以前没有 `ALTER [SERVER] ROLE … ADD/DROP MEMBER`。
+    fn before_sqlserver_2012(&self) -> bool {
+        self.family() == Family::SqlServer && self.version().is_some_and(|v| v < 110000)
+    }
+
+    /// 老版本改角色成员用系统过程：服务器角色的参数是（登录名, 角色），库角色是（角色, 成员）。
+    fn role_member_proc(&self, member: &PrincipalRef, role: &PrincipalRef, add: bool) -> String {
+        let (m, r) = (sql_string(Family::SqlServer, &member.name), sql_string(Family::SqlServer, &role.name));
+        match (role.level == PrincipalLevel::Server, add) {
+            (true, true) => format!("EXEC sp_addsrvrolemember {m}, {r}"),
+            (true, false) => format!("EXEC sp_dropsrvrolemember {m}, {r}"),
+            (false, true) => format!("EXEC sp_addrolemember {r}, {m}"),
+            (false, false) => format!("EXEC sp_droprolemember {r}, {m}"),
+        }
     }
 
     /// 角色放在 `GRANT 角色 TO` 的位置时写标识符，GBase 8s 不接受字符串。
@@ -1136,6 +1154,13 @@ mod tests {
         };
         assert_eq!(masked(Variant::SqlServer, &rm), ["ALTER ROLE [r] DROP MEMBER [u]"]);
         assert_eq!(masked(Variant::Postgres, &rm), ["REVOKE \"r\" FROM \"u\""]);
+        // 2012 以前用系统过程
+        let r2 = Dialect::new(Variant::SqlServer).with_version(Some(105099));
+        let sql = |c: &PrivChange| {
+            r2.privilege_statements(c).unwrap().into_iter().map(|s| s.masked).collect::<Vec<_>>()
+        };
+        assert_eq!(sql(&plain), ["EXEC sp_addsrvrolemember N'u', N'r'"]);
+        assert_eq!(sql(&rm), ["EXEC sp_droprolemember N'r', N'u'"]);
     }
 
     #[test]

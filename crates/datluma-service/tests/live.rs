@@ -125,6 +125,19 @@ async fn setup(env: &str) -> Option<Live> {
     })
 }
 
+/// `DROP TABLE IF EXISTS x;` → `IF OBJECT_ID('x') IS NOT NULL DROP TABLE x;`（SQL Server 2016 以前）。
+fn old_sqlserver_drop(line: &str) -> String {
+    let indent = &line[..line.len() - line.trim_start().len()];
+    match line.trim_start().split_once(" IF EXISTS ") {
+        Some((head, rest)) if head.starts_with("DROP ") => {
+            let name = rest.trim_end().trim_end_matches(';');
+            let semi = &rest.trim_end()[name.len()..];
+            format!("{indent}IF OBJECT_ID('{name}') IS NOT NULL {head} {name}{semi}")
+        }
+        _ => line.to_string(),
+    }
+}
+
 impl Live {
     /// M6b 的功能请求中的库名：SQL Server 是连接的库，其他库不填。
     fn catalog(&self) -> Option<String> {
@@ -191,6 +204,10 @@ impl Live {
                 .replace(" UNIQUE", "")
                 .replace(" ENGINE=InnoDB", "")
                 .replace(" ENGINE=MyISAM", ""),
+            // DROP … IF EXISTS 是 SQL Server 2016 起才有的，老版本按 OBJECT_ID 判断
+            Variant::SqlServer if self.version.is_some_and(|v| v < 130000) => {
+                sql.split('\n').map(old_sqlserver_drop).collect::<Vec<_>>().join("\n")
+            }
             _ => sql.to_string(),
         }
     }
@@ -735,7 +752,9 @@ async fn objects_flow(env: &str) {
     } else {
         creates
     };
-    for sql in creates {
+    // SQL Server 2012 起才有序列
+    let no_seq = live.driver == DriverId::SqlServer && live.version.is_some_and(|v| v < 110000);
+    for sql in creates.into_iter().filter(|c| !(no_seq && c.contains("SEQUENCE"))) {
         live.run(id, sql).await;
     }
     let schema = live.schema.as_str();
@@ -756,8 +775,10 @@ async fn objects_flow(env: &str) {
     let view = ddl(DdlKind::View, n("c2_v")).await.unwrap();
     assert!(view.to_lowercase().contains("c2_parent"), "{env}：{view}");
     if live.driver != DriverId::Mysql {
-        let seq = ddl(DdlKind::Sequence, n("c2_seq")).await.unwrap();
-        assert!(seq.to_lowercase().contains("c2_seq"), "{env}：{seq}");
+        if !no_seq {
+            let seq = ddl(DdlKind::Sequence, n("c2_seq")).await.unwrap();
+            assert!(seq.to_lowercase().contains("c2_seq"), "{env}：{seq}");
+        }
         let f = ddl(DdlKind::Function, n("c2_f")).await.unwrap();
         assert!(f.to_lowercase().contains("c2_f"), "{env}：{f}");
     } else {
@@ -1607,7 +1628,7 @@ DROP TRIGGER m2b_t;
     };
     let request = |sql: &str, continue_on_error: bool| SqlFileRequest {
         profile_id: live.profile_id.clone(),
-        source: upload(s, "脚本.sql", sql),
+        source: upload(s, "脚本.sql", &live.adapt(sql)),
         encoding: Default::default(),
         // SQL Server 的"当前 schema"是库
         schema: Some(if matches!(live.driver, DriverId::SqlServer | DriverId::Informix) {

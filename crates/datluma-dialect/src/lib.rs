@@ -280,7 +280,14 @@ impl Dialect {
 
     /// 该方言是否有这种元数据查询（如 MySQL 没有物化视图和同义词）。
     pub fn has_meta(&self, key: MetaKey) -> bool {
-        meta::sections(self.variant).contains_key(key.as_str())
+        !self.lacks_meta(key) && meta::sections(self.variant).contains_key(key.as_str())
+    }
+
+    /// 模板里有、但这个版本的服务器没有的元数据：SQL Server 2012 起才有序列。
+    fn lacks_meta(&self, key: MetaKey) -> bool {
+        key == MetaKey::Sequences
+            && self.family() == Family::SqlServer
+            && self.version.is_some_and(|v| v < 110000)
     }
 
     /// PG 系取列的自增序列的表达式。GaussDB 的 IDENTITY 列 `pg_get_serial_sequence` 取不到（返回 NULL），
@@ -310,6 +317,9 @@ impl Dialect {
 
     /// 生成元数据查询；该方言没有这种查询时返回 None。
     pub fn meta_query(&self, key: MetaKey, args: &MetaArgs) -> Result<Option<MetaQuery>> {
+        if self.lacks_meta(key) {
+            return Ok(None);
+        }
         match meta::sections(self.variant).get(key.as_str()) {
             None => Ok(None),
             Some(t) => {
@@ -617,6 +627,10 @@ mod tests {
         let sql = "SELECT a FROM t ORDER BY a";
         let r2 = Dialect::new(Variant::SqlServer).with_version(Some(105099));
         assert_eq!(r2.paginate(sql, 0, 5), "SELECT TOP (5) a FROM t ORDER BY a");
+        // 2012 以前没有序列
+        assert!(!r2.has_meta(MetaKey::Sequences));
+        assert!(r2.meta_query(MetaKey::Sequences, &args).unwrap().is_none());
+        assert!(Dialect::new(Variant::SqlServer).with_version(Some(110000)).has_meta(MetaKey::Sequences));
         let d2012 = Dialect::new(Variant::SqlServer).with_version(Some(110000));
         assert!(d2012.paginate(sql, 0, 5).ends_with("FETCH NEXT 5 ROWS ONLY"));
     }

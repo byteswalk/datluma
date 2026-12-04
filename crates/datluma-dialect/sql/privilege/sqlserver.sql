@@ -12,7 +12,8 @@ SELECT N'server:' + p.name AS id, p.name AS name, NULL AS host,
        CASE WHEN p.type = 'R' THEN 0 WHEN p.is_disabled = 1 THEN 0 ELSE 1 END AS can_login,
        p.is_disabled AS locked,
        NULL AS expires_at,
-       CASE WHEN p.is_fixed_role = 1 OR p.name LIKE N'##%' OR p.name LIKE N'NT %' OR p.name = N'public' THEN 1 ELSE 0 END AS builtin,
+       -- is_fixed_role 是 2012 起才有的；更早的固定服务器角色是 principal_id 3–10
+       CASE WHEN {% if version >= 110000 %}p.is_fixed_role = 1{% else %}p.principal_id BETWEEN 3 AND 10{% endif %} OR p.name LIKE N'##%' OR p.name LIKE N'NT %' OR p.name = N'public' THEN 1 ELSE 0 END AS builtin,
        p.type_desc AS attr_type,
        p.default_database_name AS attr_default_database
 FROM sys.server_principals p
@@ -22,7 +23,8 @@ SELECT N'db:' + p.name, p.name, NULL,
        CASE p.type WHEN 'R' THEN 'role' WHEN 'G' THEN 'group' ELSE 'user' END,
        'database',
        NULL, NULL, NULL,
-       CASE WHEN p.is_fixed_role = 1 OR p.principal_id < 5 THEN 1 ELSE 0 END,
+       -- 固定库角色是 principal_id 16384–16393
+       CASE WHEN {% if version >= 110000 %}p.is_fixed_role = 1{% else %}p.principal_id BETWEEN 16384 AND 16393{% endif %} OR p.principal_id < 5 THEN 1 ELSE 0 END,
        p.type_desc, NULL
 FROM sys.database_principals p
 WHERE p.type IN ('S', 'U', 'G', 'R', 'E', 'X')
