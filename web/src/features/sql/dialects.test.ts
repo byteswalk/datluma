@@ -26,6 +26,11 @@ describe('sqlDialect', () => {
     expect(sqlDialect('mysql', 'tidb', 'oracle')).toMatchObject({ dialect: 'mysql' })
   })
 
+  it('通用 JDBC 按驱动的引号选写法：双引号按 PG，反引号按 MySQL', () => {
+    expect(sqlDialect('jdbc', 'jdbc', 'native')).toMatchObject({ dialect: 'postgres', strict: false })
+    expect(sqlDialect('jdbc', 'jdbc', 'mysql')).toEqual({ dialect: 'mysql', strict: false, grammar: 'MySQL' })
+  })
+
   it('SQL Server 用 T-SQL 语法（标准档）', () => {
     expect(sqlDialect('sqlserver', 'sqlserver')).toEqual({ dialect: 'tsql', strict: true, grammar: 'T-SQL' })
   })

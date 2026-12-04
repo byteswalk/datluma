@@ -293,7 +293,8 @@ export interface ImportOutcome {
   failed: [string, string][]
 }
 
-export type Compat = 'native' | 'oracle' | 'sqlserver'
+/** mysql：通用 JDBC 的驱动用反引号括名字（MySQL、Hive、Spark 等）。 */
+export type Compat = 'native' | 'oracle' | 'sqlserver' | 'mysql'
 
 export interface SecretStatus {
   backend: 'keyring' | 'vault'

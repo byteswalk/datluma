@@ -19,6 +19,8 @@ const STRICT = new Set(['mysql', 'mariadb', 'postgres', 'oracle', 'sqlserver'])
 export function sqlDialect(driver: DriverId, variant?: string | null, compat?: Compat | null): SqlDialect {
   const strict = !!variant && STRICT.has(variant)
   if (driver === 'postgres' && compat === 'oracle') return { dialect: 'plsql', strict: false, grammar: 'Oracle' }
+  // 通用 JDBC 的驱动用反引号括名字：按 MySQL 的写法宽松检查、括名字
+  if (driver === 'jdbc' && compat === 'mysql') return { dialect: 'mysql', strict: false, grammar: 'MySQL' }
   switch (driver) {
     case 'mysql':
       return { dialect: 'mysql', strict, grammar: 'MySQL' }

@@ -2,6 +2,10 @@
 -- 参数按 ? 的顺序绑定，由 DatabaseMetaData 回答（bridge/src/datluma/bridge/Meta.java），结果列名与其他方言的
 -- 模板相同。只有浏览需要的几种：schema、表、视图、列、主键和外键、索引。
 
+-- 驱动括名字用的引号，反引号时按 MySQL 的写法括名字和分页
+-- [variant_probe]
+--jdbc:quote
+
 -- [schemas]
 --jdbc:schemas{% if filter %} filter={{ bind("filter") }}{% endif %}
 

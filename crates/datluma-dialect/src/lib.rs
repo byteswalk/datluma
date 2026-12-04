@@ -110,6 +110,11 @@ impl Dialect {
                 }
                 None => self,
             },
+            Variant::Jdbc => {
+                let quote = probe.iter().next().and_then(|r| r.str("quote"));
+                let compat = if quote.as_deref() == Some("`") { Compat::MySql } else { Compat::Native };
+                Self { compat, ..self }
+            }
             Variant::Dameng => {
                 let mode = probe.iter().next().and_then(|r| r.str("mode"));
                 let compat = if mode.as_deref() == Some("2") { Compat::Oracle } else { Compat::Native };
@@ -155,11 +160,23 @@ impl Dialect {
         self.variant.family()
     }
 
+    /// 括名字用的规则：通用 JDBC 的驱动用反引号时按 MySQL。
+    fn quote_family(&self) -> Family {
+        if self.family() == Family::Jdbc && self.compat == Compat::MySql {
+            Family::MySql
+        } else {
+            self.family()
+        }
+    }
+
     pub fn quote_ident(&self, name: &str) -> String {
-        ident::quote_ident(self.family(), name)
+        ident::quote_ident(self.quote_family(), name)
     }
 
     pub fn ident(&self, name: &str) -> String {
+        if self.quote_family() != self.family() {
+            return self.quote_ident(name);
+        }
         // 人大金仓的 SQL Server 模式另有 SQL Server 的保留字
         if self.compat == Compat::SqlServer && ident::is_reserved_word(Family::SqlServer, name) {
             return ident::quote_ident(self.family(), name);
@@ -187,7 +204,8 @@ impl Dialect {
         if self.family() == Family::Oracle && self.oracle_release().is_some_and(|v| v < 120100) {
             return literal::paginate_rownum(sql, offset, limit);
         }
-        literal::paginate(self.family(), sql, offset, limit)
+        // 用反引号的 JDBC 来源（MySQL、Hive、Spark）不认 FETCH FIRST，按 LIMIT 写
+        literal::paginate(self.quote_family(), sql, offset, limit)
     }
 
     pub fn split(&self, sql: &str) -> Vec<SqlStatement> {
@@ -598,5 +616,26 @@ OFFSET 200 ROWS FETCH NEXT 100 ROWS ONLY"
         );
         assert_eq!(d.literal(&Value::Bytes(vec![1, 171])).unwrap(), "X'01AB'");
         assert_eq!(d.literal(&Value::String("it's".into())).unwrap(), "'it''s'");
+    }
+
+    #[test]
+    fn generic_jdbc_follows_the_driver_quote_string() {
+        let d = Dialect::new(Variant::Jdbc);
+        assert_eq!(
+            d.meta_query(MetaKey::VariantProbe, &MetaArgs::default()).unwrap().unwrap().sql,
+            "--jdbc:quote"
+        );
+        let quote = |q: &str| MetaRows::new(vec!["quote".into()], vec![vec![Value::String(q.into())]]);
+        assert_eq!(d.refine(&quote("\"")).compat(), Compat::Native);
+        let bt = d.refine(&quote("`"));
+        assert_eq!(bt.compat(), Compat::MySql);
+        assert_eq!(bt.qualified(Some("shop"), "order"), "`shop`.`order`");
+        assert_eq!(
+            bt.paginate("SELECT 1 FROM t", 200, 100),
+            "SELECT 1 FROM t
+LIMIT 100 OFFSET 200"
+        );
+        // 字面量仍按标准写法
+        assert_eq!(bt.literal(&Value::Bytes(vec![1, 171])).unwrap(), "X'01AB'");
     }
 }

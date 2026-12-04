@@ -61,6 +61,7 @@ final class Meta {
         Meta m = new Meta(conn, args);
         switch (name) {
             case "current_schema": return m.currentSchema();
+            case "quote": return m.quote();
             case "schemas": return m.schemas();
             case "tables": return m.objects(false);
             case "views": return m.objects(true);
@@ -97,6 +98,14 @@ final class Meta {
             w.append(c);
         }
         return name != null && name.toLowerCase(Locale.ROOT).contains(w.toString().toLowerCase(Locale.ROOT));
+    }
+
+    /** 驱动括名字用的引号（`getIdentifierQuoteString`）：MySQL、Hive、Spark 等是反引号。 */
+    private Table quote() throws SQLException {
+        Table t = new Table("quote");
+        String q = md.getIdentifierQuoteString();
+        t.add(q == null ? "" : q.trim());
+        return t;
     }
 
     private Table currentSchema() throws SQLException {

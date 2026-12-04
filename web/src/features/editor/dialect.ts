@@ -12,6 +12,7 @@ import { t } from '../../shared/i18n'
  */
 export function editorLanguage(driver: DriverId, compat?: Compat | null): 'mysql' | 'pgsql' | 'plsql' | 'sql' {
   if (driver === 'postgres' && compat === 'oracle') return 'plsql'
+  if (driver === 'jdbc' && compat === 'mysql') return 'mysql'
   switch (driver) {
     case 'mysql':
       return 'mysql'

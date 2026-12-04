@@ -56,6 +56,9 @@ pub enum Compat {
     /// 人大金仓的 `database_mode = sqlserver`：大体按 PG 规则，自增列写 `IDENTITY(1, 1)`。
     #[serde(rename = "sqlserver")]
     SqlServer,
+    /// 通用 JDBC 连接的驱动用反引号括名字（`getIdentifierQuoteString` 是 `` ` ``，如 MySQL、Hive、Spark）。
+    #[serde(rename = "mysql")]
+    MySql,
 }
 
 impl Compat {
