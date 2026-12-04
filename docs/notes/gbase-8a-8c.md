@@ -37,6 +37,10 @@
 
 按 openGauss 的测试集跑：驱动一致性 31/31（要串行跑），元数据 2/2，服务层 22/22，权限 2/2，API 2/2，迁移的 openGauss 路线到 PG、到达梦实跑通过（到 MySQL、Oracle 当时没设连接串，没实跑）。
 
+### 分布键
+
+2026-12-04 实测：106 上这套是单机（集中式）部署，`DISTRIBUTE BY HASH(k)`、`DISTRIBUTE BY REPLICATION` 都能执行但被忽略——`pgxc_class` 没有记录，`pg_get_tabledef` 读回也不带分布子句。所以单机 8c 没有分布信息可读，也不会丢。分布式部署（多节点 CN/DN/GTM）上的分布键没测。
+
 ## GBase 8a
 
 FREE 版 9.5.3.28.12，单节点集群（gcware、coordinator、data 各一个，都在同一个容器）。
