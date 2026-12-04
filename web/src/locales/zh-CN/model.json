@@ -114,7 +114,9 @@
     "renameFile": "{{from}} 改名为 {{name}} 并写入",
     "writeFile": "写入 {{name}}",
     "done": "同步完成",
-    "written": "已写回模型"
+    "written": "已写回模型",
+    "ticket": "提交工单",
+    "ticketReason": "结构比对生成的同步脚本"
   },
   "dataCompare": {
     "run": "比对数据",

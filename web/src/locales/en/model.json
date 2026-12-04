@@ -114,7 +114,9 @@
     "renameFile": "Rename {{from}} to {{name}} and write it",
     "writeFile": "Write {{name}}",
     "done": "Sync finished",
-    "written": "Written to the model"
+    "written": "Written to the model",
+    "ticket": "Submit a ticket",
+    "ticketReason": "Sync script from a structure comparison"
   },
   "dataCompare": {
     "run": "Compare data",

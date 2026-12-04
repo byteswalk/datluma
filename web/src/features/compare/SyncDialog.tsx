@@ -1,5 +1,6 @@
 // 同步到目标（M4a 设计文档第 6 节）：目标是库时预览脚本（不能重建的表、执行策略的结论、提示），确认后作为任务执行并显示进度；
 // 目标是模型时列出要写的表文件，确认后直接写回。引入 Monaco（脚本预览），由比对标签懒加载。
+// 审计版（宿主提供了 onTicket）不在这里执行：脚本作为工单内容提交，审批通过后执行。
 
 import { useQuery } from '@tanstack/react-query'
 import { Alert, App, Button, Modal, Progress, Spin } from 'antd'
@@ -7,6 +8,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useApi } from '../../app/context'
+import { useHost } from '../../shared/host'
 import { type DriverId, type SyncRequest, type TaskStatus, errorText } from '../../shared/api'
 import SqlBox from '../design/SqlBox'
 import { useQueryActions } from '../editor/actions'
@@ -23,6 +25,7 @@ export default function SyncDialog({ request, driver, profileId, onDone, onClose
   const { t } = useTranslation()
   const { message } = App.useApp()
   const { openSql } = useQueryActions()
+  const { onTicket } = useHost()
   const [task, setTask] = useState<TaskStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const { data: p, error, isFetching } = useQuery({
@@ -67,17 +70,34 @@ export default function SyncDialog({ request, driver, profileId, onDone, onClose
   }
 
   const script = p?.script
-  const blocked = !p || !!p.denied || !!script?.refused.length || (script ? !script.steps.length : !p.writes.length)
+  const ticket = !!(onTicket && script && profileId)
+  // 走工单时策略的结论由审批流程处理，这里不拦
+  const blocked =
+    !p || (!ticket && !!p.denied) || !!script?.refused.length || (script ? !script.steps.length : !p.writes.length)
   const running = task?.state === 'running'
+  const submit = () => {
+    onTicket?.({
+      kind: 'sql',
+      profileId: profileId!,
+      schema: request.compare.target.schema ?? null,
+      sql: p!.text,
+      reason: t('model.sync.ticketReason'),
+    })
+    onClose()
+  }
   return (
     <Modal
       open
       width={820}
       title={t('model.sync.title')}
       onCancel={onClose}
-      okText={script ? t('model.sync.execute') : t('model.sync.write')}
-      okButtonProps={{ disabled: blocked || running || !!task, loading: busy || running, danger: !!p?.confirm.length }}
-      onOk={() => void run()}
+      okText={ticket ? t('model.sync.ticket') : script ? t('model.sync.execute') : t('model.sync.write')}
+      okButtonProps={{
+        disabled: blocked || running || !!task,
+        loading: busy || running,
+        danger: !ticket && !!p?.confirm.length,
+      }}
+      onOk={() => (ticket ? submit() : void run())}
     >
       {error ? (
         <Alert type="error" title={(error as Error).message} />
@@ -85,7 +105,7 @@ export default function SyncDialog({ request, driver, profileId, onDone, onClose
         <Spin />
       ) : (
         <div className="design-save">
-          {p.denied && <Alert type="error" title={t('model.sync.denied', { reason: p.denied })} />}
+          {p.denied && !ticket && <Alert type="error" title={t('model.sync.denied', { reason: p.denied })} />}
           {script?.refused.map(([table, reason]) => (
             <Alert key={table} type="error" title={t('model.sync.refused', { table, reason })} />
           ))}

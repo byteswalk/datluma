@@ -38,6 +38,7 @@ import {
   tableLabel,
   tableText,
 } from './logic'
+import { useHost } from '../../shared/host'
 import DataCompare from './DataCompare'
 import SyncDialog from './SyncDialog'
 
@@ -66,6 +67,7 @@ function SidePicker({ label, value, profiles, onChange }: {
   const api = useApi()
   const { t } = useTranslation()
   // 已选的一边以它的种类为准（交换两边后也对）；还没选时用下拉框选的种类
+  const { hidden } = useHost()
   const [picked, setKind] = useState<'model' | 'database'>(value?.kind ?? 'database')
   const kind = value?.kind ?? picked
   const models = useQuery({ queryKey: ['models'], queryFn: () => api.models(), retry: false })
@@ -101,7 +103,7 @@ function SidePicker({ label, value, profiles, onChange }: {
         }}
         options={[
           { value: 'database', label: t('model.compare.database') },
-          { value: 'model', label: t('model.compare.model') },
+          ...(hidden?.('compare:model') ? [] : [{ value: 'model' as const, label: t('model.compare.model') }]),
         ]}
       />
       {kind === 'model' ? (
@@ -156,6 +158,8 @@ export default function CompareView({ tab, profiles }: { tab: QueryTab; profiles
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [mode, setMode] = useState<'structure' | 'data'>('structure')
+  // 审计版隐藏数据比对：它把两边的行读出来比，绕开结果遮掩和导出审批
+  const dataHidden = !!useHost().hidden?.('compare:data')
 
   const setSides = (source: CompareSide | null, tgt: CompareSide | null) => {
     useTabs.getState().setCompare(tab.id, { source, target: tgt })
@@ -273,17 +277,19 @@ export default function CompareView({ tab, profiles }: { tab: QueryTab; profiles
           </Button>
         )}
         <span className="grow" />
-        <Segmented
-          size="small"
-          value={mode}
-          onChange={(v) => setMode(v as 'structure' | 'data')}
-          options={[
-            { value: 'structure', label: t('model.compare.modeStructure') },
-            { value: 'data', label: t('model.compare.modeData') },
-          ]}
-        />
+        {!dataHidden && (
+          <Segmented
+            size="small"
+            value={mode}
+            onChange={(v) => setMode(v as 'structure' | 'data')}
+            options={[
+              { value: 'structure', label: t('model.compare.modeStructure') },
+              { value: 'data', label: t('model.compare.modeData') },
+            ]}
+          />
+        )}
       </div>
-      {mode === 'data' ? (
+      {mode === 'data' && !dataHidden ? (
         <DataCompare source={target.source} target={target.target} profiles={profiles} />
       ) : (
       <>
