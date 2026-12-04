@@ -282,7 +282,17 @@ impl Service {
             None => (self.exports.temp_path(&id, req.format)?, true),
         };
         // 先建文件：不可写时在提交时就报错
-        let mut out = writer(req.format, &req.options, &file, dialect)?;
+        // 审计版有操作者：导出文件带上导出人和时间
+        let op = Operator::current();
+        let mark = (op.id != Operator::LOCAL_ID).then(|| {
+            msg!(
+                "export.watermark",
+                name = op.name.as_str(),
+                time = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string()
+            )
+            .current()
+        });
+        let mut out = writer(req.format, &req.options, &file, dialect, mark.as_deref())?;
         let rows = Arc::new(AtomicU64::new(0));
         let cancelled = Arc::new(AtomicBool::new(false));
         let cancel = Arc::new(Mutex::new(None));

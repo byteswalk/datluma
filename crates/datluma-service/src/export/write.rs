@@ -10,7 +10,7 @@ use base64::engine::general_purpose::STANDARD;
 use datluma_core::{Error, Result, Row, Value, msg};
 use datluma_dialect::Dialect;
 use datluma_driver::ColumnMeta;
-use rust_xlsxwriter::{Format, Workbook, XlsxError};
+use rust_xlsxwriter::{DocProperties, Format, Workbook, XlsxError};
 use serde::{Deserialize, Serialize};
 
 /// 导出格式。
@@ -82,16 +82,19 @@ pub trait RowWriter: Send {
 }
 
 /// 为 `path` 新建对应格式的写入器。INSERT 的值按 `dialect` 的写法生成。
+/// `mark` 是导出水印（导出人和时间，审计版才有）：Excel 写进文档属性、打印页眉和“导出说明”工作表，
+/// INSERT 写成开头的注释；CSV 和 JSON 是纯数据，不加。
 pub fn writer(
     format: ExportFormat,
     options: &ExportOptions,
     path: &Path,
     dialect: Dialect,
+    mark: Option<&str>,
 ) -> Result<Box<dyn RowWriter>> {
     Ok(match format {
         ExportFormat::Csv => Box::new(CsvWriter::new(path, options)?),
-        ExportFormat::Xlsx => Box::new(XlsxWriter::new(path)?),
-        ExportFormat::Insert => Box::new(InsertWriter::new(path, options, dialect)?),
+        ExportFormat::Xlsx => Box::new(XlsxWriter::new(path, mark)?),
+        ExportFormat::Insert => Box::new(InsertWriter::new(path, options, dialect, mark)?),
         ExportFormat::Json => Box::new(JsonWriter::new(path)?),
     })
 }
@@ -202,6 +205,7 @@ struct XlsxWriter {
     time: Format,
     datetime: Format,
     warnings: ExportWarnings,
+    mark: Option<String>,
 }
 
 fn xlsx_error(e: XlsxError) -> Error {
@@ -209,7 +213,7 @@ fn xlsx_error(e: XlsxError) -> Error {
 }
 
 impl XlsxWriter {
-    fn new(path: &Path) -> Result<Self> {
+    fn new(path: &Path, mark: Option<&str>) -> Result<Self> {
         // 先建一个空文件：路径不可写时立即报错，而不是写完全部数据后才发现
         File::create(path).map_err(io_error)?;
         Ok(Self {
@@ -223,6 +227,7 @@ impl XlsxWriter {
             time: Format::new().set_num_format("hh:mm:ss"),
             datetime: Format::new().set_num_format("yyyy-mm-dd hh:mm:ss"),
             warnings: ExportWarnings::default(),
+            mark: mark.map(str::to_string),
         })
     }
 
@@ -231,6 +236,10 @@ impl XlsxWriter {
         self.book.add_worksheet_with_constant_memory().map_err(xlsx_error)?;
         self.sheet = self.book.worksheets_mut().len() - 1;
         let ws = self.book.worksheet_from_index(self.sheet).map_err(xlsx_error)?;
+        if let Some(mark) = &self.mark {
+            // 页眉里 `&` 是控制符，要写成 `&&`
+            ws.set_header(format!("&C{}", mark.replace('&', "&&")));
+        }
         for (i, name) in self.columns.iter().enumerate() {
             ws.write_string_with_format(0, i as u16, name.as_str(), &self.header).map_err(xlsx_error)?;
         }
@@ -305,6 +314,13 @@ impl RowWriter for XlsxWriter {
         if self.book.worksheets_mut().is_empty() {
             self.new_sheet()?;
         }
+        if let Some(mark) = &self.mark {
+            self.book
+                .set_properties(&DocProperties::new().set_author(mark.as_str()).set_comment(mark.as_str()));
+            let ws = self.book.add_worksheet();
+            ws.set_name(msg!("export.mark_sheet").current()).map_err(xlsx_error)?;
+            ws.write_string(0, 0, mark.as_str()).map_err(xlsx_error)?;
+        }
         self.book.save(&self.path).map_err(xlsx_error)?;
         Ok(self.warnings)
     }
@@ -324,13 +340,18 @@ struct InsertWriter {
 }
 
 impl InsertWriter {
-    fn new(path: &Path, options: &ExportOptions, dialect: Dialect) -> Result<Self> {
+    fn new(path: &Path, options: &ExportOptions, dialect: Dialect, mark: Option<&str>) -> Result<Self> {
         let table = options.table.trim();
         if table.is_empty() {
             return Err(Error::invalid(msg!("export.no_table")));
         }
+        let mut out = create(path)?;
+        if let Some(mark) = mark {
+            out.write_all(format!("-- {}\n", mark.replace(['\r', '\n'], " ")).as_bytes())
+                .map_err(io_error)?;
+        }
         Ok(Self {
-            out: create(path)?,
+            out,
             dialect,
             table: table.to_string(),
             per_statement: options.rows_per_insert.max(1),
@@ -511,7 +532,7 @@ mod tests {
     ) -> (Vec<u8>, ExportWarnings) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(format!("out.{}", format.extension()));
-        let mut w = writer(format, options, &path, Dialect::new(Variant::Postgres)).unwrap();
+        let mut w = writer(format, options, &path, Dialect::new(Variant::Postgres), None).unwrap();
         w.begin(columns).unwrap();
         // 分两批写，检查跨批次的状态
         let (first, rest) = rows.split_at(rows.len().min(1));
@@ -543,7 +564,8 @@ mod tests {
         let bad = ExportOptions { delimiter: '|', ..Default::default() };
         let dir = tempfile::tempdir().unwrap();
         assert!(
-            writer(ExportFormat::Csv, &bad, &dir.path().join("x.csv"), Dialect::new(Variant::MySql)).is_err()
+            writer(ExportFormat::Csv, &bad, &dir.path().join("x.csv"), Dialect::new(Variant::MySql), None)
+                .is_err()
         );
     }
 
@@ -602,5 +624,33 @@ mod tests {
         let (bytes, warnings) = run(ExportFormat::Xlsx, &ExportOptions::default(), &cols(&["n", "s"]), &rows);
         assert_eq!(&bytes[..2], b"PK", "xlsx 是 zip 文件");
         assert_eq!(warnings.cell_truncated, 1);
+    }
+
+    #[test]
+    fn mark_goes_into_xlsx_and_insert_only() {
+        use calamine::Reader;
+        let dir = tempfile::tempdir().unwrap();
+        let mark = "导出人：张三，导出时间：2026-12-04 10:00";
+        let write = |format: ExportFormat, mark: Option<&str>| {
+            let path = dir.path().join(format!("m{}.{}", mark.is_some(), format.extension()));
+            let options = ExportOptions { table: "t".into(), bom: false, ..Default::default() };
+            let mut w = writer(format, &options, &path, Dialect::new(Variant::Postgres), mark).unwrap();
+            w.begin(&cols(&["id"])).unwrap();
+            w.rows(&[vec![Value::Int(1)]]).unwrap();
+            w.finish().unwrap();
+            path
+        };
+        let book = |path| calamine::open_workbook::<calamine::Xlsx<_>, _>(path).unwrap();
+        let mut marked = book(write(ExportFormat::Xlsx, Some(mark)));
+        let names = marked.sheet_names();
+        assert_eq!(names.len(), 2, "{names:?}");
+        let info = marked.worksheet_range(&names[1]).unwrap();
+        assert_eq!(info.get((0, 0)).unwrap().to_string(), mark);
+        assert_eq!(book(write(ExportFormat::Xlsx, None)).sheet_names().len(), 1);
+
+        let sql = std::fs::read_to_string(write(ExportFormat::Insert, Some("a\nb"))).unwrap();
+        assert!(sql.starts_with("-- a b\nINSERT INTO t"), "{sql}");
+        let csv = std::fs::read_to_string(write(ExportFormat::Csv, Some(mark))).unwrap();
+        assert_eq!(csv, "id\n1\n", "CSV 是纯数据，不加水印");
     }
 }

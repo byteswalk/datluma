@@ -436,6 +436,14 @@
     "zh-CN": "这个导出任务没有可下载的文件",
     "en": "This export has no file to download"
   },
+  "export.watermark": {
+    "zh-CN": "导出人：%{name}，导出时间：%{time}",
+    "en": "Exported by %{name} at %{time}"
+  },
+  "export.mark_sheet": {
+    "zh-CN": "导出说明",
+    "en": "Export info"
+  },
   "export.no_table": {
     "zh-CN": "INSERT 语句需要目标表名",
     "en": "INSERT statements need a target table name"
