@@ -7,23 +7,25 @@
 | 产品 | 模式 | 实测版本 |
 |---|---|---|
 | 达梦 | `COMPATIBLE_MODE` 0、2、3、4、7；大小写敏感和不敏感 | DM8 测试库 8.1.5.60；用户真实库 DM8 0x7000c（说明 `docs/notes/dameng-compat.md`） |
-| 人大金仓 | Oracle、PG | V9R2C16 |
+| 人大金仓 | Oracle、PG、MySQL、SQL Server | V8R6；V9R1C10 四种模式；V9R2C16（说明 `docs/notes/kingbase-versions.md`） |
 | openGauss | A、PG | 5.0.0、6.0.6、7.0.0 LTS（说明 `docs/notes/opengauss-lts.md`） |
 | GaussDB | A、PG | 混合云开发者版，内核 507.0（说明 `docs/notes/gaussdb.md`） |
-| OceanBase | MySQL | 社区版 4.4.2.1 |
+| OceanBase | MySQL | 社区版 4.4.2.1（测试库 2026-12-03 起在 Mac 上） |
 | OceanBase | Oracle | 企业版试用 4.4.2.2 |
 | GoldenDB | Oracle、MySQL 租户 | V6.1.03.12SP5 |
 | TiDB | — | v8.5.8 |
 | GBase 8s | — | V8.8_3.6.5 开发版 |
 | GBase 8c | A、PG | V6 S1.3.0B19（内核 openGauss 6.0.2，说明 `docs/notes/gbase-8a-8c.md`） |
 | GBase 8a | — | 9.5.3.28.12 FREE 单节点，第三层适配（同上） |
-| MySQL | — | 9.7.4 |
-| MariaDB | — | 12.3.3 |
-| PostgreSQL | — | 18.6 |
+| MySQL | — | 5.7.44、8.0.44（说明 `docs/notes/mysql-versions.md`）；8.4.13；9.7.4 |
+| MariaDB | — | 10.3.39、10.11.20、12.3.3 |
+| PostgreSQL | — | 10.21、11.16、12.20、14.19（说明 `docs/notes/postgres-versions.md`）；18.6 |
 | Oracle | — | 26ai Free 23.26.3；19c 企业版 19.3（说明 `docs/notes/oracle-19c.md`）；11.2.0.4 企业版、11g XE 11.2.0.2（说明 `docs/notes/oracle-11g.md`） |
-| SQL Server | — | 2017、2022、2025 |
+| SQL Server | — | 2008 R2、2012、2014、2016、2017、2019、2022、2025（说明 `docs/notes/sqlserver-versions.md`） |
 
-除 SQL Server、达梦外，每个库只测过一个版本，而且多是最新版。现场常见的是老版本。
+2026-12-04 更新：MySQL、MariaDB、PostgreSQL、Oracle、SQL Server、金仓、openGauss 都测了现场常见的老版本，SQL Server 2008 R2 以后每个大版本都有测试库。其余国产库多数只测了一个版本。
+
+还没覆盖的：Oracle 12.1 和 21c（计划表里列了 21c，实际只测 11.2、19c、23ai）；金仓 V9R3C18、V9R4C19 用 V9R1C10 的对应模式代替；GBase 8a/8c、GoldenDB 只测了单节点或集中式，分布键相关的建表、读回 DDL、迁移没测。
 
 ## 差异在哪里
 
@@ -73,7 +75,7 @@
 | 19c | 用户提供的 19.3 企业版 rpm，装在 centos:7 容器 `ora19c` |
 | 21c | `gvenzl/oracle-xe:21` |
 
-已知要改：11g 没有 `OFFSET … FETCH`，分页要改 ROWNUM（`datluma-dialect/src/literal.rs` 写明未实现）；12c 以前没有自增列和 `ALL_IDENTITY_COLUMNS`；12.2 以前标识符最长 30 字节。客户端兼容也要验证：新版 Instant Client 对老库的支持范围要核实，不行就让 11g 走 JDBC 桥接。
+已知要改（11g 部分已处理，见 `docs/notes/oracle-11g.md`）：11g 没有 `OFFSET … FETCH`，分页要改 ROWNUM；12c 以前没有自增列和 `ALL_IDENTITY_COLUMNS`；12.2 以前标识符最长 30 字节。客户端兼容也要验证：新版 Instant Client 对老库的支持范围要核实，不行就让 11g 走 JDBC 桥接。
 
 ### MySQL、PostgreSQL 老版本
 
@@ -82,6 +84,12 @@ MySQL 5.7、8.0；PostgreSQL 12、14。元数据读取写了 8.0.13、8.0.16 以
 MySQL 5.7.44、8.0.44 于 2026-11-04 验证，见 `docs/notes/mysql-versions.md`；5.7 的 TLS（服务器只有 DHE、RSA 密钥交换）改用 native-tls 后解决（2026-11-05），Linux x64、ARM64（glibc 2.28）都能编译，x64 实测通过。
 
 PostgreSQL 12.20、14.19 于 2026-11-05 验证，见 `docs/notes/postgres-versions.md`。
+
+2026-12-04 在 Mac 测试机（OrbStack）补测 PostgreSQL 10.21、11.16，MySQL 8.4.13，MariaDB 10.3.39、10.11.20，OceanBase CE 4.4.2.1：`live`、`privilege_live`、规范检查全过（fc4bf5c）。按版本降级的有：PG 10 没有 `indnkeyatts`（INCLUDE 列）；MariaDB 10.4 以前没有 `mysql.global_priv` 和账号锁定（MySQL 是 5.7.6 以前）；MariaDB 10.8 起才真正按降序建索引。
+
+### SQL Server 老版本
+
+2026-12-04 补齐 2008 R2、2012、2014、2016、2019，加上原有的 2017、2022、2025，每个大版本都有测试库，live、namespace、privilege 和迁移全过。改动和安装要点见 `docs/notes/sqlserver-versions.md`。
 
 ### SQLite
 
@@ -124,5 +132,7 @@ M10a、M10b 于 2026-11-05 完成，只在桌面版（能打开本机文件时�
 8. SQLite。已完成（2026-11-05）：M10a 连接、浏览、查询、编辑、导出、运维页；M10b 表设计器、导入、比对、模型、迁移、规范检查
 9. GBase 8c：按 openGauss 路径实测。已完成（2026-11-23），见 `docs/notes/gbase-8a-8c.md`
 10. GBase 8a：走内置 MySQL 协议，按第三层适配。已完成（2026-11-23），见 `docs/notes/gbase-8a-8c.md`
+11. PostgreSQL 10/11、MySQL 8.4、MariaDB 10.3/10.11 老版本。已完成（2026-12-04）
+12. SQL Server 2008 R2–2019 老版本。已完成（2026-12-04），见 `docs/notes/sqlserver-versions.md`
 
 要用户提供的：需要登录才能下载的安装包（金仓、Oracle 19c 已提供；GBase 8a、8c 已提供）。
