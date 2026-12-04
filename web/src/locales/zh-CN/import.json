@@ -177,5 +177,39 @@
       "pick": "从列表选",
       "regex": "正则"
     }
+  },
+  "backup": {
+    "backupTitle": "备份模式：{{schema}}",
+    "restoreTitle": "恢复到模式：{{schema}}",
+    "backup": "开始备份",
+    "restore": "开始恢复",
+    "cancel": "取消",
+    "tool": "使用工具",
+    "notFound": "未找到",
+    "install": "请安装数据库客户端工具（含 {{tool}}），或填写工具所在的目录。",
+    "dirPlaceholder": "工具所在目录（留空则在 PATH 中查找）",
+    "setDir": "保存目录",
+    "unsupported": "这种数据库暂不支持备份恢复。",
+    "content": "内容",
+    "all": "结构和数据",
+    "schemaOnly": "只要结构",
+    "dataOnly": "只要数据",
+    "fileType": "备份文件",
+    "restoreNote": {
+      "mysql": "用 mysql 执行文件，写入库 {{schema}}；文件里的表会先删后建，遇错即停。",
+      "postgres": "用 psql 执行文件；文件里的对象会先删后建，模式名以文件为准。个别语句出错时继续执行，结束后可看执行日志。",
+      "dameng": "用 dimp 导入文件中模式 {{schema}} 的对象和数据，已有的同名表整个替换。"
+    },
+    "prodNote": "这是生产环境连接，恢复会改动已有对象和数据。",
+    "prodTitle": "在生产库上恢复？",
+    "prodContent": "将在 {{connection}} 的 {{schema}} 上执行备份文件。",
+    "backupTask": "备份 {{schema}}",
+    "restoreTask": "恢复 {{file}} 到 {{schema}}",
+    "written": "已写出 {{size}}",
+    "restoring": "正在执行（文件 {{size}}）",
+    "size": "备份文件 {{size}}",
+    "restored": "恢复完成",
+    "download": "下载备份文件",
+    "problems": "恢复完成，{{count}} 处出错或警告，详见执行日志"
   }
 }

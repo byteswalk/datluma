@@ -2547,5 +2547,41 @@
   "fake.bad_rows": {
     "zh-CN": "行数要在 1 到 %{max} 之间",
     "en": "Rows must be between 1 and %{max}"
+  },
+  "backup.bad_dir": {
+    "zh-CN": "不是一个目录：%{path}",
+    "en": "Not a directory: %{path}"
+  },
+  "backup.history": {
+    "zh-CN": "备份模式 %{schema} 到 %{file}",
+    "en": "Back up schema %{schema} to %{file}"
+  },
+  "backup.no_data_only": {
+    "zh-CN": "%{tool} 不支持只备份数据",
+    "en": "%{tool} cannot back up data only"
+  },
+  "backup.no_output": {
+    "zh-CN": "（工具没有输出）",
+    "en": "(the tool printed nothing)"
+  },
+  "backup.no_schema": {
+    "zh-CN": "没有指定要备份或恢复的模式",
+    "en": "No schema given to back up or restore"
+  },
+  "backup.restore_history": {
+    "zh-CN": "从 %{file} 恢复到模式 %{schema}",
+    "en": "Restore %{file} into schema %{schema}"
+  },
+  "backup.run_failed": {
+    "zh-CN": "运行备份工具失败：%{error}",
+    "en": "Failed to run the backup tool: %{error}"
+  },
+  "backup.tool_missing": {
+    "zh-CN": "找不到 %{tool}。请安装数据库客户端工具，或在备份对话框里指定工具所在的目录。",
+    "en": "%{tool} was not found. Install the database client tools, or set the tool folder in the backup dialog."
+  },
+  "backup.unsupported": {
+    "zh-CN": "%{driver} 连接不支持备份恢复",
+    "en": "Backup and restore are not supported for %{driver} connections"
   }
 }

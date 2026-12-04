@@ -187,5 +187,39 @@
       "pick": "Pick from list",
       "regex": "Regex"
     }
+  },
+  "backup": {
+    "backupTitle": "Back up schema: {{schema}}",
+    "restoreTitle": "Restore into schema: {{schema}}",
+    "backup": "Back up",
+    "restore": "Restore",
+    "cancel": "Cancel",
+    "tool": "Tool",
+    "notFound": "not found",
+    "install": "Install the database client tools (with {{tool}}), or enter the folder they are in.",
+    "dirPlaceholder": "Tool folder (empty: search PATH)",
+    "setDir": "Save folder",
+    "unsupported": "Backup and restore are not supported for this database yet.",
+    "content": "Content",
+    "all": "Structure and data",
+    "schemaOnly": "Structure only",
+    "dataOnly": "Data only",
+    "fileType": "Backup file",
+    "restoreNote": {
+      "mysql": "Runs the file with mysql into database {{schema}}; tables in the file are dropped and recreated, and it stops at the first error.",
+      "postgres": "Runs the file with psql; objects in the file are dropped and recreated, and schema names come from the file. It keeps going past failing statements; check the log afterwards.",
+      "dameng": "Imports the objects and data of schema {{schema}} from the file with dimp, replacing existing tables of the same name."
+    },
+    "prodNote": "This is a production connection; restoring changes existing objects and data.",
+    "prodTitle": "Restore on production?",
+    "prodContent": "The backup file will run on {{schema}} of {{connection}}.",
+    "backupTask": "Back up {{schema}}",
+    "restoreTask": "Restore {{file}} into {{schema}}",
+    "written": "{{size}} written",
+    "restoring": "Running (file {{size}})",
+    "size": "Backup file {{size}}",
+    "restored": "Restore finished",
+    "download": "Download backup file",
+    "problems": "Restore finished with {{count}} errors or warnings; see the log"
   }
 }

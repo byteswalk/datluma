@@ -61,6 +61,8 @@
     "fakeData": "Generate test data…",
     "importNew": "Import into New Table…",
     "sqlFile": "Run SQL File…",
+    "backup": "Back up…",
+    "restore": "Restore…",
     "exportData": "Export Data…",
     "newTable": "New table",
     "exportDoc": "Export Document…",

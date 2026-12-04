@@ -24,13 +24,23 @@ export interface FakeTarget {
   table: string
 }
 
+/** 备份或恢复的模式。 */
+export interface BackupTarget {
+  profileId: string
+  schema: string
+  mode: 'backup' | 'restore'
+}
+
 interface DialogState {
   importTarget: ImportTarget | null
   sqlTarget: SqlFileTarget | null
   fakeTarget: FakeTarget | null
+  backupTarget: BackupTarget | null
   openImport(target: ImportTarget): void
   openSqlFile(target: SqlFileTarget): void
   openFake(target: FakeTarget): void
+  openBackup(target: BackupTarget): void
+  closeBackup(): void
   closeImport(): void
   closeSqlFile(): void
   closeFake(): void
@@ -40,6 +50,9 @@ export const useImportDialogs = create<DialogState>()((set) => ({
   importTarget: null,
   sqlTarget: null,
   fakeTarget: null,
+  backupTarget: null,
+  openBackup: (backupTarget) => set({ backupTarget }),
+  closeBackup: () => set({ backupTarget: null }),
   openImport: (importTarget) => set({ importTarget }),
   openSqlFile: (sqlTarget) => set({ sqlTarget }),
   openFake: (fakeTarget) => set({ fakeTarget }),

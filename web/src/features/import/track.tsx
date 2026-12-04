@@ -8,6 +8,7 @@ import { useApi } from '../../app/context'
 import { useUi } from '../../app/ui'
 import { type TaskStatus, errorText } from '../../shared/api'
 import { desktop } from '../../shared/shell'
+import { sizeText } from './logic'
 import { useQueryActions } from '../editor/actions'
 import { useTabs } from '../editor/tabs'
 
@@ -43,6 +44,8 @@ export function useTaskTracker() {
     if (st.phase === 'scanning') return t('import.task.scanning') + tail
     if (st.phase === 'creating') return t('import.task.creating')
     if (st.phase === 'clearing') return t('import.task.clearing')
+    if (st.kind === 'backup') return t('import.backup.written', { size: sizeText(p.read) })
+    if (st.kind === 'restore') return t('import.backup.restoring', { size: sizeText(p.total) })
     if (st.kind === 'sql_file') {
       return t('import.task.statements', { done: p.statements_done, total: p.statements_total, failed: p.statements_failed }) + tail
     }
@@ -139,10 +142,14 @@ export function useTaskTracker() {
     if (st.kind === 'import') {
       lines.push(t('import.result.written', { count: p.rows_written }))
       if (p.rows_skipped) lines.push(t('import.result.skipped', { count: p.rows_skipped }))
+    } else if (st.kind === 'backup') {
+      if (st.state === 'done') lines.push(t('import.backup.size', { size: sizeText(p.read) }))
+    } else if (st.kind === 'restore') {
+      if (st.state === 'done') lines.push(st.warnings ? t('import.backup.problems', { count: st.warnings }) : t('import.backup.restored'))
     } else {
       lines.push(t('import.sql.result', { ok: p.statements_done - p.statements_failed, failed: p.statements_failed, affected: p.affected }))
     }
-    if (st.warnings) lines.push(t('import.result.warnings', { count: st.warnings }))
+    if (st.warnings && st.kind !== 'restore') lines.push(t('import.result.warnings', { count: st.warnings }))
     if (st.state === 'failed') {
       if (st.error) lines.push(errorText(st.error))
       if (st.error_line !== null) lines.push(t('import.result.errorLine', { line: st.error_line }))
@@ -153,7 +160,7 @@ export function useTaskTracker() {
       <span className="row" style={{ gap: 8 }}>
         {st.report && (
           <Button size="small" onClick={() => void downloadReport(st)}>
-            {st.kind === 'import' ? t('import.result.report') : t('import.sql.log')}
+            {st.kind === 'import' ? t('import.result.report') : st.kind === 'backup' ? t('import.backup.download') : t('import.sql.log')}
           </Button>
         )}
         {st.kind === 'sql_file' && st.failures.length > 0 && (

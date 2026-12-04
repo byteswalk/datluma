@@ -108,6 +108,9 @@ interface Loaded {
   error?: string
 }
 
+/** 能用自带工具备份恢复的数据库（mysqldump、pg_dump、达梦 dexp）。 */
+const BACKUP_DRIVERS = new Set(['mysql', 'postgres', 'dameng'])
+
 const CATEGORY_ICON: Record<CategoryKind, ReactNode> = {
   tables: <IconTable size={16} className="ic-table" />,
   views: <IconEye size={16} className="ic-view" />,
@@ -687,6 +690,12 @@ export default function ObjectTree() {
       { key: 'new-table', label: t('tree.menu.newTable') },
       { key: 'import-new', label: t('tree.menu.importNew') },
       { key: 'sql-file', label: t('tree.menu.sqlFile') },
+      ...(BACKUP_DRIVERS.has(driverOf(k.profileId) ?? '')
+        ? [
+            { key: 'backup', label: t('tree.menu.backup') },
+            { key: 'restore', label: t('tree.menu.restore') },
+          ]
+        : []),
       { type: 'divider' },
       { key: 'er', label: t('tree.menu.er') },
       { key: 'compare-model', label: t('tree.menu.compareModel') },
@@ -778,6 +787,8 @@ export default function ObjectTree() {
       else if (key === 'migrate' && k.type === 's') useTabs.getState().openMigrate(emptyPlan({ profile: k.profileId, schema: k.schema }))
       else if (key === 'import' && k.type === 'o') {
         useImportDialogs.getState().openImport({ profileId: k.profileId, schema: k.schema, table: k.name, create: false })
+      } else if ((key === 'backup' || key === 'restore') && k.type === 's') {
+        useImportDialogs.getState().openBackup({ profileId: k.profileId, schema: k.schema, mode: key })
       } else if (key === 'fake-data' && k.type === 'o') {
         useImportDialogs.getState().openFake({ profileId: k.profileId, schema: k.schema, table: k.name })
       } else if (key === 'import-new' && k.type === 's') {

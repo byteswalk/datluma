@@ -9,8 +9,8 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use datluma_core::{Error, msg};
 use datluma_service::{
-    FakeColumn, FakePreview, FakeRequest, FileOptions, FilePreview, FileSource, ImportRequest, NewTable,
-    SqlFileRequest, TaskStatus, UploadInfo,
+    BackupRequest, BackupTools, FakeColumn, FakePreview, FakeRequest, FileOptions, FilePreview, FileSource,
+    ImportRequest, NewTable, RestoreRequest, SqlFileRequest, TaskStatus, UploadInfo,
 };
 use futures::StreamExt;
 use serde::Deserialize;
@@ -20,6 +20,7 @@ use tokio::io::AsyncWriteExt;
 use crate::AppState;
 use crate::error::ApiResult;
 use crate::exports::stream_file;
+use crate::models::local_only;
 
 /// 上传大小上限（MB）的设置项。
 pub const UPLOAD_LIMIT_SETTING: &str = "ui.import.upload_limit_mb";
@@ -207,5 +208,44 @@ pub async fn fake(
     Json(req): Json<FakeRequest>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     let id = s.service.start_fake(req).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+}
+
+// ---- 备份与恢复：用数据库自带工具，只在页面和服务在同一台机器上时可用 ----
+
+pub async fn backup_tools(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<BackupTools>> {
+    local_only(&s)?;
+    Ok(Json(s.service.backup_tools(&id)?))
+}
+
+#[derive(Deserialize)]
+pub struct ToolDirBody {
+    dir: Option<String>,
+}
+
+pub async fn set_backup_tool_dir(
+    State(s): State<AppState>,
+    Json(b): Json<ToolDirBody>,
+) -> ApiResult<StatusCode> {
+    local_only(&s)?;
+    s.service.set_backup_tool_dir(b.dir.as_deref())?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn backup(
+    State(s): State<AppState>,
+    Json(req): Json<BackupRequest>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    local_only(&s)?;
+    let id = s.service.start_backup(req, s.config.local_files).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+}
+
+pub async fn restore(
+    State(s): State<AppState>,
+    Json(req): Json<RestoreRequest>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    local_only(&s)?;
+    let id = s.service.start_restore(req, s.config.local_files).await?;
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }

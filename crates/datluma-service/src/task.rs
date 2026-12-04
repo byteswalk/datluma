@@ -38,6 +38,9 @@ pub enum TaskKind {
     Migrate,
     /// 设计规范检查（M7a）。
     Lint,
+    /// 用数据库自带工具备份、恢复。
+    Backup,
+    Restore,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -196,6 +199,13 @@ impl TaskHandle {
             s.confirm = None;
         });
         yes
+    }
+
+    /// 任务目录下以任务 id 命名的临时文件（不作为报告），任务自己负责删除。
+    pub fn work_path(&self, extension: &str) -> Result<PathBuf> {
+        std::fs::create_dir_all(&self.dir)
+            .map_err(|e| Error::internal(msg!("export.write_failed", error = e)))?;
+        Ok(self.dir.join(format!("{}.{extension}", self.id)))
     }
 
     /// 报告文件的路径（任务目录下，以任务 id 命名）。`name` 是下载用的文件名。

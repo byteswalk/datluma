@@ -745,6 +745,40 @@ export interface FakeRequest {
   columns: FakeColumn[]
 }
 
+/** 备份恢复用的数据库自带工具（`GET /profiles/{id}/backup/tools`）。 */
+export interface BackupToolInfo {
+  name: string
+  /** 找到的位置；null 为没找到。 */
+  path: string | null
+}
+
+export interface BackupTools {
+  /** 不支持的数据库为 null。 */
+  kit: 'mysql' | 'postgres' | 'dameng' | null
+  dump: BackupToolInfo | null
+  restore: BackupToolInfo | null
+  tool_dir: string | null
+  extension: string | null
+  data_only: boolean
+}
+
+export type BackupContent = 'all' | 'schema' | 'data'
+
+export interface BackupRequest {
+  profile_id: string
+  schema: string
+  content: BackupContent
+  /** 桌面版：写到这个路径；浏览器模式为 null，结束后下载。 */
+  path: string | null
+  file_name: string
+}
+
+export interface RestoreRequest {
+  profile_id: string
+  schema: string
+  source: FileSource
+}
+
 export interface FakePreview {
   columns: string[]
   rows: (string | null)[][]
@@ -931,7 +965,7 @@ export interface MigrationPreview {
 
 export interface TaskStatus {
   id: string
-  kind: 'import' | 'sql_file' | 'design' | 'reverse' | 'sync' | 'document' | 'migrate' | 'lint'
+  kind: 'import' | 'sql_file' | 'design' | 'reverse' | 'sync' | 'document' | 'migrate' | 'lint' | 'backup' | 'restore'
   state: 'running' | 'confirm' | 'done' | 'failed' | 'cancelled'
   phase: 'preparing' | 'scanning' | 'creating' | 'clearing' | 'writing' | 'executing' | 'finished'
   progress: {
@@ -1763,6 +1797,10 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
     startImport: async (req: ImportRequest) => (await request<{ id: string }>('POST', '/imports', withCatalog(req))).id,
     fakeSuggest: (id: string, schema: string, table: string) =>
       request<FakeColumn[]>('POST', `${p(id)}/fake/suggest`, withCatalog({ schema, table })),
+    backupTools: (id: string) => request<BackupTools>('GET', `/profiles/${encodeURIComponent(id)}/backup/tools`),
+    setBackupToolDir: (dir: string | null) => request<null>('PUT', '/backup/tool-dir', { dir }),
+    startBackup: async (req: BackupRequest) => (await request<{ id: string }>('POST', '/backups', withCatalog(req))).id,
+    startRestore: async (req: RestoreRequest) => (await request<{ id: string }>('POST', '/restores', withCatalog(req))).id,
     fakePreview: (req: FakeRequest) => request<FakePreview>('POST', '/fake/preview', withCatalog(req)),
     startFake: async (req: FakeRequest) => (await request<{ id: string }>('POST', '/fake', withCatalog(req))).id,
     startSqlFile: async (req: SqlFileRequest) => (await request<{ id: string }>('POST', '/sql-files', req)).id,

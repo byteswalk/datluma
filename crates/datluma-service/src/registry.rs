@@ -359,6 +359,13 @@ impl DriverRegistry {
         Ok((driver.connect(&params).await?, driver.id(), fingerprint))
     }
 
+    /// 本机命令行工具（备份、恢复）连数据库用的主机和端口：开了 SSH 或代理时是本机的隧道端口。
+    pub async fn endpoint(&self, profile: &Profile) -> Result<(String, u16)> {
+        let mut params = profile.params(String::new());
+        self.through_tunnel(profile, &mut params, None).await?;
+        Ok((params.host, params.port))
+    }
+
     /// 连接配置开了 SSH 或代理时，建立（或复用）隧道，把连接参数改成连本机的隧道端口。
     /// 加密校验证书时仍要按数据库原来的主机名校验，记在 `tls_host` 里交给驱动。
     async fn through_tunnel(
