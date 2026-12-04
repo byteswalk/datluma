@@ -191,6 +191,8 @@
   "backup": {
     "backupTitle": "Back up schema: {{schema}}",
     "restoreTitle": "Restore into schema: {{schema}}",
+    "backupTitleDatabase": "Back up database: {{schema}}",
+    "restoreTitleDatabase": "Restore into database: {{schema}}",
     "backup": "Back up",
     "restore": "Restore",
     "cancel": "Cancel",

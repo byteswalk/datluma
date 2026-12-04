@@ -181,6 +181,8 @@
   "backup": {
     "backupTitle": "备份模式：{{schema}}",
     "restoreTitle": "恢复到模式：{{schema}}",
+    "backupTitleDatabase": "备份数据库：{{schema}}",
+    "restoreTitleDatabase": "恢复到数据库：{{schema}}",
     "backup": "开始备份",
     "restore": "开始恢复",
     "cancel": "取消",

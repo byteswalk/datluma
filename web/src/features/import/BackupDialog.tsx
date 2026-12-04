@@ -123,7 +123,11 @@ export default function BackupDialog() {
     <Modal
       open
       width={560}
-      title={t(restore ? 'import.backup.restoreTitle' : 'import.backup.backupTitle', { schema: label })}
+      title={t(
+        // MySQL 的这一层叫数据库
+        `import.backup.${restore ? 'restoreTitle' : 'backupTitle'}${info?.kit === 'mysql' ? 'Database' : ''}`,
+        { schema: label },
+      )}
       onCancel={close}
       footer={
         <>
