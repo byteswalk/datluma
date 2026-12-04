@@ -214,7 +214,7 @@ async fn as_user(req: axum::extract::Request, next: axum::middleware::Next) -> a
 }
 
 fn user() -> Operator {
-    Operator { id: "u1".into(), name: "张三".into() }
+    Operator { id: "u1".into(), name: "张三".into(), ip: None }
 }
 
 /// 换掉鉴权层：所有请求都按 `user()` 处理，不要令牌。

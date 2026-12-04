@@ -462,7 +462,7 @@ impl SessionManager {
             Ok(s) => s.iter().filter(|(_, h)| h.owner == owner).map(|(id, _)| *id).collect(),
             Err(_) => return 0,
         };
-        let op = Operator { id: owner.to_string(), name: owner.to_string() };
+        let op = Operator { id: owner.to_string(), name: owner.to_string(), ip: None };
         for &id in &ids {
             Operator::scope(op.clone(), async {
                 let _ = self.cancel(id).await;
@@ -713,7 +713,7 @@ impl Actor {
                 Err(Error::Cancelled) => Outcome::Cancelled,
                 Err(e) => Outcome::Failed { message: e.to_string() },
             };
-            policy.after_execute(ctx, &info, &st.sql, &outcome).await;
+            policy.after_execute(ctx, &info, &st.sql, &outcome, Some(started.elapsed().as_millis() as u64)).await;
             done.push(NewHistory {
                 source: None,
                 at,
@@ -990,8 +990,8 @@ impl Actor {
                 Err(Error::Cancelled) => Outcome::Cancelled,
                 Err(e) => Outcome::Failed { message: e.to_string() },
             };
-            policy.after_execute(ctx, &stmt, &step.texts[0], &outcome).await;
             let elapsed_ms = started.elapsed().as_millis() as u64;
+            policy.after_execute(ctx, &stmt, &step.texts[0], &outcome, Some(elapsed_ms)).await;
             record(&step, at, Some(elapsed_ms), affected.or(fetched), result.as_ref().err());
             match result {
                 Ok(()) => {
@@ -1089,7 +1089,7 @@ mod tests {
     #[tokio::test]
     async fn close_owned_by_only_closes_that_operators_sessions() {
         let (m, _) = manager();
-        let as_op = |id: &str| Operator { id: id.into(), name: id.into() };
+        let as_op = |id: &str| Operator { id: id.into(), name: id.into(), ip: None };
         let (a1, log_a) = Operator::scope(as_op("alice"), async { open(&m, Environment::Dev) }).await;
         let (a2, _) = Operator::scope(as_op("alice"), async { open(&m, Environment::Dev) }).await;
         let (b, _) = Operator::scope(as_op("bob"), async { open(&m, Environment::Dev) }).await;

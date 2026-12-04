@@ -7,6 +7,8 @@ use std::future::Future;
 pub struct Operator {
     pub id: String,
     pub name: String,
+    /// 发起执行的客户端地址；审计版由控制面签进操作者头，单机版为空。
+    pub ip: Option<String>,
 }
 
 tokio::task_local! {
@@ -17,7 +19,7 @@ impl Operator {
     pub const LOCAL_ID: &'static str = "local";
 
     pub fn local() -> Self {
-        Self { id: Self::LOCAL_ID.into(), name: String::new() }
+        Self { id: Self::LOCAL_ID.into(), name: String::new(), ip: None }
     }
 
     /// 当前任务的操作者，没有设定时是本机用户。
@@ -37,7 +39,7 @@ mod tests {
     #[tokio::test]
     async fn current_defaults_to_local_and_follows_scope() {
         assert_eq!(Operator::current().id, Operator::LOCAL_ID);
-        let op = Operator { id: "u1".into(), name: "张三".into() };
+        let op = Operator { id: "u1".into(), name: "张三".into(), ip: None };
         let seen = Operator::scope(op.clone(), async { Operator::current() }).await;
         assert_eq!(seen, op);
         assert_eq!(Operator::current().id, Operator::LOCAL_ID);

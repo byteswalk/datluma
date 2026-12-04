@@ -136,7 +136,15 @@ pub enum Outcome {
 pub trait Policy: Send + Sync {
     /// `sql` 是完整语句；权限修改等含密码的路径传脱敏后的文本。
     async fn before_execute(&self, ctx: &ExecContext, stmt: &StatementInfo, sql: &str) -> Decision;
-    async fn after_execute(&self, ctx: &ExecContext, stmt: &StatementInfo, sql: &str, outcome: &Outcome);
+    /// `elapsed_ms` 是执行耗时，调用方没有计时就传 None。
+    async fn after_execute(
+        &self,
+        ctx: &ExecContext,
+        stmt: &StatementInfo,
+        sql: &str,
+        outcome: &Outcome,
+        elapsed_ms: Option<u64>,
+    );
 }
 
 /// 分析一条语句并询问策略。所有执行路径都从这里进，不直接调用 `before_execute`。
@@ -165,7 +173,7 @@ pub(crate) async fn report(policy: &Arc<dyn Policy>, ctx: &ExecContext, sql: &st
         Err(Error::Cancelled) => Outcome::Cancelled,
         Err(e) => Outcome::Failed { message: e.to_string() },
     };
-    policy.after_execute(ctx, &classify(&ctx.dialect, sql), sql, &outcome).await;
+    policy.after_execute(ctx, &classify(&ctx.dialect, sql), sql, &outcome, None).await;
 }
 
 /// 个人版的默认策略。
@@ -194,7 +202,7 @@ impl Policy for DefaultPolicy {
         Decision::Confirm { reason }
     }
 
-    async fn after_execute(&self, _: &ExecContext, _: &StatementInfo, _: &str, _: &Outcome) {}
+    async fn after_execute(&self, _: &ExecContext, _: &StatementInfo, _: &str, _: &Outcome, _: Option<u64>) {}
 }
 
 /// 跳过开头的空白和注释后的第一个单词（大写）。
@@ -514,7 +522,7 @@ mod tests {
             self.0.lock().unwrap().push((ctx.operator.id.clone(), sql.to_string(), ctx.operation));
             Decision::RequireTicket { reason: msg!("policy.ticket_required") }
         }
-        async fn after_execute(&self, _: &ExecContext, _: &StatementInfo, _: &str, _: &Outcome) {}
+        async fn after_execute(&self, _: &ExecContext, _: &StatementInfo, _: &str, _: &Outcome, _: Option<u64>) {}
     }
 
     #[tokio::test]

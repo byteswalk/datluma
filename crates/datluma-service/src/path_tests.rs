@@ -127,7 +127,7 @@ async fn design_run_reports_each_statement() {
 }
 
 fn stranger() -> Operator {
-    Operator { id: "other".into(), name: String::new() }
+    Operator { id: "other".into(), name: String::new(), ip: None }
 }
 
 #[tokio::test]

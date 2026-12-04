@@ -385,6 +385,7 @@ impl Service {
         for ((statement, secret), info) in statements.iter().zip(&infos) {
             let (at, started) = (now_ms(), Instant::now());
             let outcome = exec(&mut conn, &statement.sql, &[]).await;
+            let elapsed_ms = started.elapsed().as_millis() as u64;
             let error = outcome.as_ref().err().map(|e| scrub(&e.to_string(), statement, *secret));
             self.history.record(NewHistory {
                 source: None,
@@ -395,7 +396,7 @@ impl Service {
                 variant: Some(variant_code(dialect.variant())),
                 schema: profile.input.database.clone(),
                 sql: statement.masked.clone(),
-                elapsed_ms: Some(started.elapsed().as_millis() as u64),
+                elapsed_ms: Some(elapsed_ms),
                 rows: None,
                 error: error.clone(),
             });
@@ -403,7 +404,7 @@ impl Service {
                 (Ok(n), _) => Outcome::Succeeded { affected: Some(*n) },
                 (_, e) => Outcome::Failed { message: e.clone().unwrap_or_default() },
             };
-            policy.after_execute(&ctx, info, &statement.masked, &summary).await;
+            policy.after_execute(&ctx, info, &statement.masked, &summary, Some(elapsed_ms)).await;
             if error.is_some() {
                 result.failed = Some(statement.masked.clone());
                 result.error = error;
