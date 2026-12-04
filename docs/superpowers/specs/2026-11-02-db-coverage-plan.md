@@ -20,12 +20,12 @@
 | MySQL | — | 5.7.44、8.0.44（说明 `docs/notes/mysql-versions.md`）；8.4.13；9.7.4 |
 | MariaDB | — | 10.3.39、10.11.20、12.3.3 |
 | PostgreSQL | — | 10.21、11.16、12.20、14.19（说明 `docs/notes/postgres-versions.md`）；18.6 |
-| Oracle | — | 26ai Free 23.26.3；21c XE 21.3；19c 企业版 19.3（说明 `docs/notes/oracle-19c.md`）；11.2.0.4 企业版、11g XE 11.2.0.2（说明 `docs/notes/oracle-11g.md`） |
+| Oracle | — | 26ai Free 23.26.3；21c XE 21.3；19c 企业版 19.3；12.1.0.2 企业版（Windows）（说明 `docs/notes/oracle-19c.md`）；11.2.0.4 企业版、11g XE 11.2.0.2（说明 `docs/notes/oracle-11g.md`） |
 | SQL Server | — | 2008 R2、2012、2014、2016、2017、2019、2022、2025（说明 `docs/notes/sqlserver-versions.md`） |
 
 2026-12-04 更新：MySQL、MariaDB、PostgreSQL、Oracle、SQL Server、金仓、openGauss 都测了现场常见的老版本，SQL Server 2008 R2 以后每个大版本都有测试库。其余国产库多数只测了一个版本。
 
-还没覆盖的：Oracle 12.1（12.1 到 12.2 之间的分支只有它能测到）；金仓 V9R3C18、V9R4C19 用 V9R1C10 的对应模式代替；GBase 8a/8c、GoldenDB 只测了单节点或集中式，分布键相关的建表、读回 DDL、迁移没测。
+还没覆盖的：金仓 V9R3C18、V9R4C19 用 V9R1C10 的对应模式代替；GBase 8a/8c、GoldenDB 只测了单节点或集中式，分布键相关的建表、读回 DDL、迁移没测。
 
 ## 差异在哪里
 
@@ -73,6 +73,7 @@
 |---|---|
 | 11.2 | `gvenzl/oracle-xe:11`（XE） |
 | 19c | 用户提供的 19.3 企业版 rpm，装在 centos:7 容器 `ora19c` |
+| 12.1 | 12.1.0.2 企业版 Windows 版（Linux 版拿不到安装包），装在 Win10 测试机，非 CDB，SID ORCL。12.1 到 12.2 之间的版本分支只有它能测到。2026-12-04 原生客户端、JDBC 桥接各跑 Oracle 相关测试 78 个加驱动测试 19 个，全部通过，没有代码改动 |
 | 21c | `gvenzl/oracle-xe:21-slim`（21.3 XE，容器 `ora21`）。2026-12-04 原生客户端、JDBC 桥接各跑 Oracle 相关测试 78 个加驱动一致性 15 个，全部通过，没有代码改动；镜像自动建的用户只有 CONNECT、RESOURCE，要补授 DBA，否则运维页和元数据读 V$、DBA_ 视图报 ORA-00942 |
 
 已知要改（11g 部分已处理，见 `docs/notes/oracle-11g.md`）：11g 没有 `OFFSET … FETCH`，分页要改 ROWNUM；12c 以前没有自增列和 `ALL_IDENTITY_COLUMNS`；12.2 以前标识符最长 30 字节。客户端兼容也要验证：新版 Instant Client 对老库的支持范围要核实，不行就让 11g 走 JDBC 桥接。
