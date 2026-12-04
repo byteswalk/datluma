@@ -12,7 +12,7 @@ use datluma_core::{Error, Msg, Result, msg};
 use datluma_dialect::{Dialect, Family};
 use serde::{Deserialize, Serialize};
 use sqlparser::ast::{ObjectName, Statement, visit_relations};
-use sqlparser::dialect::{GenericDialect, MsSqlDialect, MySqlDialect, PostgreSqlDialect, SQLiteDialect};
+use sqlparser::dialect::{GenericDialect, MsSqlDialect, MySqlDialect, OracleDialect, PostgreSqlDialect, SQLiteDialect};
 use sqlparser::parser::Parser;
 
 use crate::operator::Operator;
@@ -259,6 +259,24 @@ fn from_ast(stmt: &Statement) -> (Option<bool>, Vec<ObjectRef>) {
     }
 }
 
+/// 能从语句本身看出涉及哪些表的语句：查询、DML 和表、视图、索引的 DDL。
+fn plain(s: &Statement) -> bool {
+    matches!(
+        s,
+        Statement::Query(_)
+            | Statement::Insert(_)
+            | Statement::Update(_)
+            | Statement::Delete(_)
+            | Statement::Merge(_)
+            | Statement::CreateTable(_)
+            | Statement::CreateView(_)
+            | Statement::CreateIndex(_)
+            | Statement::AlterTable(_)
+            | Statement::Drop { .. }
+            | Statement::Truncate(_)
+    )
+}
+
 /// 语句引用的全部表，模式级授权用。只信能完整解析的方言：其他方言和解析失败时返回 None，调用方按判不清处理。
 pub fn referenced_tables(dialect: &Dialect, sql: &str) -> Option<Vec<ObjectRef>> {
     let stmts = match dialect.family() {
@@ -266,7 +284,16 @@ pub fn referenced_tables(dialect: &Dialect, sql: &str) -> Option<Vec<ObjectRef>>
         Family::Postgres => Parser::parse_sql(&PostgreSqlDialect {}, sql).ok()?,
         Family::SqlServer => Parser::parse_sql(&MsSqlDialect {}, sql).ok()?,
         Family::Sqlite => Parser::parse_sql(&SQLiteDialect {}, sql).ok()?,
-        Family::Oracle | Family::Dameng | Family::Informix | Family::Jdbc => return None,
+        // 达梦的 DML 语法和 Oracle 一致。只信普通查询、DML 和表 DDL：过程调用、PL/SQL 块会动到哪些表看不出来，
+        // 当成“没涉及表”会让限定在模式上的授权被绕开，所以判不清
+        Family::Oracle | Family::Dameng => {
+            let stmts = Parser::parse_sql(&OracleDialect {}, sql).ok()?;
+            if !stmts.iter().all(plain) {
+                return None;
+            }
+            stmts
+        }
+        Family::Informix | Family::Jdbc => return None,
     };
     let mut out = Vec::new();
     let _ = visit_relations(&stmts, |name: &ObjectName| {
@@ -276,8 +303,9 @@ pub fn referenced_tables(dialect: &Dialect, sql: &str) -> Option<Vec<ObjectRef>>
     Some(out)
 }
 
-/// 分析一条语句。MySQL、PG 家族用 sqlparser 解析；Oracle/达梦（PL/SQL 语法 sqlparser 支持不全）
-/// 和解析失败时只看首个关键字，此时无法判断是否带 WHERE。SQL Server 的一批见 `classify_batch`。
+/// 分析一条语句。MySQL、PG、Oracle/达梦家族用 sqlparser 对应的方言解析；Informix 用通用方言，只采信
+/// UPDATE/DELETE 是否带 WHERE。解析失败（PL/SQL 块、方言特有的写法）时只看首个关键字，此时无法判断是否带
+/// WHERE，按偏严处理。SQL Server 的一批见 `classify_batch`。
 pub fn classify(dialect: &Dialect, sql: &str) -> StatementInfo {
     if dialect.family() == Family::SqlServer {
         return classify_batch(sql);
@@ -295,7 +323,15 @@ pub fn classify(dialect: &Dialect, sql: &str) -> StatementInfo {
         Family::Sqlite => Parser::parse_sql(&SQLiteDialect {}, sql).ok(),
         // 用户自带驱动的库：只按通用 SQL 解析
         Family::Jdbc => Parser::parse_sql(&GenericDialect {}, sql).ok(),
-        Family::Oracle | Family::Dameng | Family::SqlServer | Family::Informix => None,
+        Family::Oracle | Family::Dameng if kind != StatementKind::Block => Parser::parse_sql(&OracleDialect {}, sql).ok(),
+        Family::Informix => {
+            let where_only = match Parser::parse_sql(&GenericDialect {}, sql).ok().as_deref() {
+                Some([s @ (Statement::Update(_) | Statement::Delete(_))]) => from_ast(s).0,
+                _ => None,
+            };
+            return StatementInfo { kind, keyword: account_keyword(sql, keyword), has_where: where_only, objects: vec![] };
+        }
+        Family::Oracle | Family::Dameng | Family::SqlServer => None,
     };
     let (has_where, objects) = match parsed.as_deref() {
         Some([stmt]) => from_ast(stmt),
@@ -476,8 +512,8 @@ mod tests {
         let ora = Dialect::new(Variant::Oracle);
         let s = classify(&ora, "BEGIN DBMS_OUTPUT.PUT_LINE('x'); END;");
         assert_eq!(s.kind, StatementKind::Block);
-        let s = classify(&ora, "DELETE FROM emp WHERE id = 1");
-        assert_eq!((s.keyword.as_str(), s.has_where), ("DELETE", None), "Oracle 不判断 WHERE");
+        let s = classify(&ora, "UPDATE emp SET a = 1 WHERE id = 1 RETURNING a INTO :x");
+        assert_eq!((s.keyword.as_str(), s.has_where), ("UPDATE", None), "Oracle 方言也解析不了时判不清");
         assert_eq!(
             classify(&ora, "DROP TABLE hr.emp").objects,
             vec![ObjectRef { schema: Some("hr".into()), name: "emp".into() }]
@@ -569,8 +605,54 @@ mod tests {
 
     #[test]
     fn referenced_tables_is_none_when_it_cannot_tell() {
-        assert_eq!(referenced_tables(&Dialect::new(Variant::Oracle), "SELECT * FROM t"), None);
+        let ora = Dialect::new(Variant::Oracle);
+        assert_eq!(referenced_tables(&ora, "BEGIN DELETE FROM hr.emp; END;"), None, "PL/SQL 块");
+        assert_eq!(referenced_tables(&ora, "CALL hr.purge()"), None, "过程调用");
+        assert_eq!(referenced_tables(&ora, "UPDATE emp SET a = 1 RETURNING a INTO :x"), None, "解析失败");
+        assert_eq!(referenced_tables(&Dialect::new(Variant::Gbase8s), "SELECT * FROM t"), None);
         assert_eq!(referenced_tables(&Dialect::new(Variant::Postgres), "这不是 SQL"), None);
+    }
+
+    #[test]
+    fn oracle_and_dameng_parse_dml() {
+        // (语句, 是否带 WHERE)
+        let cases = [
+            ("DELETE FROM emp WHERE id = 1", Some(true)),
+            ("DELETE emp WHERE id = 1", Some(true)),
+            ("DELETE FROM emp", Some(false)),
+            ("UPDATE emp SET sal = sal * 1.1 WHERE deptno = 10", Some(true)),
+            ("UPDATE emp e SET e.sal = (SELECT avg(sal) FROM emp)", Some(false)),
+            ("UPDATE emp SET sal = 1 WHERE ROWNUM <= 10", Some(true)),
+            ("DELETE FROM \"HR\".\"EMP\" WHERE hire_date < SYSDATE - 30", Some(true)),
+            ("UPDATE emp SET name = q'[it's]' WHERE id = :id", Some(true)),
+            ("DELETE FROM emp WHERE id IN (SELECT id FROM t WHERE x = 1)", Some(true)),
+            ("UPDATE emp SET a = TO_DATE('2020-01-01','YYYY-MM-DD') WHERE b = NVL(c, 0)", Some(true)),
+            ("DELETE FROM emp t WHERE EXISTS (SELECT 1 FROM d WHERE d.id = t.id)", Some(true)),
+            ("UPDATE /*+ parallel(4) */ emp SET a = 1", Some(false)),
+            ("UPDATE emp SET a = 1 WHERE id = 1 RETURNING a INTO :x", None),
+            ("DELETE FROM emp PARTITION (p1)", None),
+        ];
+        for variant in [Variant::Oracle, Variant::Dameng] {
+            let d = Dialect::new(variant);
+            for (sql, expected) in cases {
+                assert_eq!(classify(&d, sql).has_where, expected, "{variant:?}: {sql}");
+            }
+        }
+        let ora = Dialect::new(Variant::Oracle);
+        let t = referenced_tables(&ora, "DELETE FROM hr.emp WHERE id IN (SELECT id FROM audit.t)").unwrap();
+        let names: Vec<(Option<&str>, &str)> = t.iter().map(|o| (o.schema.as_deref(), o.name.as_str())).collect();
+        assert!(names.contains(&(Some("hr"), "emp")) && names.contains(&(Some("audit"), "t")), "{names:?}");
+        assert_eq!(referenced_tables(&ora, "SELECT 1 FROM dual").unwrap().len(), 1);
+        assert_eq!(classify(&ora, "MERGE INTO emp t USING src s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.a = s.a").keyword, "MERGE");
+    }
+
+    #[test]
+    fn informix_only_trusts_where() {
+        let ifx = Dialect::new(Variant::Gbase8s);
+        let s = classify(&ifx, "DELETE FROM emp WHERE id = 1");
+        assert_eq!((s.has_where, s.objects.len()), (Some(true), 0));
+        assert_eq!(classify(&ifx, "UPDATE emp SET a = 1").has_where, Some(false));
+        assert_eq!(classify(&ifx, "DROP TABLE emp").has_where, None);
     }
 
     fn ctx(environment: Environment) -> ExecContext {
@@ -626,12 +708,13 @@ mod tests {
             assert_eq!(p.before_execute(&ctx(Environment::Dev), &stmt, sql).await, Decision::Allow, "{sql}");
         }
         // 无法判断是否带 WHERE 时也确认
-        let unknown = classify(&Dialect::new(Variant::Oracle), "DELETE FROM t WHERE id = 1");
+        let sql = "DELETE FROM t WHERE id = 1 RETURNING id INTO :x";
+        let unknown = classify(&Dialect::new(Variant::Oracle), sql);
         let d = p
             .before_execute(
                 &ExecContext { dialect: Dialect::new(Variant::Oracle), ..ctx(Environment::Prod) },
                 &unknown,
-                "DELETE FROM t WHERE id = 1",
+                sql,
             )
             .await;
         assert!(matches!(d, Decision::Confirm { .. }));
