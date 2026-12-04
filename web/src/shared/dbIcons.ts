@@ -52,6 +52,7 @@ export const VARIANT_ICONS: Record<string, DbIconDef> = {
   gbase: mark('GB', '#e60012'),
   gbase8c: mark('8c', '#e60012'),
   sqlite: logo(siSqlite, '#4fa9de'),
+  jdbc: mark('JDBC', '#666666'),
 }
 
 /** 还没连接过、不知道具体变体时，按驱动大类。 */
@@ -63,6 +64,7 @@ const DRIVER_ICONS: Record<DriverId, string> = {
   sqlserver: 'sqlserver',
   informix: 'gbase8s',
   sqlite: 'sqlite',
+  jdbc: 'jdbc',
 }
 
 export function dbIcon(driver: DriverId, variant?: string | null): DbIconDef {

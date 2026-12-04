@@ -31,6 +31,10 @@
     "sqlite": {
       "label": "SQLite",
       "note": "本机的数据库文件，用程序自带的 SQLite 打开。"
+    },
+    "jdbc": {
+      "label": "通用 JDBC",
+      "note": "加载你提供的 JDBC 驱动 jar。"
     }
   },
   "product": {
@@ -101,6 +105,10 @@
     "sqlite": {
       "label": "SQLite",
       "note": "本机的数据库文件，只有在本机运行的桌面版或浏览器版能打开。"
+    },
+    "jdbc": {
+      "label": "通用 JDBC",
+      "note": "用自带的 JDBC 驱动连接其他数据库，只能查询、浏览和导出；只在本机运行时可用。"
     }
   },
   "databaseLabel": {
@@ -110,7 +118,8 @@
     "dameng": "模式",
     "sqlserver": "默认库",
     "informix": "数据库",
-    "sqlite": "数据库文件"
+    "sqlite": "数据库文件",
+    "jdbc": "JDBC URL"
   },
   "validate": {
     "localNotLoopback": "“本机”只能用于本机地址（127.0.0.1、localhost、::1），主机 {{host}} 请选开发、测试或生产",
@@ -126,7 +135,10 @@
     "sshHostRequired": "填写 SSH 主机",
     "sshUserRequired": "填写 SSH 用户名",
     "sshKeyRequired": "选择私钥文件",
-    "proxyHostRequired": "填写代理主机"
+    "proxyHostRequired": "填写代理主机",
+    "jdbcUrlRequired": "填写以 jdbc: 开头的 URL",
+    "driverClassRequired": "填写驱动类名，如 org.h2.Driver",
+    "jdbcDirRequired": "选择放驱动 jar 的目录"
   },
   "env": {
     "none": "本机",
@@ -289,5 +301,11 @@
     "run": "导入 {{count}} 个",
     "done": "已导入 {{count}} 个连接",
     "partly": "已导入 {{count}} 个，以下没有导入："
+  },
+  "jdbc": {
+    "driverClass": "驱动类",
+    "dir": "驱动 jar 目录",
+    "dirPlaceholder": "放驱动 jar 的文件夹，如 D:\\drivers\\h2",
+    "scope": "通用 JDBC 只支持查询、浏览和导出，不能设计表或改权限。驱动 jar 会在本机加载运行，只放可信的驱动。"
   }
 }

@@ -124,6 +124,8 @@ fn base_file(family: Family) -> &'static str {
         Family::SqlServer => SQLSERVER,
         Family::Informix => INFORMIX,
         Family::Sqlite => SQLITE,
+        // 没有运维查询
+        Family::Jdbc => "",
     }
 }
 
@@ -178,6 +180,8 @@ mod tests {
             let keys = match v {
                 Variant::Gbase8s => &KEYS[..5],
                 Variant::Sqlite => &KEYS[3..5],
+                // 通用 JDBC 没有运维查询
+                Variant::Jdbc => &KEYS[..0],
                 _ => &KEYS[..],
             };
             assert_eq!(qs.iter().map(|q| q.key.as_str()).collect::<Vec<_>>(), keys, "{v:?}");

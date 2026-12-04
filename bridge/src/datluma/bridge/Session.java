@@ -15,6 +15,9 @@ final class Session {
     private int[] types;
     private String[] typeNames;
     private long lobLimit = 256 * 1024;
+    /** 元数据指令的结果（通用 JDBC 连接），代替游标逐批取出。 */
+    private Meta.Table table;
+    private int tablePos;
 
     Session(long id, Connection conn, DataOutputStream out) {
         this.id = id;
@@ -31,6 +34,10 @@ final class Session {
         endExec();
         String sql = Frame.str(in);
         int n = in.readInt();
+        if (sql.startsWith(Meta.PREFIX)) {
+            meta(req, sql, n, in);
+            return;
+        }
         // 没有参数时不走预编译：语句可以是任何 DDL，也不能让驱动改写 { } 转义
         Statement p;
         boolean hasRs;
@@ -73,8 +80,48 @@ final class Session {
         o.send(out, req, 130);
     }
 
+    private void meta(long req, String sql, int n, DataInputStream in) throws Exception {
+        java.util.List<String> params = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) params.add(Meta.param(in));
+        Meta.Table t = Meta.run(conn, sql, params);
+        Frame.Out o = new Frame.Out();
+        if (t == null) {
+            o.d.writeLong(0);
+            o.send(out, req, 131);
+            return;
+        }
+        table = t;
+        tablePos = 0;
+        o.d.writeInt(t.columns.length);
+        for (int i = 0; i < t.columns.length; i++) {
+            o.str(t.columns[i]);
+            o.str(t.types[i]);
+            o.d.writeByte(2);
+            o.d.writeByte(0);
+            o.d.writeByte(0);
+        }
+        o.send(out, req, 130);
+    }
+
     void fetch(long req, int maxRows) throws Exception {
         Frame.Out o = new Frame.Out();
+        if (table != null) {
+            Frame.Out vals = new Frame.Out();
+            int count = 0;
+            for (int row = 0; row < maxRows && tablePos < table.rows.size(); row++) {
+                for (Object v : table.rows.get(tablePos++)) {
+                    Meta.writeValue(v, vals);
+                    count++;
+                }
+            }
+            boolean done = tablePos >= table.rows.size();
+            o.d.writeBoolean(done);
+            o.d.writeInt(count);
+            o.d.write(vals.buf.toByteArray());
+            if (done) endExec();
+            o.send(out, req, 132);
+            return;
+        }
         if (rs == null) {
             o.d.writeBoolean(true); o.d.writeInt(0);
             o.send(out, req, 132);
@@ -102,6 +149,7 @@ final class Session {
         try { if (current != null) current.close(); } catch (SQLException ignored) { }
         rs = null;
         current = null;
+        table = null;
     }
 
     void setLobLimit(long bytes) { lobLimit = bytes; }

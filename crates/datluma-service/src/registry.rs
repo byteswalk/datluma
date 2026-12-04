@@ -63,9 +63,12 @@ fn native_lib(id: DriverId) -> Option<(NativeLib, &'static str)> {
     match id {
         DriverId::Oracle => Some((NativeLib::OracleClient, "oracle_client_lib_dir")),
         DriverId::Informix => Some((NativeLib::GbaseJdbc, "jdbc_dir")),
-        DriverId::Mysql | DriverId::Postgres | DriverId::SqlServer | DriverId::Dameng | DriverId::Sqlite => {
-            None
-        }
+        DriverId::Mysql
+        | DriverId::Postgres
+        | DriverId::SqlServer
+        | DriverId::Dameng
+        | DriverId::Sqlite
+        | DriverId::Jdbc => None,
     }
 }
 
@@ -82,6 +85,7 @@ fn display_name(id: DriverId) -> Msg {
         DriverId::SqlServer => Msg::raw("SQL Server"),
         DriverId::Informix => msg!("variant.gbase8s"),
         DriverId::Sqlite => Msg::raw("SQLite"),
+        DriverId::Jdbc => msg!("jdbc.generic_name"),
     }
 }
 
@@ -124,6 +128,9 @@ impl DriverRegistry {
             Box::new(datluma_driver_jdbc::GbaseDriver),
             #[cfg(feature = "sqlite")]
             Box::new(datluma_driver_sqlite::SqliteDriver),
+            // 用户自带驱动的 JDBC 连接，和 GBase 8s 共用桥接进程
+            #[cfg(feature = "informix")]
+            Box::new(datluma_driver_jdbc::GenericJdbcDriver),
         ];
         let mut registry = Self::with_drivers(store, drivers);
         #[cfg(feature = "informix")]
@@ -173,6 +180,10 @@ impl DriverRegistry {
         if id == DriverId::Sqlite && !self.local_files() {
             return Err(Error::DriverUnavailable { hint: msg!("sqlite.desktop_only") });
         }
+        // 加载用户指定目录里的 jar 就是在服务所在的机器上运行它的代码：只给桌面版和只监听本机的服务器版
+        if id == DriverId::Jdbc && !self.local_files() {
+            return Err(Error::DriverUnavailable { hint: msg!("jdbc.desktop_only") });
+        }
         self.drivers.iter().find(|d| d.id() == id).map(|d| d.as_ref()).ok_or_else(|| {
             Error::DriverUnavailable { hint: msg!("registry.not_compiled", driver = display_name(id)) }
         })
@@ -213,6 +224,7 @@ impl DriverRegistry {
             DriverId::SqlServer,
             DriverId::Informix,
             DriverId::Sqlite,
+            DriverId::Jdbc,
         ]
         .into_iter()
         .map(|id| self.status(id))
@@ -234,6 +246,10 @@ impl DriverRegistry {
         if compiled && id == DriverId::Sqlite && !self.local_files() {
             s.available = false;
             s.hint = Some(msg!("sqlite.desktop_only"));
+        }
+        if compiled && id == DriverId::Jdbc && !self.local_files() {
+            s.available = false;
+            s.hint = Some(msg!("jdbc.desktop_only"));
         }
         if let (true, Some((lib, _))) = (compiled, native_lib(id)) {
             match self.lib_dir(id)? {
@@ -398,6 +414,9 @@ impl DriverRegistry {
         }
         if profile.input.driver == DriverId::Sqlite {
             return Err(Error::invalid(msg!("ssh.not_for_files")));
+        }
+        if profile.input.driver == DriverId::Jdbc {
+            return Err(Error::invalid(msg!("jdbc.no_tunnel")));
         }
         if params.options.get("instance").is_some_and(|v| !v.trim().is_empty()) {
             return Err(Error::invalid(msg!("ssh.no_named_instance")));
@@ -601,7 +620,7 @@ mod tests {
         let (_, r) = registry();
         let s = r.status(DriverId::Postgres).unwrap();
         assert!(s.compiled && s.available && !s.needs_native_lib && s.hint.is_none());
-        assert_eq!(r.statuses().unwrap().len(), 7);
+        assert_eq!(r.statuses().unwrap().len(), 8);
         let ms = r.status(DriverId::SqlServer).unwrap();
         assert!(ms.compiled && ms.available && !ms.needs_native_lib, "{ms:?}");
         assert!(matches!(r.set_lib_dir(DriverId::Mysql, None), Err(Error::Invalid { .. })));
@@ -653,6 +672,16 @@ mod tests {
         r.allow_local_files(true);
         assert!(r.status(DriverId::Sqlite).unwrap().available);
         assert!(r.driver(DriverId::Sqlite).is_ok());
+    }
+
+    #[test]
+    fn generic_jdbc_needs_local_files() {
+        let (_, r) = registry();
+        assert!(matches!(r.driver(DriverId::Jdbc), Err(Error::DriverUnavailable { .. })));
+        assert!(!r.status(DriverId::Jdbc).unwrap().available);
+        r.allow_local_files(true);
+        assert!(r.status(DriverId::Jdbc).unwrap().available);
+        assert!(r.driver(DriverId::Jdbc).is_ok());
     }
 
     #[test]

@@ -192,7 +192,7 @@ fn base_file(family: Family) -> &'static str {
         Family::SqlServer => SQLSERVER,
         Family::Informix => INFORMIX,
         // 没有账号和权限
-        Family::Sqlite => "",
+        Family::Sqlite | Family::Jdbc => "",
     }
 }
 
@@ -277,7 +277,7 @@ mod tests {
         for &v in &ALL_VARIANTS {
             let d = Dialect::new(v);
             // SQLite 没有账号和权限
-            if v == Variant::Sqlite {
+            if matches!(v, Variant::Sqlite | Variant::Jdbc) {
                 assert!(
                     d.privilege_query(PrivSection::Principals, PrivTier::Full, &args()).unwrap().is_none()
                 );

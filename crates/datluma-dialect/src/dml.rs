@@ -51,7 +51,12 @@ impl Dialect {
             match (self.family(), table.columns.iter().find(|c| c.generated.is_none())) {
                 (Family::MySql, _) => format!("INSERT INTO {target} () VALUES ()"),
                 (
-                    Family::Postgres | Family::Dameng | Family::SqlServer | Family::Informix | Family::Sqlite,
+                    Family::Postgres
+                    | Family::Dameng
+                    | Family::SqlServer
+                    | Family::Informix
+                    | Family::Sqlite
+                    | Family::Jdbc,
                     _,
                 ) => {
                     format!("INSERT INTO {target} DEFAULT VALUES")

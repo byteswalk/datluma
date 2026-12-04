@@ -175,16 +175,28 @@ describe('连接表单', () => {
   })
 
   it('驱动名称、字段名、校验信息按调用时的界面语言翻译', async () => {
-    expect(DRIVER_IDS.map(driverLabel)).toEqual(['MySQL 系', 'PostgreSQL 系', 'Oracle', '达梦 DM', 'SQL Server', 'GBase 8s', 'SQLite'])
+    expect(DRIVER_IDS.map(driverLabel)).toEqual(['MySQL 系', 'PostgreSQL 系', 'Oracle', '达梦 DM', 'SQL Server', 'GBase 8s', 'SQLite', '通用 JDBC'])
     try {
       await i18n.changeLanguage('en')
-      expect(DRIVER_IDS.map(driverLabel)).toEqual(['MySQL family', 'PostgreSQL family', 'Oracle', 'DM (Dameng)', 'SQL Server', 'GBase 8s', 'SQLite'])
+      expect(DRIVER_IDS.map(driverLabel)).toEqual(['MySQL family', 'PostgreSQL family', 'Oracle', 'DM (Dameng)', 'SQL Server', 'GBase 8s', 'SQLite', 'Generic JDBC'])
       expect(databaseLabel('oracle')).toBe('Service Name')
       expect(validate(emptyForm()).name).toBe('Enter a connection name')
       expect(validate({ ...emptyForm(), extra: 'bad' }).extra).toBe('Unrecognized line: bad (expected key=value)')
     } finally {
       await i18n.changeLanguage('zh-CN')
     }
+  })
+})
+
+describe('通用 JDBC', () => {
+  it('URL、驱动类、jar 目录放进 options，没有主机和端口，用户名可空', () => {
+    const f = { ...emptyForm(), driver: 'jdbc' as const, product: 'jdbc' as const, name: 'h2', jdbcUrl: 'jdbc:h2:mem:t', driverClass: 'org.h2.Driver', jdbcDir: 'D:\drivers' }
+    expect(validate(f)).toEqual({})
+    const input = toProfileInput(f)
+    expect(input).toMatchObject({ driver: 'jdbc', host: '', port: 0 })
+    expect(input.options).toMatchObject({ jdbc_url: 'jdbc:h2:mem:t', driver_class: 'org.h2.Driver', jdbc_dir: 'D:\drivers' })
+    const bad = validate({ ...f, jdbcUrl: 'h2:mem', driverClass: 'org h2', jdbcDir: '' })
+    expect(Object.keys(bad).sort()).toEqual(['driverClass', 'jdbcDir', 'jdbcUrl'])
   })
 })
 

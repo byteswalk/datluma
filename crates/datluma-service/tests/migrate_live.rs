@@ -99,6 +99,7 @@ async fn setup_urls(
         let mut options = params.options.clone();
         options.retain(|k, _| via_jdbc || !LIB_OPTIONS.contains(&k.as_str()));
         let schema = match driver {
+            DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
             DriverId::Mysql => params.database.clone().unwrap(),
             DriverId::Postgres => "public".to_string(),
             // OceanBase 的用户名带 `@租户`
@@ -170,6 +171,7 @@ fn drops(end: &End, names: &[String], seq: &str) -> Vec<String> {
     let mut out: Vec<String> = names
         .iter()
         .map(|n| match end.driver {
+            DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
             DriverId::Oracle => {
                 format!("BEGIN EXECUTE IMMEDIATE 'DROP TABLE \"{n}\" CASCADE CONSTRAINTS'; EXCEPTION WHEN OTHERS THEN NULL; END;")
             }
@@ -185,6 +187,7 @@ fn drops(end: &End, names: &[String], seq: &str) -> Vec<String> {
         ));
     }
     out.push(match end.driver {
+        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Oracle => format!(
             "BEGIN EXECUTE IMMEDIATE 'DROP SEQUENCE \"{seq}\"'; EXCEPTION WHEN OTHERS THEN NULL; END;"
         ),
@@ -214,6 +217,7 @@ fn source_ddl(end: &End, p: &str) -> Vec<String> {
     let d10 = "(SELECT 0 AS d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 \
                UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9)";
     match end.driver {
+        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Sqlite => vec![
             format!(
                 "CREATE TABLE {p}_cust (id INTEGER PRIMARY KEY AUTOINCREMENT, name VARCHAR(50) NOT NULL DEFAULT 'n/a',                  active BOOLEAN DEFAULT 1, created DATETIME DEFAULT CURRENT_TIMESTAMP, amount DECIMAL(12,2) DEFAULT 0, note TEXT,                  CONSTRAINT {p}_ck_amount CHECK (amount >= 0), CONSTRAINT {p}_uk_name UNIQUE (name))"

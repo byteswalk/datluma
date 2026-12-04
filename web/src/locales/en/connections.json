@@ -31,6 +31,10 @@
     "sqlite": {
       "label": "SQLite",
       "note": "A database file on this computer, opened with the bundled SQLite."
+    },
+    "jdbc": {
+      "label": "Generic JDBC",
+      "note": "Loads the JDBC driver jar you provide."
     }
   },
   "product": {
@@ -101,6 +105,10 @@
     "sqlite": {
       "label": "SQLite",
       "note": "A database file on this computer; only the desktop app or the browser edition running on this computer can open it."
+    },
+    "jdbc": {
+      "label": "Generic JDBC",
+      "note": "Connect to other databases with your own JDBC driver; query, browse and export only. Available only when running locally."
     }
   },
   "databaseLabel": {
@@ -110,7 +118,8 @@
     "dameng": "Schema",
     "sqlserver": "Default database",
     "informix": "Database",
-    "sqlite": "Database file"
+    "sqlite": "Database file",
+    "jdbc": "JDBC URL"
   },
   "validate": {
     "localNotLoopback": "Local is only for this machine (127.0.0.1, localhost, ::1); for host {{host}} choose Dev, Test or Prod",
@@ -126,7 +135,10 @@
     "sshHostRequired": "Enter the SSH host",
     "sshUserRequired": "Enter the SSH user",
     "sshKeyRequired": "Choose a private key file",
-    "proxyHostRequired": "Enter the proxy host"
+    "proxyHostRequired": "Enter the proxy host",
+    "jdbcUrlRequired": "Enter a URL starting with jdbc:",
+    "driverClassRequired": "Enter the driver class, e.g. org.h2.Driver",
+    "jdbcDirRequired": "Choose the folder with the driver jar"
   },
   "env": {
     "none": "Local",
@@ -289,5 +301,11 @@
     "run": "Import {{count}}",
     "done": "Imported {{count}} connections",
     "partly": "Imported {{count}}; these were not imported:"
+  },
+  "jdbc": {
+    "driverClass": "Driver class",
+    "dir": "Driver jar folder",
+    "dirPlaceholder": "Folder that holds the driver jar, e.g. D:\\drivers\\h2",
+    "scope": "Generic JDBC supports query, browse and export only; no table design or privileges. The driver jar is loaded and run on this machine, so use trusted drivers only."
   }
 }

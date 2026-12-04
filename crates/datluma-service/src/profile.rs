@@ -143,6 +143,7 @@ pub(crate) fn driver_name(d: DriverId) -> &'static str {
         DriverId::SqlServer => "sqlserver",
         DriverId::Informix => "informix",
         DriverId::Sqlite => "sqlite",
+        DriverId::Jdbc => "jdbc",
     }
 }
 
@@ -155,6 +156,7 @@ fn parse_driver(s: &str) -> rusqlite::Result<DriverId> {
         "sqlserver" => Ok(DriverId::SqlServer),
         "informix" => Ok(DriverId::Informix),
         "sqlite" => Ok(DriverId::Sqlite),
+        "jdbc" => Ok(DriverId::Jdbc),
         other => {
             Err(rusqlite::Error::InvalidColumnType(2, format!("driver={other}"), rusqlite::types::Type::Text))
         }
@@ -178,6 +180,15 @@ fn validate(p: &ProfileInput) -> Result<()> {
         if p.database.as_deref().is_none_or(|d| d.trim().is_empty()) {
             return Err(Error::invalid(msg!("sqlite.file_required")));
         }
+    } else if p.driver == DriverId::Jdbc {
+        // 地址都在 JDBC URL 里；驱动类和 jar 目录连接时再检查
+        let opt = |k: &str| p.options.get(k).map(|v| v.trim()).unwrap_or_default();
+        if !opt("jdbc_url").starts_with("jdbc:") {
+            return Err(Error::invalid(msg!("jdbc.url_required")));
+        }
+        if opt("driver_class").is_empty() {
+            return Err(Error::invalid(msg!("jdbc.class_required")));
+        }
     } else {
         if p.host.trim().is_empty() {
             return Err(Error::invalid(msg!("profile.host_required")));
@@ -189,7 +200,8 @@ fn validate(p: &ProfileInput) -> Result<()> {
     if p.connect_timeout_secs == 0 || p.connect_timeout_secs > 3600 {
         return Err(Error::invalid(msg!("profile.timeout_range")));
     }
-    if p.environment == Environment::None && p.driver != DriverId::Sqlite && !is_loopback(&p.host) {
+    let hostless = matches!(p.driver, DriverId::Sqlite | DriverId::Jdbc);
+    if p.environment == Environment::None && !hostless && !is_loopback(&p.host) {
         return Err(Error::invalid(msg!("profile.local_not_loopback", host = p.host.trim())));
     }
     Ok(())

@@ -124,8 +124,8 @@ fn locate(p: &ConnectParams, jar_prefix: &str) -> Result<Parts> {
 }
 
 /// 一种数据库经 JDBC 连接要用到的东西。
-struct Spec {
-    class: &'static str,
+pub(crate) struct Spec {
+    class: String,
     jar_prefix: &'static str,
     flavor: Flavor,
     url: String,
@@ -135,7 +135,7 @@ fn connect_blocking(p: &ConnectParams, spec: Spec) -> Result<JdbcConnection> {
     let parts = locate(p, spec.jar_prefix)?;
     let bridge = bridge(&parts.java, &parts.jar)?;
     let (k, b) = bridge.call(&Req::Connect {
-        driver_class: spec.class.into(),
+        driver_class: spec.class.clone(),
         url: spec.url,
         user: p.user.clone(),
         password: p.password.clone(),
@@ -144,7 +144,7 @@ fn connect_blocking(p: &ConnectParams, spec: Spec) -> Result<JdbcConnection> {
     })?;
     match expect(k, &b, 0, spec.flavor) {
         Ok(Resp::Connected(id)) => {
-            let vendor = match spec.class {
+            let vendor = match spec.class.as_str() {
                 "com.oceanbase.jdbc.Driver" => Some("OceanBase"),
                 "com.goldendb.jdbc.Driver" => Some("GoldenDB"),
                 _ => None,
@@ -196,7 +196,7 @@ impl Driver for GbaseDriver {
         connect_async(p, |p| {
             p.reject_tls("GBase 8s")?;
             let spec = Spec {
-                class: "com.gbasedbt.jdbc.Driver",
+                class: "com.gbasedbt.jdbc.Driver".into(),
                 jar_prefix: "gbasedbtjdbc",
                 flavor: Flavor::Gbase,
                 url: jdbc_url(p)?,
@@ -231,7 +231,7 @@ impl Driver for DamengJdbcDriver {
         connect_async(p, |p| {
             p.reject_tls("DM")?;
             let spec = Spec {
-                class: "dm.jdbc.driver.DmDriver",
+                class: "dm.jdbc.driver.DmDriver".into(),
                 jar_prefix: "dmjdbcdriver",
                 flavor: Flavor::Dameng,
                 url: dameng_url(p),
@@ -272,14 +272,14 @@ impl Driver for OracleJdbcDriver {
             p.reject_tls("Oracle")?;
             let spec = if p.options.get("jdbc_kind").is_some_and(|k| k == "oceanbase") {
                 Spec {
-                    class: "com.oceanbase.jdbc.Driver",
+                    class: "com.oceanbase.jdbc.Driver".into(),
                     jar_prefix: "oceanbase-client",
                     flavor: Flavor::Oracle,
                     url: oceanbase_url(p)?,
                 }
             } else {
                 Spec {
-                    class: "oracle.jdbc.OracleDriver",
+                    class: "oracle.jdbc.OracleDriver".into(),
                     jar_prefix: "ojdbc",
                     flavor: Flavor::Oracle,
                     url: oracle_url(p)?,
@@ -288,6 +288,49 @@ impl Driver for OracleJdbcDriver {
             connect_blocking(p, spec)
         })
         .await
+    }
+}
+
+/// 用户自带驱动的 JDBC 连接：连接选项 `jdbc_url`、`driver_class`，驱动 jar 放在 `jdbc_dir`（绝对路径）。
+/// 元数据由桥接进程从 DatabaseMetaData 读出（见方言的 jdbc.sql），只用于查询、浏览和导出。
+pub struct GenericJdbcDriver;
+
+/// 通用 JDBC 的 URL 和驱动类。URL 原样交给驱动，只检查前缀；驱动类只收 Java 类名。
+pub(crate) fn generic_spec(p: &ConnectParams) -> Result<Spec> {
+    let opt = |k: &str| p.options.get(k).map(|v| v.trim().to_string()).unwrap_or_default();
+    let url = opt("jdbc_url");
+    if !url.starts_with("jdbc:") {
+        return Err(Error::invalid(msg!("jdbc.url_required")));
+    }
+    let class = opt("driver_class");
+    if class.is_empty() || !class.chars().all(|c| c.is_alphanumeric() || c == '.' || c == '_' || c == '$') {
+        return Err(Error::invalid(msg!("jdbc.class_required")));
+    }
+    if opt("jdbc_dir").is_empty() {
+        return Err(Error::DriverUnavailable { hint: msg!("jdbc.dir_required") });
+    }
+    Ok(Spec { class, jar_prefix: "", flavor: Flavor::Generic, url })
+}
+
+#[async_trait]
+impl Driver for GenericJdbcDriver {
+    fn id(&self) -> DriverId {
+        DriverId::Jdbc
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            catalogs: false,
+            schemas: true,
+            transactional_ddl: false,
+            cancel: true,
+            explain: false,
+            multiple_result_sets: false,
+        }
+    }
+
+    async fn connect(&self, p: &ConnectParams) -> Result<Box<dyn Connection>> {
+        connect_async(p, |p| connect_blocking(p, generic_spec(p)?)).await
     }
 }
 
@@ -315,7 +358,7 @@ impl Driver for MysqlJdbcDriver {
         connect_async(p, |p| {
             p.reject_tls("GoldenDB")?;
             let spec = Spec {
-                class: "com.goldendb.jdbc.Driver",
+                class: "com.goldendb.jdbc.Driver".into(),
                 jar_prefix: "gdb",
                 flavor: Flavor::Mysql,
                 url: goldendb_url(p)?,

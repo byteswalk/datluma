@@ -80,7 +80,7 @@ impl Dialect {
             let generated = text(&from.generated) != text(&to.generated);
             let identity = from.auto_increment != to.auto_increment;
             match self.family() {
-                Family::MySql | Family::Sqlite => {}
+                Family::MySql | Family::Sqlite | Family::Jdbc => {}
                 Family::Postgres => {
                     if generated {
                         out.push(msg!("design.unsupported.generated", column = to.name));
@@ -115,6 +115,8 @@ impl Dialect {
             Family::SqlServer => self.sqlserver_design(schema, table, &diff.changes),
             Family::Informix => self.informix_design(schema, table, &diff.changes),
             Family::Sqlite => self.sqlite_design(schema, table, &diff.changes),
+            // 只能查询、浏览、导出
+            Family::Jdbc => Err(datluma_core::Error::invalid(msg!("jdbc.read_only"))),
         }
     }
 

@@ -51,7 +51,7 @@ impl Dialect {
             return None;
         }
         match self.family() {
-            Family::Informix => None,
+            Family::Informix | Family::Jdbc => None,
             Family::SqlServer => Some(RowSavepoint {
                 set: "SAVE TRANSACTION datluma_row",
                 rollback: "ROLLBACK TRANSACTION datluma_row",

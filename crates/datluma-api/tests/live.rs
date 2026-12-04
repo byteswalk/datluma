@@ -149,6 +149,7 @@ async fn flow(env: &str, tls: bool) {
             .await
             .unwrap();
     let sql = match driver {
+        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Postgres => "SELECT g FROM generate_series(1, 900) AS g ORDER BY g",
         // GBase 8a 的集群层不支持 UNION ALL 拼的派生表，取系统表的行
         DriverId::Mysql if env.contains("GBASE8A") => {

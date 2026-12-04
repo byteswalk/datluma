@@ -9,6 +9,8 @@ pub(crate) enum Flavor {
     Dameng,
     Oracle,
     Mysql,
+    /// 用户自带的驱动：只认 SQLSTATE。
+    Generic,
 }
 
 impl Flavor {
@@ -22,6 +24,8 @@ impl Flavor {
             Flavor::Oracle if code == 1013 => Error::Cancelled,
             // 1317：语句被 KILL QUERY 打断；70100：驱动发起的取消
             Flavor::Mysql if code == 1317 || sqlstate == "70100" => Error::Cancelled,
+            // HY008：操作已取消；57014：查询被取消（DB2、PG 等）
+            Flavor::Generic if sqlstate == "HY008" || sqlstate == "57014" => Error::Cancelled,
             // GoldenDB 的驱动在信息后面追加客户端和服务器地址
             Flavor::Mysql => {
                 let message = message
@@ -47,6 +51,7 @@ LinkInfo:",
             Flavor::Dameng => code == -2501,
             Flavor::Oracle => matches!(code, 1017 | 28000 | 28001),
             Flavor::Mysql => matches!(code, 1044 | 1045),
+            Flavor::Generic => false,
         };
         if auth {
             Error::Auth { message: Msg::raw(format!("[{code}] {message}")) }

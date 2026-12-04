@@ -279,7 +279,7 @@ impl Dialect {
         let family = self.family();
         let gauss = matches!(self.variant(), Variant::OpenGauss | Variant::GaussDb);
         PrivCaps {
-            write: family != Family::Sqlite,
+            write: !matches!(family, Family::Sqlite | Family::Jdbc),
             os_accounts: family == Family::Informix,
             lock: family != Family::Postgres || gauss,
             // MySQL 8.0 起才有角色；GBase 8a 的权限体系同 MySQL 5.x，没有角色
@@ -379,7 +379,7 @@ impl Dialect {
                 &["CONNECT", "RESOURCE", "DBA"],
                 &[],
             ),
-            Family::Sqlite => (&[], &[], &[], &[]),
+            Family::Sqlite | Family::Jdbc => (&[], &[], &[], &[]),
         };
         // 没有这一级授权的库不给选项
         let keep = |on: bool, list: &[&'static str]| if on { list.to_vec() } else { Vec::new() };

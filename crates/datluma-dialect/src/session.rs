@@ -21,8 +21,8 @@ pub fn explain(family: Family, sql: &str) -> Vec<String> {
         Family::MySql | Family::Postgres => vec![format!("EXPLAIN {sql}")],
         Family::Sqlite => vec![format!("EXPLAIN QUERY PLAN {sql}")],
         Family::SqlServer => vec!["SET SHOWPLAN_ALL ON".to_string(), sql.to_string()],
-        // SET EXPLAIN 写到服务器文件，读不回来；能力声明为不支持，界面不会发起
-        Family::Informix => vec![],
+        // SET EXPLAIN 写到服务器文件，读不回来；能力声明为不支持，界面不会发起。JDBC 没有通用写法
+        Family::Informix | Family::Jdbc => vec![],
     }
 }
 
@@ -41,6 +41,8 @@ pub fn current_schema(family: Family) -> &'static str {
         Family::Informix => "SELECT TRIM(DBINFO('dbname')) FROM sysmaster:sysdual",
         // 没有“当前库”：不带前缀的名字先找 temp，再找 main 和 ATTACH 的库
         Family::Sqlite => "SELECT 'main'",
+        // 桥接进程用 Connection.getSchema() 回答
+        Family::Jdbc => "--jdbc:current_schema",
     }
 }
 
@@ -55,6 +57,8 @@ pub fn set_schema(family: Family, schema: &str) -> String {
         Family::Informix => format!("DATABASE {name}"),
         // 不能切换；界面不会对 SQLite 发起切换（schema 选择器只用于补全和对象树定位）
         Family::Sqlite => "SELECT 1".to_string(),
+        // 桥接进程用 Connection.setSchema() 切换（名字不加引号）
+        Family::Jdbc => format!("--jdbc:set_schema {schema}"),
     }
 }
 

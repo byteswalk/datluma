@@ -21,6 +21,9 @@ pub enum Family {
     Informix,
     #[serde(rename = "sqlite")]
     Sqlite,
+    /// 用户自带 JDBC 驱动的数据库：只知道标准 SQL 和 JDBC 元数据。
+    #[serde(rename = "jdbc")]
+    Jdbc,
 }
 
 impl Family {
@@ -119,6 +122,8 @@ pub enum Variant {
     Gbase8s,
     #[serde(rename = "sqlite")]
     Sqlite,
+    #[serde(rename = "jdbc")]
+    Jdbc,
 }
 
 impl Variant {
@@ -141,6 +146,7 @@ impl Variant {
             Variant::SqlServer => Family::SqlServer,
             Variant::Gbase8s => Family::Informix,
             Variant::Sqlite => Family::Sqlite,
+            Variant::Jdbc => Family::Jdbc,
         }
     }
 
@@ -165,6 +171,7 @@ impl Variant {
             Variant::SqlServer => Msg::raw("SQL Server"),
             Variant::Gbase8s => msg!("variant.gbase8s"),
             Variant::Sqlite => Msg::raw("SQLite"),
+            Variant::Jdbc => Msg::raw("JDBC"),
         }
     }
 
@@ -178,6 +185,7 @@ impl Variant {
             DriverId::SqlServer => Variant::SqlServer,
             DriverId::Informix => Variant::Gbase8s,
             DriverId::Sqlite => Variant::Sqlite,
+            DriverId::Jdbc => Variant::Jdbc,
         }
     }
 

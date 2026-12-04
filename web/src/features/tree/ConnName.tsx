@@ -12,8 +12,9 @@ export function connKind(p: Pick<Profile, 'driver' | 'variant' | 'product'>): st
   return p.variant ? profileKind(p).label : productLabel(productOf(p.driver, p.product))
 }
 
-/** 没有主机的本地库（如 SQLite）按本机显示。 */
-export function connHost(p: Pick<Profile, 'host'>): string {
+/** 没有主机的本地库（如 SQLite）按本机显示；通用 JDBC 显示 JDBC URL。 */
+export function connHost(p: Pick<Profile, 'host'> & Partial<Pick<Profile, 'driver' | 'options'>>): string {
+  if (p.driver === 'jdbc' && p.options?.jdbc_url) return p.options.jdbc_url
   return p.host?.trim() || '127.0.0.1'
 }
 

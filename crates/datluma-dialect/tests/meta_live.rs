@@ -43,6 +43,7 @@ async fn connect_url(url: &str) -> Live {
         DriverId::SqlServer => Box::new(datluma_driver_sqlserver::SqlServerDriver),
         DriverId::Informix => Box::new(datluma_driver_jdbc::GbaseDriver),
         DriverId::Sqlite => Box::new(datluma_driver_sqlite::SqliteDriver),
+        DriverId::Jdbc => Box::new(datluma_driver_jdbc::GenericJdbcDriver),
     };
     let mut conn = driver.connect(&params).await.unwrap();
     let info = conn.server_info().await.unwrap();

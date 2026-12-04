@@ -22,6 +22,7 @@ export type ProductId =
   | 'gbase8a'
   | 'gbase8c'
   | 'sqlite'
+  | 'jdbc'
 
 export interface Product {
   id: ProductId
@@ -49,6 +50,8 @@ export const PRODUCTS: Product[] = [
   { id: 'gbase8c', driver: 'postgres', port: 5432 },
   // 本机文件，没有端口；只有桌面版可用
   { id: 'sqlite', driver: 'sqlite', port: 0 },
+  // 用户自带的 JDBC 驱动：地址在 URL 里；只能查询、浏览、导出
+  { id: 'jdbc', driver: 'jdbc', port: 0 },
 ]
 
 /**
@@ -57,7 +60,7 @@ export const PRODUCTS: Product[] = [
  */
 export const PRODUCT_GROUPS: { key: 'domestic' | 'other'; products: ProductId[] }[] = [
   { key: 'domestic', products: ['dameng', 'kingbase', 'gaussdb', 'opengauss', 'oceanbase', 'goldendb', 'tidb', 'gbase8s'] },
-  { key: 'other', products: ['mysql', 'mariadb', 'postgres', 'oracle', 'sqlserver', 'sqlite'] },
+  { key: 'other', products: ['mysql', 'mariadb', 'postgres', 'oracle', 'sqlserver', 'sqlite', 'jdbc'] },
 ]
 
 /** 产品连上后识别出的变体：GBase 8c 是 openGauss，其他产品与变体同名。 */

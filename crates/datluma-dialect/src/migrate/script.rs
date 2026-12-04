@@ -251,7 +251,9 @@ fn qualify_next_value(tgt: &Dialect, schema: &str, default: String) -> String {
 fn drop_sql(tgt: &Dialect, schema: &str, name: &str) -> String {
     let q = tgt.qualified(Some(schema), name);
     match tgt.family() {
-        Family::MySql | Family::SqlServer | Family::Informix | Family::Sqlite => format!("DROP TABLE {q}"),
+        Family::MySql | Family::SqlServer | Family::Informix | Family::Sqlite | Family::Jdbc => {
+            format!("DROP TABLE {q}")
+        }
         Family::Postgres | Family::Dameng => format!("DROP TABLE {q} CASCADE"),
         Family::Oracle => format!("DROP TABLE {q} CASCADE CONSTRAINTS"),
     }

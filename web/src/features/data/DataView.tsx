@@ -68,8 +68,16 @@ export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: P
   )
   // 列注释（悬停列头显示）：直接用表信息里的
   const comments = useMemo(() => (table ? buildComments(table.columns) : undefined), [table])
-  const readOnly = !isTable || !info?.key
-  const readOnlyReason = !isTable ? t('editor.data.edit.viewReadOnly') : info && !info.key ? t('editor.data.edit.noKey') : null
+  // 通用 JDBC 只能查询和导出，不改数据、不导入、不设计表
+  const jdbc = profile?.driver === 'jdbc'
+  const readOnly = !isTable || jdbc || !info?.key
+  const readOnlyReason = jdbc
+    ? t('editor.data.edit.jdbcReadOnly')
+    : !isTable
+      ? t('editor.data.edit.viewReadOnly')
+      : info && !info.key
+        ? t('editor.data.edit.noKey')
+        : null
   // Oracle 和 Oracle 兼容模式（人大金仓、openGauss、达梦 COMPATIBLE_MODE=2）：空串存进去就是 NULL
   const emptyIsNull = rt.session?.compat === 'oracle' || profile?.driver === 'oracle'
   const edit = useEdits((s) => s.tabs[tab.id]) ?? emptyEdit
@@ -252,7 +260,7 @@ export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: P
         >
           {t('results.export.button')}
         </Button>
-        {isTable && (
+        {isTable && !jdbc && (
           <Button
             size="small"
             icon={<IconUpload size={14} />}
@@ -266,7 +274,7 @@ export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: P
             {t('editor.data.import')}
           </Button>
         )}
-        {isTable && (
+        {isTable && !jdbc && (
           <Button
             size="small"
             icon={<IconTableOptions size={14} />}

@@ -81,6 +81,7 @@ async fn setup(env: &str) -> Option<Live> {
     let mut options = params.options.clone();
     options.retain(|k, _| via_jdbc || !LIB_OPTIONS.contains(&k.as_str()));
     let schema = match driver {
+        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Mysql => params.database.clone().unwrap(),
         DriverId::Postgres => "public".to_string(),
         // OceanBase 的用户名带 `@租户`
@@ -154,6 +155,7 @@ impl Live {
 
     fn dual(&self, expr: &str) -> String {
         match self.driver {
+            DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
             DriverId::Oracle | DriverId::Dameng => format!("SELECT {expr} FROM DUAL"),
             DriverId::Mysql | DriverId::Postgres | DriverId::SqlServer | DriverId::Sqlite => {
                 format!("SELECT {expr}")
@@ -296,6 +298,7 @@ async fn workbench_flow(env: &str) {
 
     // 切换 schema 再切回
     let other = match live.driver {
+        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Mysql => "information_schema",
         DriverId::Postgres => "pg_catalog",
         DriverId::Oracle | DriverId::Dameng => "SYS",
@@ -880,6 +883,7 @@ async fn export_flow(env: &str) {
     let s = &live.service;
     let dir = tempfile::tempdir().unwrap();
     let (big, rows_sql, rows) = match live.driver {
+        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Informix => unreachable!("GBase 8s 没跑这个流程"),
         // hex(zeroblob(n)) 是 2n 个 0，两个一组换成“数”
         DriverId::Sqlite => (
@@ -1061,6 +1065,7 @@ async fn editing_flow(env: &str) {
         live.submit(id, ExecRequest::new(*sql)).await;
     }
     let create = match live.driver {
+        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Informix => {
             "CREATE TABLE m2_t (id SERIAL PRIMARY KEY, code VARCHAR(10) NOT NULL UNIQUE, \
              name VARCHAR(20), qty INT DEFAULT 5, price DECIMAL(10, 2))"
@@ -1537,6 +1542,7 @@ async fn sql_file_flow(env: &str) {
     let Some(live) = setup(env).await else { return };
     let s = &live.service;
     let script = match live.driver {
+        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Informix => {
             "DROP TABLE IF EXISTS m2b_f;\nDROP PROCEDURE IF EXISTS m2b_p;\nCREATE TABLE m2b_f (a INT);\n\
              CREATE PROCEDURE m2b_p()\n  INSERT INTO m2b_f VALUES (1);\n  INSERT INTO m2b_f VALUES (2);\n\
@@ -1735,6 +1741,7 @@ async fn design_flow(env: &str) {
     };
     cleanup().await;
     let types: [&str; 4] = match live.driver {
+        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Mysql | DriverId::Informix => ["BIGINT", "VARCHAR(20)", "DECIMAL(10,2)", "VARCHAR(40)"],
         DriverId::Postgres => ["bigint", "varchar(20)", "numeric(10,2)", "varchar(40)"],
         DriverId::Oracle => ["NUMBER(19)", "VARCHAR2(20)", "NUMBER(10,2)", "VARCHAR2(40)"],
@@ -1900,6 +1907,7 @@ async fn design_flow(env: &str) {
     assert!(left.is_empty(), "{env}：读回后仍有差异 {left:?}");
 
     let trigger: &[&str] = match live.driver {
+        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Informix => &[],
         DriverId::Sqlite => &[
             "CREATE TRIGGER m3_trg AFTER INSERT ON m3_t BEGIN UPDATE m3_t SET remark = 'trg' WHERE id = NEW.id; END",
@@ -1953,6 +1961,7 @@ async fn design_flow(env: &str) {
     let amount = d.columns.remove(2);
     d.columns.insert(0, amount);
     let number = match live.driver {
+        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Mysql => "INT",
         DriverId::Postgres => "integer",
         DriverId::Oracle => "NUMBER(10)",
@@ -2362,6 +2371,7 @@ async fn model_flow(env: &str) {
 
     // 6. 库对库：同一个库中的第二个 schema
     let other: Option<&'static str> = match live.driver {
+        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Postgres => Some("m4_b"),
         DriverId::Mysql => Some("datluma_test_m4b"),
         DriverId::Oracle | DriverId::Dameng | DriverId::SqlServer | DriverId::Informix | DriverId::Sqlite => {

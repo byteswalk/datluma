@@ -18,6 +18,8 @@ pub enum DriverId {
     SqlServer,
     Informix,
     Sqlite,
+    /// 用户自带驱动的 JDBC 连接：只能查询、浏览、导出。
+    Jdbc,
 }
 
 /// 建立连接所需的参数。

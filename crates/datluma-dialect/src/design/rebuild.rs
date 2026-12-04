@@ -162,7 +162,12 @@ impl Dialect {
             Family::MySql => 64,
             Family::Postgres => 63,
             Family::Oracle if self.oracle_release().unwrap_or(u32::MAX) < 120200 => 30,
-            Family::Oracle | Family::Dameng | Family::SqlServer | Family::Informix | Family::Sqlite => 128,
+            Family::Oracle
+            | Family::Dameng
+            | Family::SqlServer
+            | Family::Informix
+            | Family::Sqlite
+            | Family::Jdbc => 128,
         }
     }
 
@@ -443,7 +448,12 @@ impl Dialect {
                     self.ident(&c.name)
                 )),
                 // SQL Server 在 IDENTITY_INSERT 下写入显式值时也会推进标识种子
-                Family::MySql | Family::Dameng | Family::SqlServer | Family::Informix | Family::Sqlite => {}
+                Family::MySql
+                | Family::Dameng
+                | Family::SqlServer
+                | Family::Informix
+                | Family::Sqlite
+                | Family::Jdbc => {}
             }
         }
         if !mysql {

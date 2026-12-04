@@ -25,6 +25,7 @@ const VARIANTS = [
   'gbase',
   'gbase8c',
   'sqlite',
+  'jdbc',
 ]
 
 describe('数据库图标', () => {

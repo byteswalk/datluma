@@ -2603,5 +2603,33 @@
   "datacompare.no_tables": {
     "zh-CN": "两边没有同名的表",
     "en": "No tables with matching names on both sides"
+  },
+  "jdbc.generic_name": {
+    "zh-CN": "JDBC（自带驱动）",
+    "en": "JDBC (your own driver)"
+  },
+  "jdbc.url_required": {
+    "zh-CN": "请填写以 jdbc: 开头的 JDBC URL",
+    "en": "Enter a JDBC URL starting with jdbc:"
+  },
+  "jdbc.class_required": {
+    "zh-CN": "请填写驱动类名（如 org.h2.Driver）",
+    "en": "Enter the driver class name (such as org.h2.Driver)"
+  },
+  "jdbc.dir_required": {
+    "zh-CN": "请指定驱动 jar 所在的目录",
+    "en": "Choose the folder that holds the driver jar"
+  },
+  "jdbc.desktop_only": {
+    "zh-CN": "通用 JDBC 连接要加载本机的驱动 jar，只能在桌面版或只监听本机地址的服务器版中使用",
+    "en": "A generic JDBC connection loads a driver jar from this machine, so it is only available in the desktop app or a server listening on a loopback address"
+  },
+  "jdbc.no_tunnel": {
+    "zh-CN": "通用 JDBC 连接的地址在 URL 里，不能用 SSH 隧道或代理",
+    "en": "A generic JDBC connection keeps its address in the URL and cannot use an SSH tunnel or proxy"
+  },
+  "jdbc.read_only": {
+    "zh-CN": "通用 JDBC 连接只能查询、浏览和导出",
+    "en": "A generic JDBC connection can only query, browse and export"
   }
 }

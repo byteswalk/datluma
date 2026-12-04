@@ -29,8 +29,9 @@ const GBASE8A: &str = include_str!("../../sql/gbase8a.sql");
 const SQLSERVER: &str = include_str!("../../sql/sqlserver.sql");
 const INFORMIX: &str = include_str!("../../sql/informix.sql");
 const SQLITE: &str = include_str!("../../sql/sqlite.sql");
+const JDBC: &str = include_str!("../../sql/jdbc.sql");
 
-pub(crate) const ALL_VARIANTS: [Variant; 18] = [
+pub(crate) const ALL_VARIANTS: [Variant; 19] = [
     Variant::MySql,
     Variant::MariaDb,
     Variant::TiDb,
@@ -49,6 +50,7 @@ pub(crate) const ALL_VARIANTS: [Variant; 18] = [
     Variant::SqlServer,
     Variant::Gbase8s,
     Variant::Sqlite,
+    Variant::Jdbc,
 ];
 
 /// 把模板文件按 `-- [key]` 行拆成 key → 模板正文。
@@ -82,6 +84,7 @@ fn base_file(family: Family) -> &'static str {
         Family::SqlServer => SQLSERVER,
         Family::Informix => INFORMIX,
         Family::Sqlite => SQLITE,
+        Family::Jdbc => JDBC,
     }
 }
 

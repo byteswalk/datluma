@@ -565,4 +565,38 @@ mod tests {
             Dialect::new(Variant::Postgres).meta_query(MetaKey::VariantProbe, &MetaArgs::default()).unwrap();
         assert!(none.is_none());
     }
+
+    #[test]
+    fn generic_jdbc_asks_the_bridge_for_metadata() {
+        let d = Dialect::new(Variant::Jdbc);
+        let args = MetaArgs { schema: Some("APP".into()), table: Some("T_1".into()), ..Default::default() };
+        let q = d.meta_query(MetaKey::Tables, &args).unwrap().unwrap();
+        assert_eq!(q.sql, "--jdbc:tables schema=? table=?");
+        assert_eq!(q.params, vec![Value::String("APP".into()), Value::String("T_1".into())]);
+        let q =
+            d.meta_query(MetaKey::Columns, &MetaArgs { schema: Some("APP".into()), ..Default::default() });
+        assert_eq!(q.unwrap().unwrap().sql, "--jdbc:columns schema=?");
+        // 浏览用不到的查询没有
+        assert!(d.meta_query(MetaKey::Triggers, &args).unwrap().is_none());
+        assert!(!d.has_meta(MetaKey::Sequences));
+    }
+
+    #[test]
+    fn generic_jdbc_writes_standard_sql() {
+        let d = Dialect::new(Variant::Jdbc);
+        // 不知道大小写怎样折叠：总是加引号
+        assert_eq!(d.qualified(Some("app"), "Orders"), "\"app\".\"Orders\"");
+        assert_eq!(
+            d.paginate("SELECT 1 FROM t", 0, 100),
+            "SELECT 1 FROM t
+FETCH FIRST 100 ROWS ONLY"
+        );
+        assert_eq!(
+            d.paginate("SELECT 1 FROM t", 200, 100),
+            "SELECT 1 FROM t
+OFFSET 200 ROWS FETCH NEXT 100 ROWS ONLY"
+        );
+        assert_eq!(d.literal(&Value::Bytes(vec![1, 171])).unwrap(), "X'01AB'");
+        assert_eq!(d.literal(&Value::String("it's".into())).unwrap(), "'it''s'");
+    }
 }

@@ -232,6 +232,12 @@ async function loadChildren(api: Api, profiles: Profile[], k: NodeKey): Promise<
   }
 }
 
+/** 通用 JDBC 连接上不显示的菜单项。 */
+const JDBC_HIDDEN = new Set([
+  'privileges', 'new-table', 'import-new', 'backup', 'restore', 'er', 'compare-model', 'save-model', 'export-doc', 'lint', 'migrate',
+  'design', 'import', 'fake-data', 'ddl', 'grant-to', 'who-can-access', 'drop-table',
+])
+
 export default function ObjectTree() {
   const api = useApi()
   const qc = useQueryClient()
@@ -575,9 +581,11 @@ export default function ObjectTree() {
           ]
         : []
 
+  // 通用 JDBC 只能查询、浏览和导出：去掉设计、导入、权限、备份等要写库或依赖专用方言的项
+  const jdbcMenu = menuNode !== null && menuGroup === null && driverOf(menuNode.profileId) === 'jdbc'
   const shownItems = withoutHidden(
     menuItems ?? [],
-    (i) => !hidden?.(`tree:${String(i?.key)}`),
+    (i) => !hidden?.(`tree:${String(i?.key)}`) && !(jdbcMenu && JDBC_HIDDEN.has(String(i?.key))),
     (i) => i?.type === 'divider',
   )
 

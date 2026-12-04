@@ -380,8 +380,8 @@ impl Dialect {
                 index_methods: vec!["NORMAL"],
                 types: GBASE_TYPES.to_vec(),
             },
-            // 表设计器在 M10b 实现；多数改动要重建表
-            Family::Sqlite => DesignCaps {
+            // 表设计器在 M10b 实现；多数改动要重建表。JDBC 连接没有表设计器，给出同样的能力也不会用到
+            Family::Sqlite | Family::Jdbc => DesignCaps {
                 reorder: false,
                 auto_increment: true,
                 checks: true,

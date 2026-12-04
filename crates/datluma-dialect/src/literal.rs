@@ -65,6 +65,8 @@ pub fn literal(family: Family, v: &Value) -> Result<String> {
                 format!("CAST('{}' AS DATETIMEOFFSET)", dt.format("%Y-%m-%dT%H:%M:%S%.f%:z"))
             }
             Family::Sqlite => format!("'{}'", dt.format("%Y-%m-%d %H:%M:%S%.f%:z")),
+            // SQL 标准写法：TIMESTAMP 字面量带时区偏移
+            Family::Jdbc => format!("TIMESTAMP '{}'", dt.format("%Y-%m-%d %H:%M:%S%.f%:z")),
             // 没有带时区的类型，和 MySQL 一样写本地时间
             Family::Informix => {
                 format!("DATETIME({}) YEAR TO FRACTION(5)", dt.naive_local().format("%Y-%m-%d %H:%M:%S%.5f"))
@@ -83,9 +85,12 @@ fn float_literal(family: Family, f: f64) -> Result<String> {
         return match family {
             Family::Postgres => Ok("'NaN'::float8".to_string()),
             Family::Oracle => Ok("BINARY_DOUBLE_NAN".to_string()),
-            Family::MySql | Family::Dameng | Family::SqlServer | Family::Informix | Family::Sqlite => {
-                Err(Error::invalid(msg!("literal.nan")))
-            }
+            Family::MySql
+            | Family::Dameng
+            | Family::SqlServer
+            | Family::Informix
+            | Family::Sqlite
+            | Family::Jdbc => Err(Error::invalid(msg!("literal.nan"))),
         };
     }
     if f.is_infinite() {
@@ -94,9 +99,15 @@ fn float_literal(family: Family, f: f64) -> Result<String> {
             (Family::Postgres, false) => Ok("'-Infinity'::float8".to_string()),
             (Family::Oracle, true) => Ok("BINARY_DOUBLE_INFINITY".to_string()),
             (Family::Oracle, false) => Ok("-BINARY_DOUBLE_INFINITY".to_string()),
-            (Family::MySql | Family::Dameng | Family::SqlServer | Family::Informix | Family::Sqlite, _) => {
-                Err(Error::invalid(msg!("literal.infinity")))
-            }
+            (
+                Family::MySql
+                | Family::Dameng
+                | Family::SqlServer
+                | Family::Informix
+                | Family::Sqlite
+                | Family::Jdbc,
+                _,
+            ) => Err(Error::invalid(msg!("literal.infinity"))),
         };
     }
     // 普通区间用十进制写法，避免指数形式在各库之间的解析差异；其余用科学计数法保留精度
@@ -150,7 +161,7 @@ fn string_literal(family: Family, s: &str) -> Result<String> {
         Family::MySql if s.contains('\\') || s.contains('\0') => {
             format!("_utf8mb4 X'{}'", hex_upper(s.as_bytes()))
         }
-        Family::MySql | Family::Dameng | Family::Informix | Family::Sqlite => quoted(s),
+        Family::MySql | Family::Dameng | Family::Informix | Family::Sqlite | Family::Jdbc => quoted(s),
         Family::Postgres if s.contains('\\') => {
             format!("E'{}'", s.replace('\\', "\\\\").replace('\'', "''"))
         }
@@ -203,7 +214,7 @@ fn hex_upper(b: &[u8]) -> String {
 fn bytes_literal(family: Family, b: &[u8]) -> Result<String> {
     let hex = hex_upper(b);
     Ok(match family {
-        Family::MySql | Family::Sqlite => format!("X'{hex}'"),
+        Family::MySql | Family::Sqlite | Family::Jdbc => format!("X'{hex}'"),
         Family::Postgres => format!("decode('{hex}','hex')"),
         Family::Oracle => {
             if b.len() > ORACLE_RAW_MAX {
@@ -240,6 +251,9 @@ pub fn paginate(family: Family, sql: &str, offset: u64, limit: u64) -> String {
             Some(_) => format!("SELECT SKIP {offset} FIRST {limit}{}", &inner[6..]),
             None => inner.to_string(),
         },
+        // SQL:2008 的写法；不带偏移时用支持面更广的 FETCH FIRST
+        Family::Jdbc if offset == 0 => format!("{inner}\nFETCH FIRST {limit} ROWS ONLY"),
+        Family::Jdbc => format!("{inner}\nOFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY"),
     }
 }
 

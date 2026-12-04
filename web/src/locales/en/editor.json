@@ -133,7 +133,8 @@
       "emptyIsNull": "This database stores empty strings as NULL",
       "viewCell": "View / save as file…",
       "loadFile": "Load from file…",
-      "loaded": "Loaded {{name}} ({{size}}); it is written on commit"
+      "loaded": "Loaded {{name}} ({{size}}); it is written on commit",
+      "jdbcReadOnly": "Generic JDBC connections are read-only"
     },
     "import": "Import",
     "design": "Design",

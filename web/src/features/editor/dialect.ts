@@ -23,6 +23,7 @@ export function editorLanguage(driver: DriverId, compat?: Compat | null): 'mysql
     case 'sqlserver':
     case 'informix':
     case 'sqlite':
+    case 'jdbc':
       return 'sql'
   }
 }
@@ -48,6 +49,7 @@ export function formatterLanguage(driver: DriverId, variant?: string | null): Fo
     case 'sqlserver':
       return 'transactsql'
     case 'informix':
+    case 'jdbc':
       return 'sql'
     case 'sqlite':
       return 'sqlite'

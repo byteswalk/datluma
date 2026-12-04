@@ -122,6 +122,8 @@ impl Dialect {
                 | DdlKind::Procedure => Ok(None),
                 _ => Err(unsupported()),
             },
+            // 只有 JDBC 元数据，读不到对象定义
+            Family::Jdbc => Err(unsupported()),
             // SQLite：sqlite_schema 里存着建对象时的原文；表连同它的索引、触发器一起给出
             Family::Sqlite => {
                 let master = format!("{}.sqlite_schema", self.quote_ident(schema));

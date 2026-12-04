@@ -178,7 +178,7 @@ fn case(ctx: &Ctx, p: &Params) -> Check {
         _ => match ctx.family() {
             Family::Oracle | Family::Dameng => true,
             Family::MySql | Family::Postgres | Family::Informix | Family::Sqlite => false,
-            Family::SqlServer => return Check::NotApplicable,
+            Family::SqlServer | Family::Jdbc => return Check::NotApplicable,
         },
     };
     report(names(ctx, "all"), |name| {

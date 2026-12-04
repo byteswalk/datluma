@@ -157,7 +157,7 @@ pub fn logical_type(family: Family, native: &str) -> LogicalType {
             "JSON" => L::Json,
             _ => L::Other,
         },
-        Family::Postgres => match n {
+        Family::Postgres | Family::Jdbc => match n {
             "BOOLEAN" | "BOOL" => L::Bool,
             // 只有 bit(1) 当布尔，其余位串（bit(n)、bit varying）没有对应逻辑类型
             "BIT" if matches!(len, None | Some(1)) => L::Bool,
@@ -320,7 +320,7 @@ fn with_precision(family: Family, name: &str, p: Option<u8>) -> String {
 fn decimal_native(family: Family, precision: Option<u32>, scale: Option<i32>) -> String {
     let (name, bare, max) = match family {
         Family::MySql => ("DECIMAL", "DECIMAL(65,30)", 65),
-        Family::Postgres => ("NUMERIC", "NUMERIC", 1000),
+        Family::Postgres | Family::Jdbc => ("NUMERIC", "NUMERIC", 1000),
         Family::Oracle => ("NUMBER", "NUMBER", 38),
         Family::Dameng => ("DEC", "DEC", 38),
         // SQL Server 的 DECIMAL 不写参数是 (18,0)，无限定的源类型给 (38,10)
@@ -356,7 +356,7 @@ fn decimal_native(family: Family, precision: Option<u32>, scale: Option<i32>) ->
                 None => "DECIMAL(65)".into(),
             },
             // 超出上限时放弃限定，用各库的无限定类型
-            Family::Postgres => "NUMERIC".into(),
+            Family::Postgres | Family::Jdbc => "NUMERIC".into(),
             Family::Oracle => "NUMBER".into(),
             Family::Dameng => "DEC".into(),
             Family::SqlServer => "DECIMAL(38,10)".into(),
@@ -453,7 +453,7 @@ pub fn native_type(family: Family, logical: &LogicalType) -> String {
             L::Json => "JSON".into(),
             L::Uuid => "CHAR(36)".into(),
         },
-        Family::Postgres => match logical {
+        Family::Postgres | Family::Jdbc => match logical {
             L::Bool => "BOOLEAN".into(),
             L::Int { bits } => match bits {
                 0..=16 => "SMALLINT",

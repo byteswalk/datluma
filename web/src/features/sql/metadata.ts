@@ -138,5 +138,8 @@ export function defaultSchema(driver: DriverId, user: string, database?: string 
       return user
     case 'sqlite':
       return 'main'
+    // 通用 JDBC 不知道默认 schema 的规则，补全不限定
+    case 'jdbc':
+      return null
   }
 }

@@ -258,7 +258,7 @@ pub fn referenced_tables(dialect: &Dialect, sql: &str) -> Option<Vec<ObjectRef>>
         Family::Postgres => Parser::parse_sql(&PostgreSqlDialect {}, sql).ok()?,
         Family::SqlServer => Parser::parse_sql(&MsSqlDialect {}, sql).ok()?,
         Family::Sqlite => Parser::parse_sql(&SQLiteDialect {}, sql).ok()?,
-        Family::Oracle | Family::Dameng | Family::Informix => return None,
+        Family::Oracle | Family::Dameng | Family::Informix | Family::Jdbc => return None,
     };
     let mut out = Vec::new();
     let _ = visit_relations(&stmts, |name: &ObjectName| {
@@ -285,6 +285,8 @@ pub fn classify(dialect: &Dialect, sql: &str) -> StatementInfo {
         Family::MySql => Parser::parse_sql(&MySqlDialect {}, sql).ok(),
         Family::Postgres => Parser::parse_sql(&PostgreSqlDialect {}, sql).ok(),
         Family::Sqlite => Parser::parse_sql(&SQLiteDialect {}, sql).ok(),
+        // 用户自带驱动的库：只按通用 SQL 解析
+        Family::Jdbc => Parser::parse_sql(&GenericDialect {}, sql).ok(),
         Family::Oracle | Family::Dameng | Family::SqlServer | Family::Informix => None,
     };
     let (has_where, objects) = match parsed.as_deref() {

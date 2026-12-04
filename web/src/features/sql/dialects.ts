@@ -32,6 +32,8 @@ export function sqlDialect(driver: DriverId, variant?: string | null, compat?: C
     case 'informix':
     // SQLite 的写法（双引号名字、LIMIT、||）与 PG 接近
     case 'sqlite':
+    // 通用 JDBC：标准 SQL，按 PG 宽松检查
+    case 'jdbc':
       return { dialect: 'postgres', strict: false, grammar: 'PostgreSQL' }
   }
 }

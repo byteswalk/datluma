@@ -90,7 +90,7 @@ fn tablespace_queries(family: Family) -> &'static [&'static str] {
              FROM pg_tablespace ORDER BY spcname",
             "SELECT spcname AS name, NULL AS kind, NULL AS total, NULL AS used FROM pg_tablespace ORDER BY spcname",
         ],
-        Family::MySql | Family::SqlServer | Family::Sqlite | Family::Informix => &[],
+        Family::MySql | Family::SqlServer | Family::Sqlite | Family::Informix | Family::Jdbc => &[],
     }
 }
 

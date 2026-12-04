@@ -58,7 +58,12 @@ const INFORMIX_RESERVED: &[&str] = &[
 pub fn quote_ident(family: Family, name: &str) -> String {
     match family {
         Family::MySql => format!("`{}`", name.replace('`', "``")),
-        Family::Postgres | Family::Oracle | Family::Dameng | Family::Informix | Family::Sqlite => {
+        Family::Postgres
+        | Family::Oracle
+        | Family::Dameng
+        | Family::Informix
+        | Family::Sqlite
+        | Family::Jdbc => {
             format!("\"{}\"", name.replace('"', "\"\""))
         }
         Family::SqlServer => format!("[{}]", name.replace(']', "]]")),
@@ -76,7 +81,7 @@ pub fn placeholder(family: Family, index: usize) -> String {
     match family {
         Family::Postgres => format!("${index}"),
         Family::Oracle => format!(":{index}"),
-        Family::MySql | Family::Dameng | Family::Informix | Family::Sqlite => "?".to_string(),
+        Family::MySql | Family::Dameng | Family::Informix | Family::Sqlite | Family::Jdbc => "?".to_string(),
         Family::SqlServer => format!("@P{index}"),
     }
 }
@@ -85,9 +90,12 @@ pub fn placeholder(family: Family, index: usize) -> String {
 pub fn needs_quote(family: Family, name: &str) -> bool {
     let Some(first) = name.chars().next() else { return true };
     let first_ok = match family {
-        Family::MySql | Family::Postgres | Family::SqlServer | Family::Informix | Family::Sqlite => {
-            first.is_ascii_alphabetic() || first == '_'
-        }
+        Family::MySql
+        | Family::Postgres
+        | Family::SqlServer
+        | Family::Informix
+        | Family::Sqlite
+        | Family::Jdbc => first.is_ascii_alphabetic() || first == '_',
         Family::Oracle | Family::Dameng => first.is_ascii_alphabetic(),
     };
     if !first_ok {
@@ -102,6 +110,8 @@ pub fn needs_quote(family: Family, name: &str) -> bool {
         Family::MySql | Family::SqlServer | Family::Sqlite => true,
         Family::Postgres | Family::Informix => !name.chars().any(|c| c.is_ascii_uppercase()),
         Family::Oracle | Family::Dameng => !name.chars().any(|c| c.is_ascii_lowercase()),
+        // 不知道库怎样折叠大小写：总是加引号，按元数据里的原样引用
+        Family::Jdbc => false,
     };
     !case_ok || is_reserved(family, &name.to_ascii_uppercase())
 }

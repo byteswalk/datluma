@@ -21,6 +21,8 @@ import {
   emptyForm,
   fromProfile,
   isFileDb,
+  isGenericJdbc,
+  isHostless,
   needsCredentials,
   pickedFile,
   serverText,
@@ -110,6 +112,8 @@ export default function ConnectionDialog() {
   // SQLite 只在能打开本机文件时（桌面版）出现在产品列表里
   const { data: drivers } = useQuery({ queryKey: ['drivers'], queryFn: () => api.drivers(), enabled: connectionDialog !== null })
   const sqliteReady = drivers?.some((d) => d.id === 'sqlite' && d.available) ?? false
+  // 通用 JDBC 同样要加载本机的 jar
+  const jdbcReady = drivers?.some((d) => d.id === 'jdbc' && d.available) ?? false
 
   useEffect(() => {
     setErrors({})
@@ -236,7 +240,66 @@ export default function ConnectionDialog() {
     </>
   )
 
-  const general = isFileDb(form.driver) ? fileGeneral : (
+  const pickJarDir = async () => {
+    const dir = await desktop?.folderDialog()
+    if (dir) set('jdbcDir', dir)
+  }
+
+  const credentials = (
+    <>
+      <Field label={t('connections.general.user')} error={errors.user}>
+        <Input value={form.user} onChange={(e) => set('user', e.target.value)} autoComplete="off" />
+      </Field>
+      <Field label={t('connections.general.password')}>
+        <Input.Password
+          value={form.password}
+          onChange={(e) => set('password', e.target.value)}
+          autoComplete="new-password"
+          placeholder={editingId ? t('connections.general.passwordKeepPlaceholder') : undefined}
+        />
+        <Checkbox checked={form.savePassword} onChange={(e) => set('savePassword', e.target.checked)} style={{ marginTop: 4 }}>
+          {t('connections.general.savePassword')}
+        </Checkbox>
+      </Field>
+    </>
+  )
+
+  const environment = (
+    <Field label={t('connections.general.environment')} error={errors.environment}>
+      <Radio.Group
+        optionType="button"
+        value={form.environment}
+        onChange={(e) => set('environment', e.target.value)}
+        options={ENVS.map((value) => ({ value, label: t(`connections.env.${value}`) }))}
+      />
+    </Field>
+  )
+
+  // 通用 JDBC：URL、驱动类、jar 目录都由用户给出
+  const jdbcGeneral = (
+    <>
+      <Field label={t('connections.general.name')} error={errors.name}>
+        <Input value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="h2-local" />
+      </Field>
+      <Field label="JDBC URL" error={errors.jdbcUrl}>
+        <Input value={form.jdbcUrl} onChange={(e) => set('jdbcUrl', e.target.value)} placeholder="jdbc:h2:tcp://localhost/~/test" />
+      </Field>
+      <Field label={t('connections.jdbc.driverClass')} error={errors.driverClass}>
+        <Input value={form.driverClass} onChange={(e) => set('driverClass', e.target.value)} placeholder="org.h2.Driver" />
+      </Field>
+      <Field label={t('connections.jdbc.dir')} error={errors.jdbcDir}>
+        <Space.Compact style={{ width: '100%' }}>
+          <Input value={form.jdbcDir} onChange={(e) => set('jdbcDir', e.target.value)} placeholder={t('connections.jdbc.dirPlaceholder')} />
+          {desktop && <Button onClick={() => void pickJarDir()}>{t('connections.sqlite.choose')}</Button>}
+        </Space.Compact>
+      </Field>
+      {credentials}
+      {environment}
+      <div className="muted">{t('connections.jdbc.scope')}</div>
+    </>
+  )
+
+  const general = isFileDb(form.driver) ? fileGeneral : isGenericJdbc(form.driver) ? jdbcGeneral : (
     <>
       {/* 型号放在最前：8s 缺驱动时下面的提示很长 */}
       {isGbase(form.product) && (
@@ -582,7 +645,7 @@ export default function ConnectionDialog() {
           {PRODUCT_GROUPS.map((g) => (
             <div key={g.key}>
               <div className="product-group">{t(`connections.dialog.group.${g.key}`)}</div>
-              {g.products.map(product).filter((p) => p.id !== 'sqlite' || sqliteReady || form.product === 'sqlite').map((p) => (
+              {g.products.map(product).filter((p) => (p.id !== 'sqlite' || sqliteReady || form.product === 'sqlite') && (p.id !== 'jdbc' || jdbcReady || form.product === 'jdbc')).map((p) => (
                 <div
                   key={p.id}
                   className="row"
@@ -610,12 +673,12 @@ export default function ConnectionDialog() {
           <Tabs
             size="small"
             // 停在 SSL/TLS 页时换成本地文件库，这一页没有了，回到常规页（文件路径在那里）
-            activeKey={(tab === 'tls' || tab === 'ssh') && isFileDb(form.driver) ? 'general' : tab}
+            activeKey={(tab === 'tls' || tab === 'ssh') && isHostless(form.driver) ? 'general' : tab}
             onChange={setTab}
             items={[
               { key: 'general', label: t('connections.dialog.tabGeneral'), children: general },
               // 本地文件库没有网络连接，不显示 SSL/TLS 页
-              ...(isFileDb(form.driver)
+              ...(isHostless(form.driver)
                 ? []
                 : [
                     { key: 'tls', label: 'SSL/TLS', children: tls },

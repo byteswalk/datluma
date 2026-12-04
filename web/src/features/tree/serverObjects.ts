@@ -20,9 +20,9 @@ export function namespaceCaps(driver: DriverId | undefined, variant: string | nu
   }
 }
 
-/** 连接下有没有"服务器对象"（用户、角色）：SQLite 没有账号。 */
+/** 连接下有没有"服务器对象"（用户、角色）：SQLite 没有账号，通用 JDBC 不管账号。 */
 export function hasServerObjects(driver: DriverId | undefined): boolean {
-  return driver !== undefined && driver !== 'sqlite'
+  return driver !== undefined && driver !== 'sqlite' && driver !== 'jdbc'
 }
 
 /** 有没有表空间：Oracle、达梦、PG 系有；OceanBase 的 Oracle 租户只列名字，也算。 */
