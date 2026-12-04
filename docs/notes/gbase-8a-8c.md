@@ -51,7 +51,8 @@
 2. 容器里没有 systemd：`/usr/bin/systemctl` 换成脚本（原文件在 `systemctl.real`），按 unit 文件后台起 `ExecStart`，status 用 pid 文件，并像 systemd 一样输出 `Active: active (running)`、找不到 unit 时退出码 4。`EnvironmentFile` 里 `KEY = "v"` 这种带空格的写法要自己转成 export（etcd 的配置就是这样，读不到 `ETCD_ENABLE_V2` 时 gha 用的 v2 接口全 404）。
 3. 安装包放 `/home/gbase/gbase_package`（B10 内包本身也要在，不能只放解开的文件），改写 `gbase.yml`，`gha_preinstall -i A -f gbase.yml` 检查后 `gha_ctl install -c gbase -p /home/gbase/gbase_package`（`-p` 是目录）。状态 `gha_ctl monitor all -l http://172.30.0.13:2379`。
 4. 宿主盘超过 85% 时 gha 把集群切成只读（`default_transaction_read_only=on`）；106 当时 88%，用 `gha_ctl set gha -p read_only_threshold=95 -l http://172.30.0.13:2379 -c gbase` 调到 95。
-5. 库 `datluma_test_pg`（PG）、`datluma_test`（A），用户 `datluma`（口令同单机 8c，连接串里是 URL 编码过的）；CN 的 `pg_hba.conf` 加 `host all all 0.0.0.0/0 md5`。连接串 `DATLUMA_TEST_GBASE8C_MPP_URL`、`DATLUMA_TEST_GBASE8C_MPP_A_URL`。
+5. 起停：`docker start gbase8c-mpp` 后 `docker exec gbase8c-mpp /root/start8c-mpp.sh`（起 sshd、etcd、gha 服务和代理，再 `gha_ctl start all`）；停之前先 `docker exec gbase8c-mpp /root/stop8c-mpp.sh`（等 gha 选出主再 `gha_ctl stop all`，等实例退出后停服务）。代用的 systemctl 照 `Restart=always` 循环重启（不然 gha_server 退出后没人拉起，`gha_ctl` 报 No leader for ha server），每个服务单独一个进程组。PID 1 是 `sleep`，退出的 gbased 会留成僵尸进程，不影响。
+6. 库 `datluma_test_pg`（PG）、`datluma_test`（A），用户 `datluma`（口令同单机 8c，连接串里是 URL 编码过的）；CN 的 `pg_hba.conf` 加 `host all all 0.0.0.0/0 md5`。连接串 `DATLUMA_TEST_GBASE8C_MPP_URL`、`DATLUMA_TEST_GBASE8C_MPP_A_URL`。
 
 分布方式：`HASH(列…)`、`REPLICATION`、`RANGE(列)`／`LIST(列)` 带 SLICE（写明 DATANODE）；`MODULO`、`ROUNDROBIN` 不支持。不写时按第一列哈希。分布信息在 `pgxc_class`（`pclocatortype` H/R/G/L、`pcattnum`），`pg_get_tabledef` 读回带 `DISTRIBUTE BY … TO GROUP default_nodegroup`。
 
