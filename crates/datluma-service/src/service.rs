@@ -38,6 +38,8 @@ pub struct Service {
     pub models: ModelStore,
     /// 迁移记录（M5b）。
     pub migrations: MigrationRecords,
+    /// 数据比对的结果，同步时取用。
+    pub(crate) data_diffs: crate::datacompare::DataDiffs,
     pub(crate) history: HistoryLog,
     credentials: Arc<dyn CredentialSource>,
     profiles: Arc<dyn ProfileSource>,
@@ -106,6 +108,7 @@ impl Service {
             tasks: TaskManager::default(),
             models: ModelStore::default(),
             migrations: MigrationRecords::default(),
+            data_diffs: Default::default(),
             history,
             store,
             secrets,

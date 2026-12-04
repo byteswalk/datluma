@@ -100,7 +100,9 @@
     "saveAs": "Save As…",
     "sync": "Sync to Target…",
     "copied": "Copied",
-    "saved": "Saved"
+    "saved": "Saved",
+    "modeStructure": "Structure",
+    "modeData": "Data"
   },
   "sync": {
     "title": "Sync to Target",
@@ -113,5 +115,33 @@
     "writeFile": "Write {{name}}",
     "done": "Sync finished",
     "written": "Written to the model"
+  },
+  "dataCompare": {
+    "run": "Compare data",
+    "hint": "Pick a connection and schema on both sides, then click Compare data. Tables with the same name are compared by primary key; tables without one are skipped.",
+    "databaseOnly": "Data comparison needs a connection on both sides",
+    "keyNote": "Compared by primary key; columns on one side only are ignored",
+    "progress": "{{done}}/{{total}} tables compared, {{rows}} rows read",
+    "summary": "{{changed}} of {{total}} tables differ",
+    "table": "Table",
+    "sourceRows": "Source rows",
+    "targetRows": "Target rows",
+    "inserts": "Insert",
+    "updates": "Update",
+    "deletes": "Delete",
+    "note": "Note",
+    "ignored": "Not compared: {{columns}}",
+    "selected": "{{count}} tables selected",
+    "moreSamples": "Only the first 20 are listed",
+    "kind": {
+      "insert": "Insert",
+      "update": "Update",
+      "delete": "Delete"
+    },
+    "syncTitle": "Sync data to target",
+    "transactional": "{{count}} statements, run in one transaction and rolled back on failure.",
+    "autocommit": "{{count}} statements, committed one by one (GBase 8a cannot roll back).",
+    "truncated": "Showing the first {{shown}} of {{total}}; all of them will run.",
+    "synced": "Synced, {{count}} statements run"
   }
 }

@@ -9,8 +9,9 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use datluma_core::{Error, msg};
 use datluma_service::{
-    BackupRequest, BackupTools, FakeColumn, FakePreview, FakeRequest, FileOptions, FilePreview, FileSource,
-    ImportRequest, NewTable, RestoreRequest, SqlFileRequest, TaskStatus, UploadInfo,
+    BackupRequest, BackupTools, DataCompareRequest, DataCompareResult, DataSyncPreview, DataSyncRequest,
+    FakeColumn, FakePreview, FakeRequest, FileOptions, FilePreview, FileSource, ImportRequest, NewTable,
+    RestoreRequest, SqlFileRequest, TaskStatus, UploadInfo,
 };
 use futures::StreamExt;
 use serde::Deserialize;
@@ -247,5 +248,36 @@ pub async fn restore(
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     local_only(&s)?;
     let id = s.service.start_restore(req, s.config.local_files).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+}
+
+/// 开始数据比对（任务）。
+pub async fn data_compare(
+    State(s): State<AppState>,
+    Json(req): Json<DataCompareRequest>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let id = s.service.start_data_compare(req).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+}
+
+pub async fn data_compare_result(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<DataCompareResult>> {
+    Ok(Json(s.service.data_compare_result(&id)?))
+}
+
+pub async fn data_sync_preview(
+    State(s): State<AppState>,
+    Json(req): Json<DataSyncRequest>,
+) -> ApiResult<Json<DataSyncPreview>> {
+    Ok(Json(s.service.preview_data_sync(&req).await?))
+}
+
+pub async fn data_sync(
+    State(s): State<AppState>,
+    Json(req): Json<DataSyncRequest>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let id = s.service.start_data_sync(req).await?;
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }

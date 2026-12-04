@@ -6,7 +6,7 @@ mod copy;
 mod record;
 mod report;
 mod run;
-mod values;
+pub(crate) mod values;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};

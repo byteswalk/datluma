@@ -78,6 +78,30 @@ impl TableRead<'_> {
         d.paginate(&format!("{base} ORDER BY {order}"), 0, limit)
     }
 
+    /// 按一批主键取行（数据比对）：`(k1 = ? AND k2 = ?) OR …`，不带过滤条件。参数是各行主键值依次展开
+    /// （见 `keys_params`），`keys` 决定 PG 的类型转换。
+    pub fn rows_by_keys(&self, d: &Dialect, keys: &[Vec<Value>]) -> String {
+        let mut n = 0;
+        let ors = keys
+            .iter()
+            .map(|row| {
+                let ands = self
+                    .key
+                    .iter()
+                    .zip(row)
+                    .map(|(k, v)| {
+                        n += 1;
+                        format!("{} = {}", d.ident(k), placeholder(d, n, v))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" AND ");
+                format!("({ands})")
+            })
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        format!("{} WHERE {ors}", self.base(d))
+    }
+
     /// 按主键取一行（抽样比对时读目标），不带过滤条件。`key` 为参数（决定 PG 的类型转换）。
     pub fn row(&self, d: &Dialect, key: &[Value]) -> String {
         let cond = self
@@ -118,6 +142,11 @@ fn keyset(d: &Dialect, key: &[String], last: &[Value]) -> String {
         ors.push(format!("({})", ands.join(" AND ")));
     }
     ors.join(" OR ")
+}
+
+/// `rows_by_keys` 的参数。
+pub fn keys_params(keys: &[Vec<Value>]) -> Vec<Value> {
+    keys.iter().flatten().cloned().collect()
 }
 
 /// `keyset` 的参数：上次位置的主键值按占位符的顺序展开。
@@ -300,5 +329,18 @@ LIMIT 50 OFFSET 0"
             sequence_restart_sql(&pg, "app", &Sequence { name: "s".into(), ..seq }, "42").unwrap(),
             ["SELECT setval('app.s', 42, false)"]
         );
+    }
+
+    #[test]
+    fn rows_by_keys_matches_each_key_exactly() {
+        let (cols, key) = (s(&["a", "b", "c"]), s(&["a", "b"]));
+        let read = TableRead { schema: "app", table: "t", columns: &cols, key: &key, filter: Some("c > 1") };
+        let keys = vec![vec![Value::Int(1), Value::String("x".into())], vec![Value::Int(2), Value::String("y".into())]];
+        assert_eq!(
+            read.rows_by_keys(&d(Variant::Postgres), &keys),
+            "SELECT a, b, c FROM app.t WHERE (a = $1 AND b = $2) OR (a = $3 AND b = $4)"
+        );
+        assert_eq!(read.rows_by_keys(&d(Variant::MySql), &keys[..1]), "SELECT a, b, c FROM app.t WHERE (a = ? AND b = ?)");
+        assert_eq!(keys_params(&keys).len(), 4);
     }
 }

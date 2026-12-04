@@ -69,6 +69,60 @@ export function withCatalog<T extends { schema: string }>(x: T): T & { catalog?:
   return s.catalog === undefined ? x : { ...x, schema: s.schema, catalog: s.catalog }
 }
 
+/** 数据比对的一边：连接的一个 schema。 */
+export interface DataSide {
+  profile: string
+  schema: string
+}
+
+export interface DataCompareRequest {
+  source: DataSide
+  target: DataSide
+  /** 只比这些表（源表名）；为空时比两边同名的全部表。 */
+  tables: string[]
+}
+
+export interface RowSample {
+  kind: 'insert' | 'update' | 'delete'
+  key: string
+  columns: string[]
+}
+
+export interface TableDataDiff {
+  source: string
+  target: string
+  source_rows: number
+  target_rows: number
+  inserts: number
+  updates: number
+  deletes: number
+  note: string | null
+  syncable: boolean
+  ignored_columns: string[]
+  samples: RowSample[]
+}
+
+export interface DataCompareResult {
+  source: DataSide & { catalog?: string }
+  target: DataSide & { catalog?: string }
+  tables: TableDataDiff[]
+}
+
+export interface DataSyncRequest {
+  compare: string
+  tables: string[]
+}
+
+export interface DataSyncPreview {
+  statements: number
+  text: string
+  truncated: boolean
+  /** 在一个事务中执行（GBase 8a 逐条提交）。 */
+  transactional: boolean
+  denied: string | null
+  confirm: string[]
+}
+
 /** 比对的一边：连接一侧拆开合成的 schema。 */
 function compareSide(side: CompareSideRef): CompareSideRef {
   return side.kind === 'database' ? withCatalog(side) : side
@@ -965,7 +1019,7 @@ export interface MigrationPreview {
 
 export interface TaskStatus {
   id: string
-  kind: 'import' | 'sql_file' | 'design' | 'reverse' | 'sync' | 'document' | 'migrate' | 'lint' | 'backup' | 'restore'
+  kind: 'import' | 'sql_file' | 'design' | 'reverse' | 'sync' | 'document' | 'migrate' | 'lint' | 'backup' | 'restore' | 'data_compare'
   state: 'running' | 'confirm' | 'done' | 'failed' | 'cancelled'
   phase: 'preparing' | 'scanning' | 'creating' | 'clearing' | 'writing' | 'executing' | 'finished'
   progress: {
@@ -1895,6 +1949,19 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
       (await request<{ id: string }>('POST', `/migrations/${encodeURIComponent(id)}/resume`)).id,
     /** 放弃：删除迁移记录（不动目标库）。 */
     discardMigration: (id: string) => request<null>('DELETE', `/migrations/${encodeURIComponent(id)}`),
+    /** 开始数据比对，返回任务 id；任务结束后用 dataCompareResult 取结果。 */
+    startDataCompare: async (req: DataCompareRequest) =>
+      (
+        await request<{ id: string }>('POST', '/data-compare', {
+          ...req,
+          source: withCatalog(req.source),
+          target: withCatalog(req.target),
+        })
+      ).id,
+    dataCompareResult: (id: string) => request<DataCompareResult>('GET', `/data-compare/${encodeURIComponent(id)}`),
+    dataSyncPreview: (req: DataSyncRequest) => request<DataSyncPreview>('POST', '/data-compare/sync/preview', req),
+    startDataSync: async (req: DataSyncRequest) =>
+      (await request<{ id: string }>('POST', '/data-compare/sync', req)).id,
     syncPreview: (req: SyncRequest) =>
       request<SyncPreview>('POST', '/compare/preview', { ...req, compare: compareRequest(req.compare) }),
     /** 同步：目标是库时返回任务 id；目标是模型时已经写完，返回 null。 */

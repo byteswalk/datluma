@@ -2583,5 +2583,25 @@
   "backup.unsupported": {
     "zh-CN": "%{driver} 连接不支持备份恢复",
     "en": "Backup and restore are not supported for %{driver} connections"
+  },
+  "datacompare.not_found": {
+    "zh-CN": "比对结果不存在或已过期：%{id}，请重新比对",
+    "en": "Comparison result not found or expired: %{id}. Compare again."
+  },
+  "datacompare.no_key": {
+    "zh-CN": "没有主键，不能比对数据",
+    "en": "No primary key; data cannot be compared"
+  },
+  "datacompare.key_mismatch": {
+    "zh-CN": "两边的主键不一致，不能比对数据",
+    "en": "Primary keys differ between the two sides; data cannot be compared"
+  },
+  "datacompare.too_many": {
+    "zh-CN": "差异超过 %{max} 行，不能在这里同步，请改用数据迁移",
+    "en": "More than %{max} differing rows; use data migration instead of syncing here"
+  },
+  "datacompare.no_tables": {
+    "zh-CN": "两边没有同名的表",
+    "en": "No tables with matching names on both sides"
   }
 }

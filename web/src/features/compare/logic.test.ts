@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CompareResult, DesignForeignKey, DesignTableModel, TableDiff } from '../../shared/api'
-import { acceptSuggestion, compareLines, defaultSelection, dependencyIssues, EMPTY_RENAMES, tableText } from './logic'
+import type { CompareResult, DesignForeignKey, DesignTableModel, TableDataDiff, TableDiff } from '../../shared/api'
+import {
+  acceptSuggestion,
+  compareLines,
+  defaultSelection,
+  dependencyIssues,
+  EMPTY_RENAMES,
+  syncableTables,
+  tableText,
+} from './logic'
 
 const fk = (name: string, ref: string): DesignForeignKey => ({
   name,
@@ -83,5 +91,26 @@ describe('两边定义对照', () => {
     const r = acceptSuggestion(EMPTY_RENAMES, { table: null, source: 'clients', target: 'customers' })
     const r2 = acceptSuggestion(r, { table: 'orders', source: 'total', target: 'amount' })
     expect(r2).toEqual({ tables: { clients: 'customers' }, columns: { orders: { total: 'amount' } } })
+  })
+})
+
+describe('数据比对的默认勾选', () => {
+  const d = (source: string, n: Partial<TableDataDiff>): TableDataDiff => ({
+    source,
+    target: source,
+    source_rows: 0,
+    target_rows: 0,
+    inserts: 0,
+    updates: 0,
+    deletes: 0,
+    note: null,
+    syncable: true,
+    ignored_columns: [],
+    samples: [],
+    ...n,
+  })
+  it('只勾选有差异且能同步的表', () => {
+    const tables = [d('a', { inserts: 1 }), d('b', {}), d('c', { deletes: 2, syncable: false }), d('e', { updates: 3 })]
+    expect(syncableTables(tables)).toEqual(['a', 'e'])
   })
 })

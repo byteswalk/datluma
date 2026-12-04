@@ -6,6 +6,7 @@ mod cell;
 mod changes;
 mod compare;
 mod connimport;
+mod datacompare;
 mod design;
 /// 文档导出（M4c）。
 pub mod document;
@@ -48,6 +49,10 @@ pub use compare::{
     CompareRequest, CompareResult, CompareSideRef, ModelWriteInfo, SyncPreview, SyncRequest, SyncStarted,
 };
 pub use connimport::{ImportFile, ImportOutcome, PreviewRow};
+pub use datacompare::{
+    DataCompareRequest, DataCompareResult, DataSide, DataSyncPreview, DataSyncRequest, RowDiffKind,
+    RowSample, TableDataDiff,
+};
 pub use design::{
     DesignPreview, DesignRequest, DesignTable, DropTableRequest, PreviewStatement, RebuildInfo,
 };

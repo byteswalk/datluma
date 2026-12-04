@@ -4,7 +4,7 @@
 
 import { IconArrowsExchange, IconCopy, IconDeviceFloppy, IconFileCode, IconPlayerPlay, IconRefresh } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Checkbox, Empty, Select, Space, Spin, Tag, Tree } from 'antd'
+import { Alert, App, Button, Checkbox, Empty, Segmented, Select, Space, Spin, Tag, Tree } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -38,6 +38,7 @@ import {
   tableLabel,
   tableText,
 } from './logic'
+import DataCompare from './DataCompare'
 import SyncDialog from './SyncDialog'
 
 const DEFAULT_OPTIONS: CompareOptions = {
@@ -154,6 +155,7 @@ export default function CompareView({ tab, profiles }: { tab: QueryTab; profiles
   const [focus, setFocus] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  const [mode, setMode] = useState<'structure' | 'data'>('structure')
 
   const setSides = (source: CompareSide | null, tgt: CompareSide | null) => {
     useTabs.getState().setCompare(tab.id, { source, target: tgt })
@@ -265,10 +267,26 @@ export default function CompareView({ tab, profiles }: { tab: QueryTab; profiles
         <SidePicker key={`s-${tab.id}`} label={t('model.compare.source')} value={target.source} profiles={profiles} onChange={(s) => setSides(s, target.target)} />
         <Button size="small" type="text" title={t('model.compare.swap')} icon={<IconArrowsExchange size={16} />} onClick={() => setSides(target.target, target.source)} />
         <SidePicker key={`t-${tab.id}`} label={t('model.compare.target')} value={target.target} profiles={profiles} onChange={(s) => setSides(target.source, s)} />
-        <Button size="small" type="primary" icon={<IconRefresh size={16} />} loading={busy} disabled={!ready(target.source) || !ready(target.target)} onClick={() => void run()}>
-          {t('model.compare.run')}
-        </Button>
+        {mode === 'structure' && (
+          <Button size="small" type="primary" icon={<IconRefresh size={16} />} loading={busy} disabled={!ready(target.source) || !ready(target.target)} onClick={() => void run()}>
+            {t('model.compare.run')}
+          </Button>
+        )}
+        <span className="grow" />
+        <Segmented
+          size="small"
+          value={mode}
+          onChange={(v) => setMode(v as 'structure' | 'data')}
+          options={[
+            { value: 'structure', label: t('model.compare.modeStructure') },
+            { value: 'data', label: t('model.compare.modeData') },
+          ]}
+        />
       </div>
+      {mode === 'data' ? (
+        <DataCompare source={target.source} target={target.target} profiles={profiles} />
+      ) : (
+      <>
       <div className="row toolbar" style={{ gap: 12 }}>
         {option('ignore_comments')}
         {option('ignore_column_order')}
@@ -400,6 +418,8 @@ export default function CompareView({ tab, profiles }: { tab: QueryTab; profiles
             void run(renames, true)
           }}
         />
+      )}
+      </>
       )}
     </div>
   )

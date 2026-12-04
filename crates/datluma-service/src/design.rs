@@ -580,9 +580,17 @@ impl Run<'_> {
 
     /// 在新连接上依次执行各段。PG 家族在一个事务中执行；其他库失败时列出没有执行的语句。
     pub(crate) async fn execute(&self, parts: Vec<Part>, password: String) -> Result<()> {
+        self.execute_in(parts, password, self.dialect.design_transactional()).await
+    }
+
+    /// 数据同步：只有增删改，除 GBase 8a（不能回滚）外都在一个事务中执行。
+    pub(crate) async fn execute_data(&self, parts: Vec<Part>, password: String) -> Result<()> {
+        self.execute_in(parts, password, self.dialect.variant() != datluma_dialect::Variant::Gbase8a).await
+    }
+
+    async fn execute_in(&self, parts: Vec<Part>, password: String, transactional: bool) -> Result<()> {
         let (mut conn, _) = self.service.registry.connect(self.profile, password).await?;
         self.task.set_cancel(Some(conn.cancel_handle()))?;
-        let transactional = self.dialect.design_transactional();
         let outcome = async {
             if let Some(sql) = self.dialect.schema_switch_sql(self.schema) {
                 exec(&mut conn, &sql, &[]).await?;

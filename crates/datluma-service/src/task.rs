@@ -41,6 +41,8 @@ pub enum TaskKind {
     /// 用数据库自带工具备份、恢复。
     Backup,
     Restore,
+    /// 数据比对（同步用 Sync）。
+    DataCompare,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

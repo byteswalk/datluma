@@ -1,6 +1,7 @@
 // 比对标签的纯逻辑（M4a 设计文档第 7 节）：默认勾选、依赖提示、变更的摘要、两边定义的文本对照、采用推测的改名。
 
 import type {
+  TableDataDiff,
   CompareRenames,
   CompareResult,
   DesignTableModel,
@@ -133,3 +134,8 @@ export function acceptSuggestion(r: CompareRenames, s: RenameSuggestion): Compar
 }
 
 export const EMPTY_RENAMES: CompareRenames = { tables: {}, columns: {} }
+
+/** 数据比对：有差异、能同步的表（源表名），比对完默认全选。 */
+export function syncableTables(tables: TableDataDiff[]): string[] {
+  return tables.filter((d) => d.syncable && d.inserts + d.updates + d.deletes > 0).map((d) => d.source)
+}

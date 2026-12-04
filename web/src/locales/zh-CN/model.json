@@ -100,7 +100,9 @@
     "saveAs": "另存为…",
     "sync": "同步到目标…",
     "copied": "已复制",
-    "saved": "已保存"
+    "saved": "已保存",
+    "modeStructure": "结构",
+    "modeData": "数据"
   },
   "sync": {
     "title": "同步到目标",
@@ -113,5 +115,33 @@
     "writeFile": "写入 {{name}}",
     "done": "同步完成",
     "written": "已写回模型"
+  },
+  "dataCompare": {
+    "run": "比对数据",
+    "hint": "选好两边的连接和 schema 后点“比对数据”。按主键比对同名表，没有主键的表跳过。",
+    "databaseOnly": "数据比对只支持两边都是连接",
+    "keyNote": "按主键比对；只在一边的列不比对",
+    "progress": "已比 {{done}}/{{total}} 张表，读了 {{rows}} 行",
+    "summary": "{{changed}} 张表有差异，共 {{total}} 张",
+    "table": "表",
+    "sourceRows": "源行数",
+    "targetRows": "目标行数",
+    "inserts": "新增",
+    "updates": "修改",
+    "deletes": "删除",
+    "note": "说明",
+    "ignored": "不比对的列：{{columns}}",
+    "selected": "已选 {{count}} 张表",
+    "moreSamples": "只列出前 20 处",
+    "kind": {
+      "insert": "新增",
+      "update": "修改",
+      "delete": "删除"
+    },
+    "syncTitle": "同步数据到目标",
+    "transactional": "共 {{count}} 条语句，在一个事务中执行，失败时全部回滚。",
+    "autocommit": "共 {{count}} 条语句，逐条提交（GBase 8a 不能回滚）。",
+    "truncated": "只显示前 {{shown}} 条，共 {{total}} 条；执行时全部执行。",
+    "synced": "已同步，执行了 {{count}} 条语句"
   }
 }
