@@ -81,6 +81,35 @@ describe('执行器', () => {
     expect(api.openSession).toHaveBeenCalledTimes(1)
   })
 
+  it('连接慢时切 schema 和执行同时要会话，只打开一个', async () => {
+    const api = fakeApi() as ReturnType<typeof fakeApi> & { setSchema: ReturnType<typeof vi.fn> }
+    let connected!: () => void
+    api.openSession.mockImplementation(() => new Promise<SessionInfo>((ok) => (connected = () => ok(session))))
+    const order: string[] = []
+    api.setSchema = vi.fn(async (_id: number, schema: string) => {
+      await flush()
+      order.push('schema')
+      return { ...session, schema }
+    })
+    const send = vi.spyOn(FakeWs.prototype, 'send').mockImplementation(function (this: FakeWs, m: string) {
+      order.push('send')
+      this.sent.push(JSON.parse(m))
+    })
+    const r = new Runner(api, tabId)
+    const switched = r.setSchema('hr')
+    const ran = r.run('select 1', 0)
+    await flush()
+    connected()
+    await Promise.all([switched, ran])
+    expect(api.openSession).toHaveBeenCalledTimes(1)
+    expect(api.setSchema).toHaveBeenCalledWith(7, 'hr')
+    expect(FakeWs.last.sent[0]).toMatchObject({ sql: 'select 1' })
+    // 先切完 schema 再发语句
+    expect(order).toEqual(['schema', 'send'])
+    expect(rt(tabId).session?.schema).toBe('hr')
+    send.mockRestore()
+  })
+
   it('确认后从需要确认的那条语句接着执行', async () => {
     const r = new Runner(fakeApi(), tabId)
     const sql = 'insert into t values (1);\ndelete from t'

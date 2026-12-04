@@ -142,8 +142,20 @@ export class Runner {
     useRuntime.getState().patch(this.tabId, p)
   }
 
-  /** 会话和 WebSocket 都就绪后返回会话；服务重启过、会话已不存在时重新打开。 */
-  private async ensureSession(): Promise<SessionInfo> {
+  /** 正在打开的会话：连接慢时（如几秒才连上），标签打开和执行会同时要会话，只能开一个。 */
+  private opening: Promise<SessionInfo> | null = null
+  /** 最近一次会话级操作（切 schema、自动提交等）：执行前先等它做完，否则语句先到、操作撞上忙碌的会话。 */
+  private lastOp: Promise<unknown> = Promise.resolve()
+
+  /** 会话和 WebSocket 都就绪后返回会话；服务重启过、会话已不存在时重新打开。同时调用共用同一次打开。 */
+  private ensureSession(): Promise<SessionInfo> {
+    this.opening ??= this.openSession().finally(() => {
+      this.opening = null
+    })
+    return this.opening
+  }
+
+  private async openSession(): Promise<SessionInfo> {
     let session = this.rt().session
     if (session && this.socket) return session
     if (session) {
@@ -190,6 +202,7 @@ export class Runner {
     })
     try {
       await this.ensureSession()
+      await this.lastOp
       await this.send(submission)
     } catch (e) {
       this.patch({ running: false, error: message(e) })
@@ -298,9 +311,13 @@ export class Runner {
   }
 
   /** 会话级操作：需要时先打开会话，完成后更新会话信息。出错时抛给调用方显示。 */
-  private async sessionOp(f: (id: number) => Promise<SessionInfo>) {
-    const s = await this.ensureSession()
-    this.patch({ session: await f(s.id) })
+  private sessionOp(f: (id: number) => Promise<SessionInfo>): Promise<void> {
+    const op = (async () => {
+      const s = await this.ensureSession()
+      this.patch({ session: await f(s.id) })
+    })()
+    this.lastOp = op.catch(() => undefined)
+    return op
   }
 
   setAutocommit = (on: boolean) => this.sessionOp((id) => this.api.setAutocommit(id, on))
