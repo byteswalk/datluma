@@ -243,6 +243,9 @@ impl Dialect {
         if let Some(p) = &t.partition {
             out += &format!(" PARTITION BY {p}");
         }
+        if let Some(d) = t.distribution.as_deref().filter(|_| self.variant() == crate::Variant::Gbase8a) {
+            out += &format!(" {d}");
+        }
         out + ";\n"
     }
 
@@ -517,6 +520,7 @@ mod tests {
                 ),
             }],
             partition: None,
+            distribution: None,
         };
         assert_eq!(
             pg().table_ddl("public", &t).unwrap(),
@@ -648,6 +652,20 @@ EXEC sys.sp_addextendedproperty N'MS_Description', N'名称', N'SCHEMA', N'dbo',
             pg().table_ddl("s", &t).unwrap(),
             "CREATE TABLE s.m (\n    d date,\n    FOREIGN KEY (d) REFERENCES s.cal (d)\n) PARTITION BY RANGE (d);\n"
         );
+    }
+
+    #[test]
+    fn gbase8a_keeps_distribution_others_drop_it() {
+        let t = Table {
+            name: "d".into(),
+            columns: vec![col("k", "int")],
+            distribution: Some("DISTRIBUTED BY('k')".into()),
+            ..Default::default()
+        };
+        let g8 = Dialect::new(Variant::Gbase8a).table_ddl("s", &t).unwrap();
+        assert!(g8.contains(") DISTRIBUTED BY('k');"), "{g8}");
+        let my = Dialect::new(Variant::MySql).table_ddl("s", &t).unwrap();
+        assert!(!my.contains("DISTRIBUTED"), "{my}");
     }
 
     #[test]

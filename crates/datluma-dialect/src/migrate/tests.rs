@@ -421,6 +421,32 @@ fn mysql57_target_drops_checks_and_descending() {
     assert!(t.indexes[0].columns[0].descending);
 }
 
+/// GBase 8a 的分布方式：迁到 8a 原样带上，迁到别处给有损提示。
+#[test]
+fn gbase8a_distribution_kept_only_on_gbase8a() {
+    let t = Table {
+        name: "d".into(),
+        columns: vec![col("id", "int"), col("k", "int")],
+        distribution: Some("DISTRIBUTED BY('k')".into()),
+        ..Default::default()
+    };
+    let tables = vec![t];
+    let lossy = |draft: &MigrationDraft| {
+        draft
+            .notes
+            .iter()
+            .any(|n| n.level == NoteLevel::Lossy && n.message.render(Lang::En).contains("distribution"))
+    };
+    let draft =
+        migrate(&input(Variant::Gbase8a, Variant::Gbase8a, &tables, &[]), &MigrationSettings::default());
+    assert_eq!(draft.tables[0].target.distribution.as_deref(), Some("DISTRIBUTED BY('k')"));
+    assert!(!lossy(&draft));
+    let draft =
+        migrate(&input(Variant::Gbase8a, Variant::MySql, &tables, &[]), &MigrationSettings::default());
+    assert_eq!(draft.tables[0].target.distribution, None);
+    assert!(lossy(&draft));
+}
+
 #[test]
 fn kingbase_number_cast_becomes_numeric() {
     assert_eq!(kingbase_number_casts("(amount >= (0)::number)"), "(amount >= (0)::numeric)");

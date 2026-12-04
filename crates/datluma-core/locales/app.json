@@ -1368,6 +1368,10 @@
     "zh-CN": "目标库不支持降序索引，按升序建",
     "en": "The target does not support descending indexes; created as ascending"
   },
+  "migrate.distribution": {
+    "zh-CN": "分布方式没有迁移",
+    "en": "The distribution clause is not migrated"
+  },
   "migrate.existing_unchosen": {
     "zh-CN": "目标中已有这些表，请选择处理方式：%{tables}",
     "en": "These tables already exist in the target; choose what to do: %{tables}"

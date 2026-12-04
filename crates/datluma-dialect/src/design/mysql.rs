@@ -132,6 +132,9 @@ impl Dialect {
             self.qualified(Some(schema), &t.name),
             items.join(",\n    ")
         );
+        if let Some(d) = t.distribution.as_deref().filter(|_| self.variant() == Variant::Gbase8a) {
+            sql += &format!(" {d}");
+        }
         if let Some(c) = text(&t.comment) {
             sql += &format!(" COMMENT = {}", self.text_literal(c)?);
         }

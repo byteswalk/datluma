@@ -445,6 +445,14 @@ impl Context<'_> {
         if t.partition.is_some() {
             n.push(None, None, NoteLevel::Lossy, msg!("migrate.partition"));
         }
+        // 8a 到 8a 且列名都没变时原样带上分布方式，否则只提示
+        if t.distribution.is_some() {
+            if self.same_product() && t.columns.iter().all(|c| cols.get(&c.name) == Some(&c.name)) {
+                target.distribution = t.distribution.clone();
+            } else {
+                n.push(None, None, NoteLevel::Lossy, msg!("migrate.distribution"));
+            }
+        }
         // 主键列在各库都不可空；SQLite 的非 rowid 主键在目录里报可空，迁出去时改正
         if let Some(pk) = &target.primary_key {
             let keys = pk.columns.clone();

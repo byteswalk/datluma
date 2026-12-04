@@ -170,6 +170,8 @@ struct TableFile {
     indexes: Vec<IndexFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     partition: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    distribution: Option<String>,
     #[serde(flatten)]
     extra: Extra,
 }
@@ -267,6 +269,7 @@ fn to_file(t: &ModelTable) -> TableFile {
             })
             .collect(),
         partition: tab.partition.clone(),
+        distribution: tab.distribution.clone(),
         logical_keys: t.logical_keys.clone(),
         extra: t.extra.clone(),
     }
@@ -341,6 +344,7 @@ fn from_file(f: TableFile, d: &Dialect) -> ModelTable {
             .collect(),
         triggers: vec![],
         partition: f.partition,
+        distribution: f.distribution,
     };
     ModelTable { table, logical_keys: f.logical_keys, extra: f.extra, column_extra }
 }

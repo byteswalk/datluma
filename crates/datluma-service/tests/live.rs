@@ -3059,6 +3059,45 @@ async fn gbase8a_browse() {
     assert!(ddl.contains("REPLICATED"), "{ddl}");
     eprintln!("{ddl}");
 
+    // 分布方式读进表结构，同步到另一个 8a 库时建表原样带上
+    let dist = |ts: Vec<datluma_core::schema::Table>| {
+        ts.into_iter().map(|t| (t.name, t.distribution)).collect::<Vec<_>>()
+    };
+    let mine = dist(s.metadata.tables(&profile, sc, None).await.unwrap());
+    assert!(mine.contains(&("g8_t".into(), Some("DISTRIBUTED BY('k')".into()))), "{mine:?}");
+    assert!(mine.contains(&("g8_r".into(), Some("REPLICATED".into()))), "{mine:?}");
+    let other = format!("{sc}_g8b");
+    live.run(id, &format!("DROP DATABASE IF EXISTS {other}")).await;
+    live.run(id, &format!("CREATE DATABASE {other}")).await;
+    let side = |schema: &str| CompareSideRef::Database {
+        profile: live.profile_id.clone(),
+        catalog: live.catalog(),
+        schema: schema.into(),
+    };
+    let compare = CompareRequest {
+        source: side(sc),
+        target: side(&other),
+        options: CompareOptions::default(),
+        renames: CompareRenames::default(),
+    };
+    let r = s.compare(&compare).await.unwrap();
+    let selected: BTreeSet<u32> = r
+        .diff
+        .tables
+        .iter()
+        .filter(|t| matches!(t.source.as_deref(), Some("g8_t" | "g8_r")))
+        .flat_map(|t| t.items.iter().map(|i| i.id))
+        .collect();
+    let sync = SyncRequest { compare, selected, fingerprint: None };
+    let p = s.preview_sync(&sync).await.unwrap();
+    assert!(p.text.contains("DISTRIBUTED BY('k')") && p.text.contains("REPLICATED"), "{}", p.text);
+    let st = wait_task(s, &s.start_sync(sync).await.unwrap().task.unwrap()).await;
+    assert_eq!(st.state, TaskState::Done, "{st:?}\n{}", p.text);
+    let theirs = dist(s.metadata.tables(&profile, &other, None).await.unwrap());
+    assert!(theirs.contains(&("g8_t".into(), Some("DISTRIBUTED BY('k')".into()))), "{theirs:?}");
+    assert!(theirs.contains(&("g8_r".into(), Some("REPLICATED".into()))), "{theirs:?}");
+    live.run(id, &format!("DROP DATABASE {other}")).await;
+
     for sql in ["DROP VIEW g8_v", "DROP PROCEDURE g8_p", "DROP TABLE g8_t", "DROP TABLE g8_r"] {
         live.run(id, sql).await;
     }

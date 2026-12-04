@@ -113,6 +113,7 @@ const COLUMN_COLS: [&str; 9] = [
 
 /// 组装表明细。只组装 `tables` 结果里出现的表；`columns` 里视图的列会被忽略。
 pub fn tables(d: &Dialect, rows: &TableRows) -> Result<Vec<Table>> {
+    // distribution 只有 GBase 8a 的模板给，其他库读出来是 None
     rows.tables.require("tables", &["name", "comment", "partition"])?;
     rows.columns.require("columns", &COLUMN_COLS)?;
     rows.keys.require(
@@ -152,6 +153,7 @@ pub fn tables(d: &Dialect, rows: &TableRows) -> Result<Vec<Table>> {
             let mut table = Table {
                 comment: t.text("comment"),
                 partition: t.text("partition"),
+                distribution: t.text("distribution"),
                 columns: columns.get(&name).unwrap_or(&none).iter().map(|r| column(d, r)).collect(),
                 ..Default::default()
             };

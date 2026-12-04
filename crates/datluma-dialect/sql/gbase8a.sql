@@ -8,6 +8,34 @@ SELECT s.SCHEMA_NAME AS name,
 FROM information_schema.SCHEMATA s
 ORDER BY s.SCHEMA_NAME
 
+-- [tables]
+-- Same as the MySQL template plus the distribution clause from gbase.table_distribution:
+-- REPLICATED, DISTRIBUTED BY('a','b') from hash_column "a,b", or NULL for random distribution.
+SELECT t.TABLE_NAME AS name,
+       NULLIF(t.TABLE_COMMENT, '') AS comment,
+       CASE WHEN t.CREATE_OPTIONS LIKE '%partitioned%' THEN
+         (SELECT CONCAT(p.PARTITION_METHOD, ' (', COALESCE(p.PARTITION_EXPRESSION, ''), ')')
+            FROM information_schema.PARTITIONS p
+           WHERE p.TABLE_SCHEMA = t.TABLE_SCHEMA AND p.TABLE_NAME = t.TABLE_NAME
+           ORDER BY p.PARTITION_ORDINAL_POSITION LIMIT 1)
+       END AS `partition`,
+       CASE WHEN d.isReplicate = 'YES' THEN 'REPLICATED'
+            WHEN d.hash_column IS NOT NULL AND d.hash_column <> '' THEN
+              CONCAT('DISTRIBUTED BY(''', REPLACE(d.hash_column, ',', ''','''), ''')')
+       END AS distribution
+FROM information_schema.TABLES t
+LEFT JOIN gbase.table_distribution d ON d.dbName = t.TABLE_SCHEMA AND d.tbName = t.TABLE_NAME
+WHERE t.TABLE_SCHEMA = {{ bind("schema") }}
+  AND t.TABLE_TYPE = 'BASE TABLE'
+{% if table %}
+  AND t.TABLE_NAME = {{ bind("table") }}
+{% endif %}
+{% if filter %}
+  AND (UPPER(t.TABLE_NAME) LIKE UPPER({{ bind("filter") }}) ESCAPE '!'
+       OR UPPER(COALESCE(t.TABLE_COMMENT, '')) LIKE UPPER({{ bind("filter") }}) ESCAPE '!')
+{% endif %}
+ORDER BY t.TABLE_NAME
+
 -- [routines]
 -- Names come back blank-padded to 64 characters (the default sql_mode has PAD_CHAR_TO_FULL_LENGTH).
 SELECT TRIM(r.ROUTINE_NAME) AS name, r.ROUTINE_TYPE AS kind, NULLIF(TRIM(r.ROUTINE_COMMENT), '') AS comment

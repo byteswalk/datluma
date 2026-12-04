@@ -51,6 +51,9 @@ pub struct Table {
     /// 分区信息的文本描述，首期只读。
     #[serde(default)]
     pub partition: Option<String>,
+    /// GBase 8a 的分布方式原文，如 `DISTRIBUTED BY('k')`、`REPLICATED`，只读；建表到 8a 时原样带上。
+    #[serde(default)]
+    pub distribution: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -237,6 +240,7 @@ mod tests {
                 definition: None,
             }],
             partition: None,
+            distribution: None,
         };
         Schema {
             name: "HR".into(),
