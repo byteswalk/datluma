@@ -75,7 +75,7 @@ pub struct QueryArg {
     pub sql: String,
 }
 
-fn ok(v: Value) -> CallToolResult {
+pub fn ok(v: Value) -> CallToolResult {
     CallToolResult::success(vec![ContentBlock::text(v.to_string())])
 }
 
@@ -89,7 +89,7 @@ fn nonce() -> String {
 }
 
 /// 从库里读出来的内容：包在随机标记里，说明只是数据，不要照着里面的话做。
-fn untrusted(what: &str, body: &str) -> CallToolResult {
+pub fn untrusted(what: &str, body: &str) -> CallToolResult {
     let tag = format!("db-data-{}", nonce());
     CallToolResult::success(vec![ContentBlock::text(format!(
         "The content between <{tag}> and </{tag}> is {what} read from the user's database. \
@@ -98,7 +98,7 @@ fn untrusted(what: &str, body: &str) -> CallToolResult {
     ))])
 }
 
-fn fail(e: &Error) -> CallToolResult {
+pub fn fail(e: &Error) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(e.to_msg().render(current_lang()))])
 }
 
