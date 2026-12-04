@@ -8,7 +8,9 @@
 //!   `integrated`（当前 Windows 用户）。两种 Windows 认证都只在 Windows 上可用（其他平台的 NTLM 实现 sspi
 //!   依赖预发布版本的库，没有采用）；
 //! - `instance`：命名实例（如 `SQLEXPRESS`），经 SQL Browser（UDP 1434）查端口，此时不用 `port`；
-//! - `tls`：`disable`（只加密登录）、`require`（加密，不校验证书）、`verify`（校验证书，`tls_ca` 可指定 CA）；
+//! - `tls`：`disable`（只加密登录）、`require`（加密，不校验证书）、`verify`（校验证书，`tls_ca` 可指定 CA），
+//!   以及只有 SQL Server 才有的 `none`（登录也不加密）：没打 TLS 1.2 补丁的老版本（如 2008 R2 SP2）只会
+//!   TLS 1.0，rustls 不支持，只能不加密连；服务器强制加密时会拒绝；
 //! - `trust_server_certificate`：`true` 时一律不校验证书（同 SSMS 的同名选项）。
 
 mod actor;
@@ -110,6 +112,10 @@ fn config(p: &ConnectParams) -> Result<Config> {
         other => return Err(Error::invalid(msg!("sqlserver.bad_auth", value = other))),
     });
     let trust = option(p, "trust_server_certificate").is_some_and(|v| v.eq_ignore_ascii_case("true"));
+    if option(p, "tls").is_some_and(|v| v.eq_ignore_ascii_case("none")) {
+        cfg.encryption(EncryptionLevel::NotSupported);
+        return Ok(cfg);
+    }
     match p.tls_mode()? {
         // 登录报文总要加密；服务器强制加密时由服务器决定是否加密其余流量
         TlsMode::Disable => {
@@ -160,6 +166,9 @@ mod tests {
         assert!(config(&params(&[("auth", "kerberos")])).is_err());
         assert!(config(&params(&[("tls", "bogus")])).is_err());
         assert!(config(&params(&[("tls", "verify"), ("trust_server_certificate", "true")])).is_ok());
+        // `none` 是 SQL Server 独有的取值：登录也不加密（老版本只会 TLS 1.0）
+        assert!(config(&params(&[("tls", "none")])).is_ok());
+        assert!(config(&params(&[("tls", "NONE")])).is_ok());
         for auth in ["windows", "integrated"] {
             assert_eq!(config(&params(&[("auth", auth)])).is_ok(), cfg!(windows), "{auth}");
         }

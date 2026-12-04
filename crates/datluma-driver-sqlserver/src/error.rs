@@ -1,4 +1,4 @@
-use datluma_core::{Error, Msg, char_position};
+use datluma_core::{Error, Msg, char_position, msg};
 use tiberius::error::Error as TdsError;
 
 /// 登录失败（密码错误、账号不存在或被禁用、无权访问默认库时也报这个）。
@@ -12,7 +12,12 @@ pub(crate) fn map_err(e: TdsError) -> Error {
             LOGIN_FAILED | CANNOT_OPEN_DATABASE => Error::Auth { message: Msg::raw(t.message()) },
             code => Error::Sql { code: code.to_string(), message: t.message().to_string(), position: None },
         },
-        TdsError::Io { .. } | TdsError::Tls(_) | TdsError::Routing { .. } => Error::connect(e.to_string()),
+        // TLS 握手失败多半是只会 TLS 1.0 的老版本（没打补丁的 2008 R2 等），提示改用“不加密”
+        TdsError::Tls(_) => Error::connect(msg!("sqlserver.tls_failed", error = e.to_string())),
+        TdsError::Io { ref message, .. } if message.contains("tls handshake") => {
+            Error::connect(msg!("sqlserver.tls_failed", error = e.to_string()))
+        }
+        TdsError::Io { .. } | TdsError::Routing { .. } => Error::connect(e.to_string()),
         other => Error::internal(other.to_string()),
     }
 }

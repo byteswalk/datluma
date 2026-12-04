@@ -5,7 +5,8 @@ import { t } from '../../shared/i18n'
 import { variantName } from '../editor/dialect'
 import { type ProductId, baseProduct, product, productLabel, productOf, productVariant } from './products'
 
-export type TlsMode = 'disable' | 'require' | 'verify'
+/** `none` 只有 SQL Server 有：登录也不加密，给只会 TLS 1.0 的老版本（没打补丁的 2008 R2 等）用。 */
+export type TlsMode = 'disable' | 'require' | 'verify' | 'none'
 
 /** SQL Server 的认证方式：SQL 账号、指定 Windows 账号、当前 Windows 用户（服务端进程的身份）。 */
 export type SqlServerAuth = 'sql' | 'windows' | 'integrated'
@@ -196,7 +197,8 @@ export function emptyForm(id: ProductId = 'mysql'): ConnectionForm {
 /** 换驱动时：端口还是上一个驱动的默认值，就换成新驱动的默认值；不支持 TLS 的驱动关掉 TLS。 */
 export function switchDriver(f: ConnectionForm, driver: DriverId): ConnectionForm {
   const port = f.port === DEFAULT_PORTS[f.driver] ? DEFAULT_PORTS[driver] : f.port
-  return { ...f, driver, port, tls: supportsTls(driver) ? f.tls : 'disable', tlsCa: supportsTls(driver) ? f.tlsCa : '' }
+  const tls = !supportsTls(driver) || (f.tls === 'none' && driver !== 'sqlserver') ? 'disable' : f.tls
+  return { ...f, driver, port, tls, tlsCa: supportsTls(driver) ? f.tlsCa : '' }
 }
 
 /** 换产品：驱动跟着换；端口还是上一个产品的默认值，就换成新产品的默认值。 */
@@ -214,7 +216,8 @@ export function fromProfile(p: Profile, hasPassword: boolean): ConnectionForm {
     .filter(([k]) => !KNOWN_OPTIONS.includes(k))
     .map(([k, v]) => `${k}=${v}`)
     .join('\n')
-  const tls = opts.tls === 'require' || opts.tls === 'verify' ? opts.tls : 'disable'
+  const tls: TlsMode =
+    opts.tls === 'require' || opts.tls === 'verify' || (opts.tls === 'none' && p.driver === 'sqlserver') ? opts.tls : 'disable'
   return {
     name: p.name,
     product: productOf(p.driver, p.product),

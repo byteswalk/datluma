@@ -2136,6 +2136,10 @@
     "zh-CN": "与 SQL Server 的连接已断开",
     "en": "The connection to SQL Server was lost"
   },
+  "sqlserver.tls_failed": {
+    "zh-CN": "TLS 握手失败：%{error}。服务器可能是只支持 TLS 1.0 的老版本（如没打 TLS 1.2 补丁的 SQL Server 2008 R2），可以把 TLS 模式改为“不加密”再试",
+    "en": "TLS handshake failed: %{error}. The server may be an old version that only supports TLS 1.0 (such as SQL Server 2008 R2 without the TLS 1.2 update); try setting the TLS mode to \"No encryption\""
+  },
   "sqlserver.windows_auth_only": {
     "zh-CN": "Windows 认证只能在 Windows 上使用",
     "en": "Windows authentication is only available on Windows"

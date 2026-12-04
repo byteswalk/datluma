@@ -196,6 +196,8 @@
     "disable": "关闭",
     "require": "加密（不校验证书）",
     "verify": "校验证书",
+    "none": "不加密",
+    "noneHint": "登录密码也不加密，只给只支持 TLS 1.0 的老版本用（如没打 TLS 1.2 补丁的 SQL Server 2008 R2）；服务器强制加密时连不上",
     "ca": "CA 证书",
     "caPlaceholder": "可选：额外信任的 CA 证书文件（绝对路径）",
     "unsupported": "{{driver}} 暂不支持在这里配置 TLS"

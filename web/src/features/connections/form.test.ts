@@ -69,6 +69,15 @@ describe('连接表单', () => {
     expect(o.options).toEqual({ sid: 'ORCL' })
   })
 
+  it('SQL Server 的“不加密”（tls=none）能存能读，换成别的驱动退回关闭', () => {
+    const f = { ...switchProduct(emptyForm(), 'sqlserver'), name: 'old', user: 'sa', tls: 'none' as const }
+    const input = toProfileInput(f)
+    expect(input.options).toMatchObject({ tls: 'none' })
+    expect(fromProfile({ id: 'x', ...input }, false).tls).toBe('none')
+    expect(fromProfile({ id: 'y', ...input, driver: 'postgres' }, false).tls).toBe('disable')
+    expect(switchProduct(f, 'postgres').tls).toBe('disable')
+  })
+
   it('SQL Server：认证方式、实例名、信任证书放进 options，当前 Windows 用户不要求用户名（M6a）', () => {
     const f = { ...switchProduct(emptyForm(), 'sqlserver'), name: 'ms', sqlAuth: 'windows' as const, user: 'HOST\\u', instance: 'SQLEXPRESS', trustCert: true, tls: 'require' as const }
     expect(f.port).toBe(1433)

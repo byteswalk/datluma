@@ -196,6 +196,8 @@
     "disable": "Disabled",
     "require": "Encrypt (no certificate check)",
     "verify": "Verify Certificate",
+    "none": "No encryption",
+    "noneHint": "The login password is not encrypted either. Only for old versions that support only TLS 1.0 (such as SQL Server 2008 R2 without the TLS 1.2 update); fails if the server forces encryption",
     "ca": "CA Certificate",
     "caPlaceholder": "Optional: additional trusted CA certificate file (absolute path)",
     "unsupported": "TLS cannot be configured here for {{driver}} yet"

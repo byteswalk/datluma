@@ -412,8 +412,14 @@ export default function ConnectionDialog() {
             { value: 'disable', label: t('connections.tls.disable') },
             { value: 'require', label: t('connections.tls.require') },
             { value: 'verify', label: t('connections.tls.verify') },
+            ...(form.driver === 'sqlserver' ? [{ value: 'none', label: t('connections.tls.none') }] : []),
           ]}
         />
+        {form.tls === 'none' && (
+          <div className="muted" style={{ marginTop: 4 }}>
+            {t('connections.tls.noneHint')}
+          </div>
+        )}
       </Field>
       {form.tls === 'verify' && (
         <Field label={t('connections.tls.ca')}>
