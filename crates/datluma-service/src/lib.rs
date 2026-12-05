@@ -61,7 +61,7 @@ pub use export::{
     EXPORT_LOB_LIMIT, ExportFormat, ExportManager, ExportOptions, ExportRequest, ExportSource, ExportState,
     ExportStatus, ExportWarnings, MAX_RUNNING_EXPORTS,
 };
-pub use fakedata::{FakeColumn, FakePreview, FakeRequest, Generator};
+pub use fakedata::{AiFakeColumn, FakeColumn, FakePreview, FakeRequest, Generator};
 pub use favorite::{Favorite, FavoriteKind, FavoriteMove, FavoritePatch, NewFavorite};
 pub use history::{
     DEFAULT_HISTORY_LIMIT, HISTORY_ENABLED_SETTING, HISTORY_LIMIT_SETTING, HistoryItem, HistoryLog,

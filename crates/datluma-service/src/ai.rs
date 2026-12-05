@@ -51,6 +51,8 @@ pub enum AiTask {
     Review,
     /// 找出可能是敏感信息的列（审计版敏感列管理，管理员确认后才生效）。
     Sensitive,
+    /// 测试数据：按表结构建议每列的生成方式（只发结构）。
+    TestData,
 }
 
 /// 要转换的对象（结构迁移里没迁的视图、过程、触发器等）。
@@ -144,6 +146,9 @@ pub struct AskResponse {
     pub comments: Vec<TableComments>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sensitive: Vec<SensitiveColumn>,
+    /// `test_data`：建议的生成方式。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fake: Vec<crate::fakedata::AiFakeColumn>,
     /// 实际发给模型的内容（界面上“查看发送内容”）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sent: Option<SentPrompt>,
@@ -342,6 +347,9 @@ impl Service {
             AiTask::Sensitive => {
                 return self.ai_sensitive(access, &profile, &db, &schema, &req.tables, lang).await;
             }
+            AiTask::TestData => {
+                return self.ai_test_data(access, &profile, &db, &schema, &req, lang).await;
+            }
             AiTask::Review => {
                 let sql = need(&req.sql)?;
                 let ctx = self.referenced_context(&profile, &schema, sql, true).await?;
@@ -454,7 +462,7 @@ Statements:
         let text = datluma_ai::complete(access.config, access.key, &prompt, access.allow_cli).await?;
         let comments = parse_comments(&text, &wanted)?;
         let sent = Some(SentPrompt { system: prompt.system, user: prompt.user });
-        Ok(AskResponse { text, sql: None, comments, sensitive: Vec::new(), sent })
+        Ok(AskResponse { text, comments, sent, ..Default::default() })
     }
 
     /// 按列名、类型和注释找出可能敏感的列（只发结构，不读数据）。
@@ -491,7 +499,57 @@ Statements:
             datluma_ai::complete(access.config, access.key, &Prompt { system, user: ctx }, access.allow_cli)
                 .await?;
         let sensitive = parse_sensitive(&text, &wanted)?;
-        Ok(AskResponse { text, sql: None, comments: Vec::new(), sensitive, sent: None })
+        Ok(AskResponse { text, sensitive, ..Default::default() })
+    }
+
+    /// 测试数据：按表结构建议每列的生成方式（只发结构，不读数据）。
+    async fn ai_test_data(
+        &self,
+        access: &AiAccess<'_>,
+        profile: &Profile,
+        db: &str,
+        schema: &str,
+        req: &AskRequest,
+        lang: &str,
+    ) -> Result<AskResponse> {
+        let [name] = req.tables.as_slice() else {
+            return Err(Error::invalid(msg!("ai.missing_field", field = "tables")));
+        };
+        let table = self
+            .metadata
+            .tables(profile, schema, Some(name))
+            .await?
+            .into_iter()
+            .next()
+            .ok_or_else(|| Error::NotFound { what: msg!("ai.tables_not_found") })?;
+        let system = format!(
+            "You design realistic test data for a table in a {db} database. For every column, choose one generator              from the list below that fits its name, type, comment and constraints: respect NOT NULL, lengths, CHECK              constraints and unique keys; use sequence or a wide range for unique keys; for code columns pick plausible              code values; use skip for auto-increment columns. Values in pick lists and fixed values must fit the column type.
+
+             {}
+
+Reply with JSON only: {{\"columns\":[{{\"column\":\"<column>\",\"gen\":{{\"kind\":\"...\"}},\"reason\":\"<short reason in {lang}>\"}}]}}.",
+            crate::fakedata::AI_KINDS
+        );
+        let ask = req
+            .instruction
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| format!("
+
+User's requirements:
+{}", excerpt(s, 2000)))
+            .unwrap_or_default();
+        let user = format!(
+            "{}{}{ask}",
+            self.notes_prefix(&profile.id),
+            crate::fakedata::ai_context(&table)
+        );
+        let prompt = Prompt { system, user };
+        let text = datluma_ai::complete(access.config, access.key, &prompt, access.allow_cli).await?;
+        let fake = crate::fakedata::parse_ai(&text, &table)?;
+        let sent = Some(SentPrompt { system: prompt.system, user: prompt.user });
+        Ok(AskResponse { text, fake, sent, ..Default::default() })
     }
 
     /// 用户选的表的结构（带索引）；超出预算的表只给表名。
@@ -848,7 +906,7 @@ pub fn sql_block(text: &str) -> Option<String> {
 }
 
 /// 回答中第一个 `{` 到最后一个 `}`。
-fn json_part(text: &str) -> Result<&str> {
+pub(crate) fn json_part(text: &str) -> Result<&str> {
     let start = text.find('{').ok_or_else(|| Error::internal(msg!("ai.bad_json")))?;
     let end = text.rfind('}').ok_or_else(|| Error::internal(msg!("ai.bad_json")))?;
     if end < start {

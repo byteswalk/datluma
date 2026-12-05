@@ -1639,7 +1639,7 @@ export interface AiConfigView {
   samples_allowed: boolean
 }
 
-export type AiTask = 'generate' | 'fix' | 'explain' | 'optimize' | 'convert' | 'comments' | 'lint_fix' | 'review' | 'sensitive'
+export type AiTask = 'generate' | 'fix' | 'explain' | 'optimize' | 'convert' | 'comments' | 'lint_fix' | 'review' | 'sensitive' | 'test_data'
 
 export interface AiAskRequest {
   task: AiTask
@@ -1666,6 +1666,8 @@ export interface AiAskResponse {
   text: string
   sql?: string
   comments?: AiTableComments[]
+  /** `test_data`：每列建议的生成方式。 */
+  fake?: { name: string; gen: FakeGenerator; reason: string }[]
   /** 实际发给模型的系统提示和问题。 */
   sent?: { system: string; user: string }
 }

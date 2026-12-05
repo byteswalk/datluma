@@ -1093,7 +1093,7 @@ async fn nullable_unique_pg_to_db2() {
     )
     .await;
     let data = DataOptions { batch_size: 300, parallel: 1, on_error: OnError::Stop, sample: 100 };
-    let plan = plan(src, tgt, &[sn.clone()], None, data);
+    let plan = plan(src, tgt, std::slice::from_ref(&sn), None, data);
     let preview = s.preview_migration(&plan).await.unwrap();
     assert!(preview.problems.is_empty(), "{:?}", preview.problems);
     assert!(preview.text.contains("EXCLUDE NULL KEYS"), "{}", preview.text);
@@ -1115,7 +1115,7 @@ async fn nullable_unique_pg_to_db2() {
     // 第四行 NULL 照样能插，重复的非空值被拒
     run(&s, tgt, &[format!("INSERT INTO {tn} (ID) VALUES (4)")], false).await;
     let dup = s.open_session(&tgt.profile).await.unwrap().id;
-    s.sessions.submit(dup, ExecRequest::new(&format!("INSERT INTO {tn} (ID, EMAIL) VALUES (5, 'a')"))).await.unwrap();
+    s.sessions.submit(dup, ExecRequest::new(format!("INSERT INTO {tn} (ID, EMAIL) VALUES (5, 'a')"))).await.unwrap();
     let mut failed = false;
     while let Some(ev) = s.sessions.next(dup, 500).await.unwrap() {
         failed |= matches!(ev, SessionEvent::Failed { .. });

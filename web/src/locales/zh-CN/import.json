@@ -192,7 +192,14 @@
     "asName": "名称",
     "birth": "出生",
     "queryPlaceholder": "一条只读查询，取第一列，如 SELECT DM FROM DM_XB",
-    "testOnly": "身份证号、信用代码只保证格式和校验位，是测试数据"
+    "testOnly": "身份证号、信用代码只保证格式和校验位，是测试数据",
+    "ai": "AI 建议",
+    "aiPlaceholder": "对测试数据的要求（可选），如：状态多为 1，日期集中在 2024 年",
+    "aiColumn": "AI 建议",
+    "adopt": "采用",
+    "adopted": "已采用",
+    "adoptAll": "全部采用",
+    "aiNone": "AI 没有给出可用的建议"
   },
   "backup": {
     "backupTitle": "备份模式：{{schema}}",

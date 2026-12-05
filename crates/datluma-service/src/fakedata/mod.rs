@@ -743,6 +743,102 @@ impl Service {
     }
 }
 
+/// AI 建议的一列生成方式。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AiFakeColumn {
+    pub name: String,
+    #[serde(rename = "gen")]
+    pub generator: Generator,
+    pub reason: String,
+}
+
+/// AI 给的“从列表选”最多保留几个值。
+const AI_PICK_MAX: usize = 200;
+
+/// 告诉模型可用的生成方式和参数格式（与 `Generator` 的 JSON 一致）。
+pub(crate) const AI_KINDS: &str = r#"Generators (JSON objects, "kind" plus parameters):
+{"kind":"skip"} leave the column out (default or auto increment)
+{"kind":"null"}
+{"kind":"fixed","value":"<text>"}
+{"kind":"sequence","start":1,"step":1}
+{"kind":"int_range","min":0,"max":100}
+{"kind":"decimal_range","min":0.0,"max":100.0,"scale":2}
+{"kind":"bool"}
+{"kind":"text","min_len":5,"max_len":20}
+{"kind":"name"} {"kind":"email"} {"kind":"phone"} {"kind":"city"} {"kind":"address"} {"kind":"company"} {"kind":"uuid"}
+{"kind":"date_range","from":"2020-01-01","to":"2025-12-31"}
+{"kind":"date_time_range","from":"2020-01-01T00:00:00","to":"2025-12-31T23:59:59"}
+{"kind":"pick","values":["A","B"]} random value from the list (code values, statuses, units...); repeat a value to make it more frequent
+{"kind":"regex","pattern":"[A-Z]{2}[0-9]{6}"}
+{"kind":"id_card","from":"1960-01-01","to":"2005-12-31"} Chinese 18-digit resident ID, birth date in range
+{"kind":"credit_code"} Chinese unified social credit code
+{"kind":"region","name":false} administrative division code (name:true for the name)
+{"kind":"gender","name":false} code 1/2 (name:true for the name)
+{"kind":"ethnic","name":false} two-digit ethnic group code (name:true for the name)
+{"kind":"landline"} {"kind":"post_code"}
+{"kind":"char_date","from":"2020-01-01","to":"2025-12-31","format":"yyyymmdd"} date stored as text; format is one of yyyymmdd, yyyy-mm-dd, yyyymmddhhmiss, yyyy-mm-dd hh:mi:ss"#;
+
+/// 给模型看的表结构：列、主键、外键、唯一索引，再加默认值、自增和检查约束。
+pub(crate) fn ai_context(t: &Table) -> String {
+    let mut out = crate::ai::table_text(t, true);
+    for c in &t.columns {
+        if let Some(d) = &c.default {
+            out.push_str(&format!("  DEFAULT {} = {d}\n", c.name));
+        }
+        if c.auto_increment {
+            out.push_str(&format!("  AUTO_INCREMENT {}\n", c.name));
+        }
+    }
+    for ck in &t.checks {
+        out.push_str(&format!("  CHECK ({})\n", ck.expression));
+    }
+    out
+}
+
+/// 解析模型给的生成方式：列要存在、方式要认识且参数有效；不能用于该列的（非空列给 NULL、
+/// 没有默认值的非空列跳过、模型写的查询）直接丢掉。
+pub(crate) fn parse_ai(text: &str, table: &Table) -> Result<Vec<AiFakeColumn>> {
+    #[derive(Deserialize)]
+    struct Reply {
+        columns: Vec<Item>,
+    }
+    #[derive(Deserialize)]
+    struct Item {
+        column: String,
+        #[serde(rename = "gen")]
+        generator: serde_json::Value,
+        #[serde(default)]
+        reason: String,
+    }
+    let reply: Reply = serde_json::from_str(crate::ai::json_part(text)?)
+        .map_err(|_| Error::internal(msg!("ai.bad_json")))?;
+    let mut out: Vec<AiFakeColumn> = Vec::new();
+    for item in reply.columns {
+        let Some(col) = table.columns.iter().find(|c| c.name.eq_ignore_ascii_case(&item.column)) else {
+            continue;
+        };
+        if out.iter().any(|o| o.name == col.name) {
+            continue;
+        }
+        let Ok(mut g) = serde_json::from_value::<Generator>(item.generator) else { continue };
+        if let Generator::Pick { values } = &mut g {
+            // 重复的值保留：重复几次就多几倍机会
+            values.retain(|v| !v.is_empty());
+            values.truncate(AI_PICK_MAX);
+        }
+        let fits = match &g {
+            Generator::Query { .. } => false,
+            Generator::Null => col.nullable,
+            Generator::Skip => col.nullable || col.default.is_some() || col.auto_increment,
+            _ => true,
+        };
+        if fits && compile(&g).is_ok() {
+            out.push(AiFakeColumn { name: col.name.clone(), generator: g, reason: item.reason.trim().to_owned() });
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -781,6 +877,47 @@ mod tests {
         assert!(matches!(s[3].generator, Generator::DateTimeRange { .. }));
         assert_eq!(s[4].generator, Generator::Null);
         assert_eq!(s[5].generator, Generator::Regex { pattern: "[A-Z]{2}[0-9]{8}".into() });
+    }
+
+    #[test]
+    fn parses_ai_suggestions() {
+        let mut t = Table { name: "t".into(), ..Default::default() };
+        let mut id = col("ID", LogicalType::Int { bits: 32 });
+        id.nullable = false;
+        let mut code = col("ZT", LogicalType::Char { len: Some(1) });
+        code.nullable = false;
+        t.columns = vec![id, code, col("BZ", LogicalType::VarChar { len: Some(50) })];
+        let text = r#"Here you go:
+```json
+{"columns":[
+ {"column":"id","gen":{"kind":"sequence","start":1,"step":1},"reason":"pk"},
+ {"column":"ID","gen":{"kind":"null"}},
+ {"column":"ZT","gen":{"kind":"null"},"reason":"bad: not null"},
+ {"column":"ZT","gen":{"kind":"pick","values":["0","1","1",""]},"reason":"status"},
+ {"column":"BZ","gen":{"kind":"query","sql":"select 1"}},
+ {"column":"BZ","gen":{"kind":"int_range","min":9,"max":1}},
+ {"column":"BZ","gen":{"kind":"nope"}},
+ {"column":"BZ","gen":{"kind":"null"},"reason":" optional "},
+ {"column":"XX","gen":{"kind":"bool"}}
+]}
+```"#;
+        let s = parse_ai(text, &t).unwrap();
+        assert_eq!(s.len(), 3);
+        assert_eq!((s[0].name.as_str(), &s[0].generator), ("ID", &Generator::Sequence { start: 1, step: 1 }));
+        assert_eq!(s[1].generator, Generator::Pick { values: vec!["0".into(), "1".into(), "1".into()] });
+        assert_eq!((s[2].generator.clone(), s[2].reason.as_str()), (Generator::Null, "optional"));
+        assert!(parse_ai("no json", &t).is_err());
+        // 提示里的每个例子都要能解析成生成方式
+        for line in AI_KINDS.lines().skip(1) {
+            for part in line.split("} {") {
+                let end = part.rfind('}').map(|i| i + 1).unwrap_or(part.len());
+                let json = part[..end].trim();
+                let json = if json.starts_with('{') { json.to_owned() } else { format!("{{{json}") };
+                let json = if json.ends_with('}') { json } else { format!("{json}}}") };
+                let g: Generator = serde_json::from_str(&json).unwrap_or_else(|e| panic!("{json}: {e}"));
+                compile(&g).unwrap();
+            }
+        }
     }
 
     #[test]

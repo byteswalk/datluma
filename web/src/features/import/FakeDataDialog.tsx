@@ -1,13 +1,14 @@
 // 生成测试数据：每列一种生成方式（打开时按列名和类型给出建议），可预览 10 行，确认后在后台按批写入
-// （导入任务，右下角通知跟踪进度）。
+// （导入任务，右下角通知跟踪进度）。启用 AI 时可按表结构要一份建议（只发结构），逐列或全部采用。
 
 import { useQuery } from '@tanstack/react-query'
-import { Alert, App, Button, Input, InputNumber, Modal, Select, Table } from 'antd'
+import { Alert, App, Button, Input, InputNumber, Modal, Select, Table, Tooltip } from 'antd'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useApi } from '../../app/context'
 import { type CharDateFormat, type FakeColumn, type FakeGenerator, type FakePreview, schemaLabel } from '../../shared/api'
+import { useAiEnabled } from '../ai/store'
 import { withVault } from '../connections/vault'
 import { useImportDialogs } from './dialog'
 import { useTaskTracker } from './track'
@@ -226,6 +227,10 @@ export default function FakeDataDialog() {
   const [preview, setPreview] = useState<FakePreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const aiEnabled = useAiEnabled()
+  const [aiAsk, setAiAsk] = useState('')
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiSuggest, setAiSuggest] = useState<Record<string, { gen: FakeGenerator; reason: string }>>({})
 
   const suggest = useQuery({
     queryKey: ['fake-suggest', target?.profileId, target?.schema, target?.table],
@@ -248,8 +253,12 @@ export default function FakeDataDialog() {
     setColumns(suggest.data ?? [])
     setPreview(null)
     setError(null)
+    setAiSuggest({})
   }, [suggest.data])
-  useEffect(() => setRows(1000), [target])
+  useEffect(() => {
+    setRows(1000)
+    setAiAsk('')
+  }, [target])
 
   if (!target) return null
   const prod = profiles.find((p) => p.id === target.profileId)?.environment === 'prod'
@@ -262,6 +271,34 @@ export default function FakeDataDialog() {
     setColumns((cs) => cs.map((c, k) => (k === i ? { ...c, null_ratio: ratio } : c)))
     setPreview(null)
   }
+  const adopt = (names: string[]) => {
+    setColumns((cs) => cs.map((c) => (names.includes(c.name) && aiSuggest[c.name] ? { ...c, gen: aiSuggest[c.name].gen } : c)))
+    setPreview(null)
+  }
+  const same = (a: FakeGenerator, b: FakeGenerator) => JSON.stringify(a) === JSON.stringify(b)
+  const askAi = async () => {
+    setAiBusy(true)
+    setError(null)
+    try {
+      const r = await withVault(api, () =>
+        api.aiAsk({
+          task: 'test_data',
+          profile_id: target.profileId,
+          schema: target.schema,
+          tables: [target.table],
+          instruction: aiAsk.trim() || undefined,
+        }),
+      )
+      const got = Object.fromEntries((r.fake ?? []).map((f) => [f.name, { gen: f.gen, reason: f.reason }]))
+      setAiSuggest(got)
+      if (!Object.keys(got).length) setError(t('import.fake.aiNone'))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setAiBusy(false)
+    }
+  }
+  const hasAi = Object.keys(aiSuggest).length > 0
   const gov = columns.some((c) => c.gen.kind === 'id_card' || c.gen.kind === 'credit_code')
 
   const runPreview = async () => {
@@ -327,6 +364,26 @@ export default function FakeDataDialog() {
       {(error || suggest.error) && (
         <Alert type="error" showIcon title={error ?? (suggest.error as Error).message} style={{ marginBottom: 8 }} />
       )}
+      {aiEnabled && (
+        <div className="row" style={{ gap: 8, marginBottom: 8 }}>
+          <Input
+            size="small"
+            className="grow"
+            value={aiAsk}
+            placeholder={t('import.fake.aiPlaceholder')}
+            onChange={(e) => setAiAsk(e.target.value)}
+            onPressEnter={() => void askAi()}
+          />
+          <Button size="small" loading={aiBusy} disabled={!columns.length} onClick={() => void askAi()}>
+            {t('import.fake.ai')}
+          </Button>
+          {hasAi && (
+            <Button size="small" onClick={() => adopt(Object.keys(aiSuggest))}>
+              {t('import.fake.adoptAll')}
+            </Button>
+          )}
+        </div>
+      )}
       <Table
         size="small"
         rowKey="name"
@@ -365,6 +422,36 @@ export default function FakeDataDialog() {
                 />
               ) : null,
           },
+          ...(hasAi
+            ? [
+                {
+                  title: t('import.fake.aiColumn'),
+                  width: 170,
+                  render: (_: unknown, c: FakeColumn) => {
+                    const s = aiSuggest[c.name]
+                    if (!s) return null
+                    const { kind, ...params } = s.gen
+                    const detail = Object.keys(params).length ? JSON.stringify(params) : ''
+                    return (
+                      <span className="row" style={{ gap: 6 }}>
+                        <Tooltip title={[s.reason, detail].filter(Boolean).join(' · ')}>
+                          <span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {t(`import.fake.kinds.${kind}`)}
+                          </span>
+                        </Tooltip>
+                        {same(s.gen, c.gen) ? (
+                          <span className="muted">{t('import.fake.adopted')}</span>
+                        ) : (
+                          <Button size="small" type="link" style={{ padding: 0 }} onClick={() => adopt([c.name])}>
+                            {t('import.fake.adopt')}
+                          </Button>
+                        )}
+                      </span>
+                    )
+                  },
+                },
+              ]
+            : []),
         ]}
       />
       {preview && (
