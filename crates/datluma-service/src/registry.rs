@@ -87,7 +87,7 @@ fn display_name(id: DriverId) -> Msg {
         DriverId::Dameng => msg!("variant.dameng"),
         DriverId::SqlServer => Msg::raw("SQL Server"),
         DriverId::Informix => msg!("variant.gbase8s"),
-        DriverId::Db2 => Msg::raw("Db2"),
+        DriverId::Db2 => Msg::raw("IBM Db2 LUW"),
         DriverId::Sqlite => Msg::raw("SQLite"),
         DriverId::Jdbc => msg!("jdbc.generic_name"),
     }

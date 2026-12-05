@@ -29,8 +29,8 @@
       "note": "通过 JDBC 驱动连接，需要 gbasedbtjdbc.jar；连接后按库浏览"
     },
     "db2": {
-      "label": "Db2",
-      "note": "IBM Db2 LUW，经官方 JDBC 驱动连接，需要 db2jcc4.jar；连接后按模式浏览"
+      "label": "IBM Db2 LUW",
+      "note": "Linux/Unix/Windows 版 Db2（不含 z/OS、IBM i），经官方 JDBC 驱动连接，需要 db2jcc4.jar；连接后按模式浏览"
     },
     "sqlite": {
       "label": "SQLite",
@@ -103,8 +103,8 @@
       "note": "默认端口 1433；命名实例在「高级」中填写，此时经 SQL Browser 查端口"
     },
     "db2": {
-      "label": "Db2",
-      "note": "IBM Db2 LUW，默认端口 50000，数据库填库名（如 SAMPLE）；经官方 JDBC 驱动连接，db2jcc4.jar 要自己放到一个目录，缺驱动时在这里确认该目录"
+      "label": "IBM Db2 LUW",
+      "note": "Linux/Unix/Windows 版 Db2（不含 z/OS、IBM i），默认端口 50000，数据库填库名（如 SAMPLE）；经官方 JDBC 驱动连接，db2jcc4.jar 要自己放到一个目录，缺驱动时在这里确认该目录"
     },
     "gbase8s": {
       "label": "GBase 8s",

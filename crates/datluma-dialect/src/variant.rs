@@ -179,7 +179,7 @@ impl Variant {
             Variant::Dameng => msg!("variant.dameng"),
             Variant::SqlServer => Msg::raw("SQL Server"),
             Variant::Gbase8s => msg!("variant.gbase8s"),
-            Variant::Db2 => Msg::raw("Db2"),
+            Variant::Db2 => Msg::raw("IBM Db2 LUW"),
             Variant::Sqlite => Msg::raw("SQLite"),
             Variant::Jdbc => Msg::raw("JDBC"),
         }

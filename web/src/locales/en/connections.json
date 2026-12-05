@@ -29,8 +29,8 @@
       "note": "Connects through the JDBC driver and needs gbasedbtjdbc.jar; browse by database after connecting"
     },
     "db2": {
-      "label": "Db2",
-      "note": "IBM Db2 LUW through the official JDBC driver; needs db2jcc4.jar. Browse by schema after connecting"
+      "label": "IBM Db2 LUW",
+      "note": "Db2 for Linux, UNIX and Windows (not z/OS or IBM i) through the official JDBC driver; needs db2jcc4.jar. Browse by schema after connecting"
     },
     "sqlite": {
       "label": "SQLite",
@@ -103,8 +103,8 @@
       "note": "Default port 1433; set a named instance under Advanced to look up the port through SQL Browser"
     },
     "db2": {
-      "label": "Db2",
-      "note": "IBM Db2 LUW, default port 50000; enter the database name (e.g. SAMPLE). Connects through the official JDBC driver: put db2jcc4.jar in a folder yourself and confirm that folder here when the driver is missing"
+      "label": "IBM Db2 LUW",
+      "note": "Db2 for Linux, UNIX and Windows (not z/OS or IBM i), default port 50000; enter the database name (e.g. SAMPLE). Connects through the official JDBC driver: put db2jcc4.jar in a folder yourself and confirm that folder here when the driver is missing"
     },
     "gbase8s": {
       "label": "GBase 8s",
