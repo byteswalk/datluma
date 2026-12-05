@@ -204,6 +204,15 @@ export function dataUrlBase64(url: string): string {
   return btoa(bin)
 }
 
+/** data URL 转成 Blob。不用 fetch：浏览器版的 CSP（connect-src）不放行 data:。 */
+export function dataUrlBlob(url: string): Blob {
+  const type = url.slice(5, url.indexOf(',')).split(';')[0] || 'application/octet-stream'
+  const bin = atob(dataUrlBase64(url))
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return new Blob([bytes], { type })
+}
+
 /** 文件名中不能用的字符换成下划线。 */
 export function imageName(name: string, format: ImageFormat): string {
   return `${name.replace(/[\\/:*?"<>|]/g, '_') || 'er'}.${format}`

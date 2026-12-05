@@ -6,6 +6,12 @@ import { graphlib, layout as dagreLayout } from '@dagrejs/dagre'
 import { type DesignTableModel, type ErDisplay, type ErPosition, type ErTable, splitCatalog } from '../../shared/api'
 
 export const NODE_WIDTH = 240
+
+/** 注释的第一段当中文名：遇到 ；;，,(（ 或换行截断，最多 20 字；没有返回 null。 */
+export function cnName(comment: string | null | undefined): string | null {
+  const head = (comment ?? '').split(/[；;，,(（\r\n]/)[0].trim()
+  return head ? [...head].slice(0, 20).join('') : null
+}
 export const HEADER_HEIGHT = 30
 export const ROW_HEIGHT = 22
 export const EXTERNAL_HEIGHT = 20
@@ -33,6 +39,8 @@ export interface ErNodeData extends Record<string, unknown> {
   junction: [string, string] | null
   /** 在图上显示注释（不显示时悬停也能看到）。 */
   showComments: boolean
+  /** 表名、列名显示中文名（取注释的第一段，没有注释的显示物理名、字体变浅）。 */
+  cnNames: boolean
   /** 引用图外的表（其他 schema、主题图中没有的表）："→ crm.customers"。 */
   external: string[]
 }
@@ -107,7 +115,7 @@ function typeClass(native: string): string {
 }
 
 /** 表名去掉常见前缀，用来和列名比较。 */
-const bareName = (name: string) => name.toLowerCase().replace(/^(t|tb|tbl|sys|biz)_/, '')
+const bareName = (name: string) => name.toLowerCase().replace(/^(t|tb|tbl|sys|biz|dm|code)_/, '')
 
 /**
  * 按列名推测外键：`dept_id`、`deptid` 指向表 dept（或 depts），或者列名和别的表的单列主键相同；
@@ -123,17 +131,19 @@ export function inferKeys(tables: ErTable[]): Map<string, KeyLike[]> {
     const found: KeyLike[] = []
     for (const c of t.table.columns) {
       const lower = c.name.toLowerCase()
-      if (taken.has(c.name) || c.name === single(t)) continue
+      // 只叫 id 的列太泛，不推
+      if (taken.has(c.name) || c.name === single(t) || lower === 'id') continue
+      // 规则 1：xxx_id 对应名为 xxx（含复数）的表；规则 2：与另一张表的单列主键同名（QYBH → T_QY.QYBH、XB_DM → DM_XB.XB_DM）
       const stem = lower.match(/^(.+?)_?id$/)?.[1]
-      if (!stem) continue
-      const forms = new Set([stem, `${stem}s`, `${stem}es`, stem.replace(/y$/, 'ies')])
+      const forms = stem ? new Set([stem, `${stem}s`, `${stem}es`, stem.replace(/y$/, 'ies')]) : null
       const type = typeClass(c.data_type.native)
       const targets = tables.filter((x) => {
         const pk = single(x)
         if (x.error || !pk || typeClass(typeOf(x, pk)) !== type) return false
         if (x === t) return lower === 'parent_id' || lower === 'parentid'
-        return forms.has(bareName(x.table.name)) || pk.toLowerCase() === lower
+        return pk.toLowerCase() === lower || !!forms?.has(bareName(x.table.name))
       })
+      // 多个候选时不推
       if (targets.length === 1) {
         found.push({ columns: [c.name], ref_table: targets[0].table.name, ref_columns: [single(targets[0])!] })
       }
@@ -173,7 +183,7 @@ export function buildGraph(
   input: ErTable[],
   display: ErDisplay,
   graphSchema: string,
-  { inferred = false, comments = false }: { inferred?: boolean; comments?: boolean } = {},
+  { inferred = false, comments = false, cnNames = false }: { inferred?: boolean; comments?: boolean; cnNames?: boolean } = {},
 ): Graph {
   const schema = splitCatalog(graphSchema).schema
   const guessed = inferred ? inferKeys(input) : new Map<string, KeyLike[]>()
@@ -233,7 +243,7 @@ export function buildGraph(
     const junction = display === 'relations' ? junctionOf(tab, keysOf(t)) : null
     nodes.push({
       id: tab.name,
-      data: { name: tab.name, comment: tab.comment, error: t.error ? t.error.message : null, columns, more, junction, showComments: comments, external },
+      data: { name: tab.name, comment: tab.comment, error: t.error ? t.error.message : null, columns, more, junction, showComments: comments, cnNames, external },
       width: NODE_WIDTH,
       height: nodeHeight(columns.length + (more ? 1 : 0), external.length),
     })

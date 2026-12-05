@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useApi } from '../../app/context'
 import { type AiTableComments, DEFAULT_DIAGRAM, type DocFormat, type DocumentProblem, errorText, schemaLabel } from '../../shared/api'
-import { useSettings } from '../../shared/settings'
+import { useSetting, useSettings } from '../../shared/settings'
 import { desktop } from '../../shared/shell'
 import { useAiEnabled } from '../ai/store'
 import { withVault } from '../connections/vault'
@@ -97,22 +97,28 @@ function Dialog({ target }: { target: DocTarget }) {
     return p ? { validateStatus: 'error' as const, help: errorText(p.error) } : {}
   }
 
+  const cnNames = useSetting(CN_NAMES_KEY) === 'on'
+
   /** 设计文档要画的图：每个 schema 的默认图，加选中的主题图。 */
   const jobs = async (): Promise<DiagramJob[]> => {
     if (target.kind === 'database') {
       const list = await withVault(api, () => api.schemaTables(target.profile, target.schema))
       const picked = tables.length ? list.filter((x) => tables.includes(x.name)) : list
       const large = picked.length > LARGE
+      // 本机保存的库图（布局、显示方式）和本机逻辑外键；审计版等没有时照旧自动布局
+      const local = await api.erLocal(target.profile, target.schema).catch(() => null)
+      const saved = local?.diagram ?? null
       return [
         {
           schema: target.schema,
           name: DEFAULT_DIAGRAM,
           title: schemaLabel(target.schema),
           description: null,
-          tables: picked.map((table) => ({ table, logical_keys: [] })),
-          display: large ? 'names' : 'columns',
-          positions: {},
-          namesOnly: large,
+          tables: picked.map((table) => ({ table, logical_keys: local?.keys[table.name] ?? [] })),
+          display: saved ? saved.display : large ? 'names' : 'columns',
+          positions: saved?.positions ?? {},
+          namesOnly: !saved && large,
+          cnNames,
         },
       ]
     }
@@ -139,6 +145,7 @@ function Dialog({ target }: { target: DocTarget }) {
           display: v.diagram.display,
           positions: v.diagram.positions ?? {},
           namesOnly: false,
+          cnNames,
         })
       }
     }
@@ -401,6 +408,13 @@ function Dialog({ target }: { target: DocTarget }) {
             </Space.Compact>
           </Form.Item>
         )}
+        {o.kind === 'design' && (
+          <Form.Item label=" " extra={t('document.erCnNamesHint')}>
+            <Checkbox checked={cnNames} onChange={(e) => useSettings.getState().set(CN_NAMES_KEY, e.target.checked ? 'on' : null)}>
+              {t('document.erCnNames')}
+            </Checkbox>
+          </Form.Item>
+        )}
         {o.kind === 'design' && target.kind === 'database' && (
           <Form.Item label=" ">
             <Checkbox checked={o.viewDefinitions} onChange={(e) => set({ viewDefinitions: e.target.checked })}>
@@ -428,3 +442,5 @@ export default function ExportDocDialog() {
   const target = useDocExport((s) => s.target)
   return target ? <Dialog target={target} /> : null
 }
+
+const CN_NAMES_KEY = 'ui.doc.er_cn_names'

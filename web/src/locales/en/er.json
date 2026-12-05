@@ -6,6 +6,11 @@
     "manyToOne": "Many to one"
   },
   "copyFallback": "Could not write to the clipboard; saved to a file instead",
+  "names": {
+    "physical": "Physical",
+    "cn": "Comment name",
+    "hint": "Shows the first part of each comment as the name; names without a comment stay physical and dimmed"
+  },
   "comments": "Comments",
   "copied": "Copied as image",
   "pageNo": "Page {{n}}",
@@ -29,7 +34,11 @@
   "inferred": {
     "label": "Inferred keys",
     "hint": "Guess relations from column names and types; drawn dashed and never written to the database",
-    "tip": "Inferred:"
+    "tip": "Inferred:",
+    "confirm": "Confirm as logical key",
+    "confirmAll": "Confirm all…",
+    "confirmAllTitle": "Confirm these {{count}} inferred keys as logical keys?",
+    "confirmed": "{{count}} logical keys confirmed"
   },
   "diagrams": "ER Diagrams",
   "defaultDiagram": "All Tables",

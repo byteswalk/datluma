@@ -1331,6 +1331,9 @@ body {
 .er-table:hover .er-handle.connectable:not(.side) {
   opacity: 0.6;
 }
+.er-canvas .er-raw {
+  color: var(--muted);
+}
 .er-comment {
   font-weight: 400;
   color: var(--text-2);

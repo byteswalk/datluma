@@ -6,7 +6,7 @@ import '@xyflow/react/dist/style.css'
 import { createRoot } from 'react-dom/client'
 
 import type { Api, DocDiagramImage, ErDisplay, ErPosition, ErTable } from '../../shared/api'
-import { renderImage } from '../er/export'
+import { dataUrlBlob, renderImage } from '../er/export'
 import { EDGE_TYPES, NODE_TYPES, flowEdges, flowNodes } from '../er/flow'
 import { buildGraph, layout } from '../er/graph'
 import { pixelRatio } from './options'
@@ -22,6 +22,8 @@ export interface DiagramJob {
   positions: Record<string, ErPosition>
   /** 表较多、已改为只显示表名（库图按 ER 图的规则）：文档中注明。 */
   namesOnly: boolean
+  /** 表名、列名用中文名（注释的第一段）。 */
+  cnNames: boolean
 }
 
 const PADDING = 24
@@ -37,7 +39,7 @@ async function draw(job: DiagramJob, columns: (n: number) => string): Promise<{ 
   const root = createRoot(host)
   try {
     for (const display of job.display === 'names' ? (['names'] as const) : [job.display, 'names' as const]) {
-      const graph = buildGraph(job.tables, display, job.schema)
+      const graph = buildGraph(job.tables, display, job.schema, { cnNames: job.cnNames })
       const positions = graph.nodes.every((n) => job.positions[n.id]) ? job.positions : layout(graph, job.positions)
       root.render(
         <ReactFlowProvider>
@@ -89,7 +91,7 @@ export async function renderDiagrams(
     if (cancelled()) return null
     onProgress(i, jobs.length)
     const { url, namesOnly } = await draw(job, columns)
-    const blob = await (await fetch(url)).blob()
+    const blob = dataUrlBlob(url)
     const file = new File([blob], `${job.schema}-${job.name}.png`, { type: 'image/png' })
     const up = await api.upload(file)
     out.push({

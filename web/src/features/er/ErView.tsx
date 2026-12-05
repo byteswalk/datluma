@@ -42,7 +42,7 @@ import { type QueryTab, useTabs } from '../editor/tabs'
 import { useDocExport } from '../document/dialog'
 import { useModelDialogs } from '../model/dialogs'
 import { type ErTabState, useErTabs } from './events'
-import { type ImageFormat, dataUrlBase64, imageName, renderImage } from './export'
+import { type ImageFormat, dataUrlBase64, dataUrlBlob, imageName, renderImage } from './export'
 import { EDGE_TYPES, NODE_TYPES, flowEdges, flowNodes, frameNode } from './flow'
 import {
   type Direction,
@@ -52,6 +52,7 @@ import {
   buildGraph,
   type ErEdge as ErEdgeModel,
   groupFrames,
+  inferKeys,
   layout,
   layoutPage,
   layoutPages,
@@ -179,6 +180,7 @@ function Canvas({ tab }: { tab: QueryTab }) {
   )
   const inferred = useSetting(INFERRED_KEY) !== 'off'
   const comments = useSetting(COMMENTS_KEY) === 'on'
+  const cnNames = useSetting(NAMES_KEY) === 'cn'
   const grouped = useSetting(GROUPS_KEY) === 'on'
   const [topic, setTopic] = useState<string | null>(null)
   const [editingTopic, setEditingTopic] = useState<string | null>(null)
@@ -194,8 +196,8 @@ function Canvas({ tab }: { tab: QueryTab }) {
     return only ? tables.filter((x) => only.tables.includes(x.table.name)) : tables
   }, [tables, grouped, topic, topics])
   const graph = useMemo(
-    () => buildGraph(shown, display, schema, { inferred, comments }),
-    [shown, display, schema, inferred, comments],
+    () => buildGraph(shown, display, schema, { inferred, comments, cnNames }),
+    [shown, display, schema, inferred, comments, cnNames],
   )
 
   // 没有位置的表自动排
@@ -363,6 +365,38 @@ function Canvas({ tab }: { tab: QueryTab }) {
     })
   }
 
+  // 推测外键：当前画出的表中推出来的（与图上的虚线一致）
+  const guessed = useMemo(
+    () => (inferred ? [...inferKeys(shown).entries()].flatMap(([table, keys]) => keys.map((key) => ({ table, key }))) : []),
+    [inferred, shown],
+  )
+  const confirmKeys = async (list: { table: string; key: LogicalKey }[]) => {
+    try {
+      for (const { table, key } of list) {
+        if (target.kind === 'database') await api.addErKey(target.profile, schema, table, key)
+        else await api.addLogicalKey(modelId!, schema, table, key)
+      }
+      message.success(t('er.inferred.confirmed', { count: list.length }))
+    } catch (e) {
+      message.error((e as Error).message)
+    }
+    void dataQ.refetch()
+  }
+  const confirmAll = () =>
+    modal.confirm({
+      title: t('er.inferred.confirmAllTitle', { count: guessed.length }),
+      content: (
+        <ul className="er-warnings">
+          {guessed.map(({ table, key }) => (
+            <li key={`${table}.${key.columns[0]}`}>
+              {table}.{key.columns.join(', ')} → {key.ref_table}.{key.ref_columns.join(', ')}
+            </li>
+          ))}
+        </ul>
+      ),
+      onOk: () => confirmKeys(guessed),
+    })
+
   const openTable = (name: string) => {
     if (target.kind === 'model') useTabs.getState().openDesign('', { schema, table: name, model: target.path })
     else useTabs.getState().openData(target.profile, { schema, object: name, objectKind: 'table' })
@@ -389,8 +423,8 @@ function Canvas({ tab }: { tab: QueryTab }) {
       e.stopPropagation()
       return
     }
-    // 表上的菜单由 onNodeContextMenu 处理
-    if ((e.target as HTMLElement).closest('.react-flow__node-table')) return
+    // 表和连线的菜单由 onNodeContextMenu、onEdgeContextMenu 处理
+    if ((e.target as HTMLElement).closest('.react-flow__node-table, .react-flow__edge')) return
     e.stopPropagation()
     const picked = nodes.filter((n) => n.selected && n.type === 'table').map((n) => n.id)
     if (picked.length) {
@@ -429,7 +463,7 @@ function Canvas({ tab }: { tab: QueryTab }) {
     })()
     let saveInstead = false
     const written = navigator.clipboard
-      .write([new ClipboardItem({ 'image/png': rendered.then(async (url) => (await fetch(url)).blob()) })])
+      .write([new ClipboardItem({ 'image/png': rendered.then(dataUrlBlob) })])
       .catch(() => {
         saveInstead = true
       })
@@ -583,6 +617,16 @@ function Canvas({ tab }: { tab: QueryTab }) {
             { value: 'relations', label: t('er.display.relations') },
           ]}
         />
+        <Segmented
+          size="small"
+          value={cnNames ? 'cn' : 'physical'}
+          title={t('er.names.hint')}
+          onChange={(v) => useSettings.getState().set(NAMES_KEY, v === 'cn' ? 'cn' : null)}
+          options={[
+            { value: 'physical', label: t('er.names.physical') },
+            { value: 'cn', label: t('er.names.cn') },
+          ]}
+        />
         <Dropdown
           menu={{
             items: [
@@ -634,6 +678,11 @@ function Canvas({ tab }: { tab: QueryTab }) {
         >
           {t('er.inferred.label')}
         </Checkbox>
+        {!readOnly && guessed.length > 0 && (
+          <Button size="small" type="text" onClick={confirmAll}>
+            {t('er.inferred.confirmAll')}
+          </Button>
+        )}
         <Button size="small" type="text" icon={<IconFocusCentered size={16} />} title={t('er.fit')} onClick={() => void flow.fitView({ padding: 0.1 })} />
         {data.warnings.length > 0 && (
           <Popover
@@ -766,7 +815,17 @@ function Canvas({ tab }: { tab: QueryTab }) {
           }}
           onEdgeContextMenu={(e, edge) => {
             e.preventDefault()
-            if (!edge.id.startsWith('lk:') || readOnly) return
+            if (readOnly) return
+            if (edge.id.startsWith('ik:')) {
+              // id 是 ik:表名:序号，表名里可能有冒号
+              const rest = edge.id.slice(3)
+              const cut = rest.lastIndexOf(':')
+              const table = rest.slice(0, cut)
+              const key = inferKeys(shown).get(table)?.[Number(rest.slice(cut + 1))]
+              if (key) setMenu({ x: e.clientX, y: e.clientY, items: [{ key: 'confirm', label: t('er.inferred.confirm') }], on: () => void confirmKeys([{ table, key }]) })
+              return
+            }
+            if (!edge.id.startsWith('lk:')) return
             setMenu({ x: e.clientX, y: e.clientY, items: [{ key: 'delete', label: t('er.key.delete'), danger: true }], on: () => deleteKey(edge) })
           }}
           onPaneClick={() => setMenu(null)}
@@ -945,6 +1004,7 @@ function AddTablesDialog({ all, current, onOk, onCancel }: {
 
 const INFERRED_KEY = 'ui.er.inferred'
 const COMMENTS_KEY = 'ui.er.comments'
+const NAMES_KEY = 'ui.er.names'
 const GROUPS_KEY = 'ui.er.groups'
 
 type ErFlowNode = TableNodeType | FrameNodeType

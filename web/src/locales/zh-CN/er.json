@@ -6,6 +6,11 @@
     "manyToOne": "多对一"
   },
   "copyFallback": "无法写入剪贴板，已改为保存文件",
+  "names": {
+    "physical": "物理名",
+    "cn": "中文名",
+    "hint": "中文名取注释的第一段；没有注释的显示物理名，字体变浅"
+  },
   "comments": "显示注释",
   "copied": "已复制为图片",
   "pageNo": "第 {{n}} 页",
@@ -29,7 +34,11 @@
   "inferred": {
     "label": "推测外键",
     "hint": "按列名和类型推测表间关系，用虚线画出，不写进数据库",
-    "tip": "推测："
+    "tip": "推测：",
+    "confirm": "确认为逻辑外键",
+    "confirmAll": "全部确认…",
+    "confirmAllTitle": "把下面 {{count}} 个推测外键确认为逻辑外键？",
+    "confirmed": "已确认 {{count}} 个逻辑外键"
   },
   "diagrams": "ER 图",
   "defaultDiagram": "全部表",

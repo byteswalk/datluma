@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import type { DesignForeignKey, DesignTableModel, ErTable, LogicalKey } from '../../shared/api'
-import { HEADER_HEIGHT, ROW_HEIGHT, TABLE_HANDLE, buildGraph, inferKeys, layout, layoutPage, layoutPages, layoutTopics, nodeHeight, searchTables } from './graph'
-import { dataUrlBase64, imageName } from './export'
+import { HEADER_HEIGHT, ROW_HEIGHT, TABLE_HANDLE, buildGraph, cnName, inferKeys, layout, layoutPage, layoutPages, layoutTopics, nodeHeight, searchTables } from './graph'
+import { dataUrlBase64, dataUrlBlob, imageName } from './export'
 
 const fk = (columns: string[], ref_table: string, ref_columns: string[], extra: Partial<DesignForeignKey> = {}): DesignForeignKey => ({
   name: `fk_${columns.join('_')}`,
@@ -73,6 +73,27 @@ describe('推测外键', () => {
 
   it('没有对应的表时不推测', () => {
     expect(inferKeys([er(typed('orders', ['id', 'foo_id']))]).size).toBe(0)
+  })
+
+  it('与另一张表的单列主键同名：拼音编号、代码列，表名前缀不影响', () => {
+    const keyed = (name: string, cols: string[]) => ({ ...table(name, cols), primary_key: { name: null, columns: [cols[0]] } }) as DesignTableModel
+    const tables = [
+      er(keyed('T_QY', ['QYBH', 'QYMC'])),
+      er(keyed('DM_XB', ['XB_DM', 'XB_MC'])),
+      er(keyed('T_RY', ['RYBH', 'QYBH', 'XB_DM', 'ID'])),
+    ]
+    expect(inferKeys(tables).get('T_RY')).toEqual([
+      { columns: ['QYBH'], ref_table: 'T_QY', ref_columns: ['QYBH'] },
+      { columns: ['XB_DM'], ref_table: 'DM_XB', ref_columns: ['XB_DM'] },
+    ])
+  })
+
+  it('多个候选时不推；只叫 id 的列不推', () => {
+    const keyed = (name: string, cols: string[]) => ({ ...table(name, cols), primary_key: { name: null, columns: [cols[0]] } }) as DesignTableModel
+    const tables = [er(keyed('A', ['CODE'])), er(keyed('B', ['CODE'])), er(keyed('C', ['CID', 'CODE']))]
+    expect(inferKeys(tables).get('C')).toBeUndefined()
+    const noPk = { ...table('LOG', ['ID', 'MSG']), primary_key: null } as DesignTableModel
+    expect(inferKeys([er(keyed('ONE', ['ID'])), er(noPk)]).get('LOG')).toBeUndefined()
   })
 })
 
@@ -229,5 +250,31 @@ describe('导出', () => {
     expect(dataUrlBase64('data:image/png;base64,iVBOR')).toBe('iVBOR')
     expect(atob(dataUrlBase64('data:image/svg+xml;charset=utf-8,%3Csvg%3E'))).toBe('<svg>')
     expect(imageName('订单/明细', 'svg')).toBe('订单_明细.svg')
+  })
+})
+
+describe('中文名', () => {
+  it('取注释的第一段，最多 20 字', () => {
+    expect(cnName('人员信息表；记录在职人员')).toBe('人员信息表')
+    expect(cnName('状态(1 在职 0 离职)')).toBe('状态')
+    expect(cnName('姓名, 必填')).toBe('姓名')
+    expect(cnName('出生日期\n格式 yyyymmdd')).toBe('出生日期')
+    expect(cnName('一二三四五六七八九十一二三四五六七八九十多余')).toBe('一二三四五六七八九十一二三四五六七八九十')
+  })
+  it('没有注释或第一段为空时返回 null', () => {
+    expect(cnName(null)).toBeNull()
+    expect(cnName('  ')).toBeNull()
+    expect(cnName('（备注）')).toBeNull()
+  })
+})
+
+describe('dataUrlBlob', () => {
+  it('解码 base64 和普通 data URL', async () => {
+    const png = dataUrlBlob('data:image/png;base64,AAEC')
+    expect(png.type).toBe('image/png')
+    expect([...new Uint8Array(await png.arrayBuffer())]).toEqual([0, 1, 2])
+    const svg = dataUrlBlob('data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E')
+    expect(svg.type).toBe('image/svg+xml')
+    expect(await svg.text()).toBe('<svg/>')
   })
 })
