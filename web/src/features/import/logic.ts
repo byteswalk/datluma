@@ -41,7 +41,13 @@ export function tableNameFromFile(name: string): string {
 }
 
 /** 按主键更新不可选的原因：表没有主键，或主键列没有全部映射；可选时为 null。 */
-export function upsertBlocked(table: TableInfo | null, mapped: string[]): 'no_key' | 'key_unmapped' | null {
+export function upsertBlocked(
+  table: TableInfo | null,
+  mapped: string[],
+  generic = false,
+): 'generic' | 'no_key' | 'key_unmapped' | null {
+  // 通用 JDBC 不知道库的 upsert 写法
+  if (generic) return 'generic'
   const pk = table?.primary_key?.columns ?? []
   if (!pk.length) return 'no_key'
   return pk.every((k) => mapped.includes(k)) ? null : 'key_unmapped'

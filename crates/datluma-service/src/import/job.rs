@@ -7,7 +7,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use datluma_core::schema::{Column, PrimaryKey, Table};
 use datluma_core::{ColumnType, Error, LogicalType, Result, Value, msg};
 use datluma_dialect::migrate::data::identity_insert_sql;
-use datluma_dialect::{Dialect, ImportStatement, Variant, WriteMode};
+use datluma_dialect::{Dialect, Family, ImportStatement, Variant, WriteMode};
 use datluma_driver::{Connection, ExecEvent};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
@@ -302,6 +302,9 @@ impl Service {
             if req.mode == WriteMode::Upsert {
                 return Err(Error::invalid(msg!("import.upsert_unsupported", product = "GBase 8a")));
             }
+        }
+        if req.mode == WriteMode::Upsert && dialect.family() == Family::Jdbc {
+            return Err(Error::invalid(msg!("import.upsert_generic")));
         }
         let (table, create_sql) = match &req.create {
             Some(def) => {

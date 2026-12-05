@@ -55,6 +55,7 @@ describe('导入向导', () => {
     })
     expect(upsertBlocked(t(null), ['id'])).toBe('no_key')
     expect(upsertBlocked(t(['id', 'day']), ['id'])).toBe('key_unmapped')
+    expect(upsertBlocked(t(['id']), ['id'], true)).toBe('generic')
     expect(upsertBlocked(t(['id']), ['id', 'name'])).toBeNull()
     expect(modeAllowed('upsert', false, 'no_key')).toBe(false)
     expect(modeAllowed('upsert', false, null)).toBe(true)

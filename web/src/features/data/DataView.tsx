@@ -68,12 +68,10 @@ export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: P
   )
   // 列注释（悬停列头显示）：直接用表信息里的
   const comments = useMemo(() => (table ? buildComments(table.columns) : undefined), [table])
-  // 通用 JDBC 只能查询和导出，不改数据、不导入、不设计表
+  // 通用 JDBC 也能改数据：有主键时按主键生成标准的 INSERT、UPDATE、DELETE；只是不能设计表（要生成 DDL）
   const jdbc = profile?.driver === 'jdbc'
-  const readOnly = !isTable || jdbc || !info?.key
-  const readOnlyReason = jdbc
-    ? t('editor.data.edit.jdbcReadOnly')
-    : !isTable
+  const readOnly = !isTable || !info?.key
+  const readOnlyReason = !isTable
       ? t('editor.data.edit.viewReadOnly')
       : info && !info.key
         ? t('editor.data.edit.noKey')
@@ -260,7 +258,7 @@ export default function DataView({ tab, profiles }: { tab: QueryTab; profiles: P
         >
           {t('results.export.button')}
         </Button>
-        {isTable && !jdbc && (
+        {isTable && (
           <Button
             size="small"
             icon={<IconUpload size={14} />}

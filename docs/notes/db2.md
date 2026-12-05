@@ -38,4 +38,4 @@
 
 ## 通用 JDBC 也能连
 
-不选 Db2 而用“通用 JDBC”连（驱动类 `com.ibm.db2.jcc.DB2Driver`，URL `jdbc:db2://主机:50000/库名`）时只有查询、浏览、导出；`live` 的 `generic_jdbc_db2_*` 测试覆盖。为此改过：`CURRENT SCHEMA` 去尾随空格，系统模式补上 Db2 的几个名字，通用 JDBC 点执行计划直接报不支持（以前会让会话任务崩掉）。
+不选 Db2 而用“通用 JDBC”连（驱动类 `com.ibm.db2.jcc.DB2Driver`，URL `jdbc:db2://主机:50000/库名`）时只靠 DatabaseMetaData 和标准 SQL：查询、浏览、导出、按主键改数据、导入（追加、清空后导入；按主键更新明确拒绝，各库 upsert 写法不同）、ER 图、另存为模型、数据字典、规范检查、作为迁移源都能用；建表、设计表、权限、结构比对、备份恢复、作为迁移目标不做（都要生成库专有的 DDL）。`live` 的 `generic_jdbc_db2_*` 和 `migrate_live` 的 `generic_jdbc_db2_to_pg` 覆盖。为此改过：`CURRENT SCHEMA` 去尾随空格，系统模式补上 Db2 的几个名字，通用 JDBC 点执行计划直接报不支持（以前会让会话任务崩掉）。

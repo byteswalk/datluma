@@ -345,7 +345,13 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
       <div className="row toolbar" style={{ flexWrap: 'wrap', gap: 8 }}>
         <EndPicker label={t('migrate.source')} value={plan.source} profiles={profiles} onChange={(s) => setEnds(s, plan.target)} />
         <span>→</span>
-        <EndPicker label={t('migrate.target')} value={plan.target} profiles={profiles} onChange={(x) => setEnds(plan.source, x)} />
+        {/* 通用 JDBC 不知道怎样建表，只能作源 */}
+        <EndPicker
+          label={t('migrate.target')}
+          value={plan.target}
+          profiles={profiles.filter((p) => p.driver !== 'jdbc')}
+          onChange={(x) => setEnds(plan.source, x)}
+        />
         <Button
           size="small"
           type="primary"

@@ -130,7 +130,8 @@ export default function ImportDialog() {
   }, [pv, info])
 
   const mapped = isNew ? drafts.filter((d) => d.include).map((d) => d.name.trim()) : mapping.filter((m): m is string => !!m)
-  const blocked = isNew ? null : upsertBlocked(info ?? null, mapped)
+  const generic = profiles.find((p) => p.id === profileId)?.driver === 'jdbc'
+  const blocked = isNew ? null : upsertBlocked(info ?? null, mapped, generic)
   useEffect(() => {
     if (!modeAllowed(mode, isNew, blocked)) setMode('append')
   }, [mode, isNew, blocked])

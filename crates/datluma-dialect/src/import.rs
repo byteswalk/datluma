@@ -120,6 +120,10 @@ impl Dialect {
         if mode == WriteMode::Upsert && self.variant() == Variant::Gbase8a {
             return Err(Error::invalid(msg!("import.upsert_unsupported", product = "GBase 8a")));
         }
+        // 通用 JDBC 不知道库的 upsert 写法（MERGE、ON CONFLICT、ON DUPLICATE KEY 各家不同）
+        if mode == WriteMode::Upsert && self.family() == Family::Jdbc {
+            return Err(Error::invalid(msg!("import.upsert_generic")));
+        }
         let key: Vec<usize> = if mode == WriteMode::Upsert {
             let pk = table.primary_key.as_ref().filter(|pk| !pk.columns.is_empty());
             let pos: Option<Vec<usize>> =

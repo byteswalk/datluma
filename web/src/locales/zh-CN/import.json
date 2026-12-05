@@ -72,6 +72,7 @@
       "upsert": "按主键更新"
     },
     "upsertBlocked": {
+      "generic": "通用 JDBC 连接不支持按主键更新",
       "no_key": "表没有主键",
       "key_unmapped": "主键列没有全部映射"
     },

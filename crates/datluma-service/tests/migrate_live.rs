@@ -92,7 +92,7 @@ async fn setup_urls(
         let (driver, params) = ConnectParams::from_url(&url).unwrap();
         // 走 JDBC 时驱动目录是连接选项，不是全局设置
         let via_jdbc =
-            driver == DriverId::Dameng || params.options.get("client").is_some_and(|c| c == "jdbc");
+            matches!(driver, DriverId::Dameng | DriverId::Jdbc) || params.options.get("client").is_some_and(|c| c == "jdbc");
         for option in LIB_OPTIONS.iter().filter(|_| !via_jdbc) {
             if let Some(lib) = params.options.get(*option) {
                 registry.set_lib_dir(driver, Some(Path::new(lib))).unwrap();
@@ -101,7 +101,8 @@ async fn setup_urls(
         let mut options = params.options.clone();
         options.retain(|k, _| via_jdbc || !LIB_OPTIONS.contains(&k.as_str()));
         let schema = match driver {
-            DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
+            // 通用 JDBC 的实测用 Db2 驱动：模式是大写的用户名
+            DriverId::Jdbc => params.user.to_uppercase(),
             DriverId::Mysql => params.database.clone().unwrap(),
             // 人大金仓 V9R4 的 SQL Server 模式不让在 public 里建表，测试库用 `<前缀>_SCHEMA` 指定模式
             DriverId::Postgres => std::env::var(format!("{}SCHEMA", env.trim_end_matches("URL")))
@@ -1123,4 +1124,58 @@ async fn nullable_unique_pg_to_db2() {
     assert!(failed, "重复的 EMAIL 应被唯一索引拒绝");
     run(&s, tgt, &[db2_drop("TABLE", &tn)], true).await;
     run(&s, src, &[format!("DROP TABLE IF EXISTS {sn}")], true).await;
+}
+
+/// 通用 JDBC（用 Db2 驱动）作源迁到 PG：结构、主键、外键、数据都过去。
+#[tokio::test]
+async fn generic_jdbc_db2_to_pg() {
+    let Some((s, ends, _dir)) = setup(["DATLUMA_TEST_DB2_JDBC_URL", "DATLUMA_TEST_PG_URL"]).await else { return };
+    let (src, tgt) = (&ends[0], &ends[1]);
+    let src_names = ["GJM_ORD".to_string(), "GJM_CUST".to_string()];
+    let tgt_names = ["gjm_ord", "gjm_cust"];
+    for n in &src_names {
+        run(&s, src, &[format!("DROP TABLE IF EXISTS {n}")], true).await;
+    }
+    for n in tgt_names {
+        run(&s, tgt, &[format!("DROP TABLE IF EXISTS \"{n}\" CASCADE"), format!("DROP TABLE IF EXISTS \"{}\" CASCADE", n.to_uppercase())], true).await;
+    }
+    run(
+        &s,
+        src,
+        &[
+            "CREATE TABLE GJM_CUST (ID INT NOT NULL PRIMARY KEY, NAME VARCHAR(50) NOT NULL, AMOUNT DECIMAL(12,2), DAY DATE, TS TIMESTAMP)".into(),
+            "CREATE TABLE GJM_ORD (ID INT NOT NULL PRIMARY KEY, CUST_ID INT REFERENCES GJM_CUST(ID), NOTE VARCHAR(20))".into(),
+            "INSERT INTO GJM_CUST VALUES (1, '中文', 12.5, '2026-01-02', '2026-01-02 03:04:05'), (2, 'b', NULL, NULL, NULL)".into(),
+            "INSERT INTO GJM_ORD VALUES (1, 1, 'x'), (2, 2, NULL)".into(),
+        ],
+        false,
+    )
+    .await;
+    let data = DataOptions { batch_size: 300, parallel: 1, on_error: OnError::Stop, sample: 100 };
+    let plan = plan(src, tgt, &src_names, None, data);
+    let preview = s.preview_migration(&plan).await.unwrap();
+    eprintln!("脚本：
+{}", preview.text);
+    assert!(preview.problems.is_empty(), "{:?}", preview.problems);
+    let id = s.start_migration(plan).await.unwrap();
+    let st = wait(&s, &id).await;
+    let failures: Vec<String> = st.failures.iter().map(|f| format!("{}
+  {}", f.text, f.error)).collect();
+    assert_eq!(st.state, TaskState::Done, "{st:?}");
+    assert!(failures.is_empty(), "{}", failures.join("
+"));
+    for t in &st.migration.expect("迁移进度").tables {
+        let v = t.verify.as_ref().unwrap();
+        assert!(v.target_rows == 2 && v.mismatches.is_empty(), "{t:?}");
+    }
+    let tp = s.profile(&tgt.profile).unwrap();
+    let ord = &preview.draft.tables.iter().find(|t| t.source == "GJM_ORD").unwrap().target.name;
+    let got = s.metadata.tables(&tp, &tgt.schema, Some(ord)).await.unwrap().remove(0);
+    assert!(got.primary_key.is_some() && got.foreign_keys.len() == 1, "{got:?}");
+    for t in &preview.draft.tables {
+        run(&s, tgt, &[format!("DROP TABLE IF EXISTS \"{}\" CASCADE", t.target.name)], true).await;
+    }
+    for n in &src_names {
+        run(&s, src, &[format!("DROP TABLE IF EXISTS {n}")], true).await;
+    }
 }

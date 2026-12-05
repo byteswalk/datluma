@@ -232,10 +232,11 @@ async function loadChildren(api: Api, profiles: Profile[], k: NodeKey): Promise<
   }
 }
 
-/** 通用 JDBC 连接上不显示的菜单项。 */
+/** 通用 JDBC 连接上不显示的菜单项：要生成 DDL 或依赖库专有功能的。
+ * 只靠 DatabaseMetaData 和标准 SQL 的（ER 图、模型、数据字典、规范检查、作迁移源、导入、测试数据）照常显示。 */
 const JDBC_HIDDEN = new Set([
-  'privileges', 'new-table', 'import-new', 'backup', 'restore', 'er', 'compare-model', 'save-model', 'export-doc', 'lint', 'migrate',
-  'design', 'import', 'fake-data', 'ddl', 'grant-to', 'who-can-access', 'drop-table',
+  'privileges', 'new-table', 'import-new', 'backup', 'restore', 'compare-model',
+  'design', 'ddl', 'grant-to', 'who-can-access', 'drop-table',
 ])
 
 export default function ObjectTree() {

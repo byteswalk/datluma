@@ -170,7 +170,8 @@ impl Live {
     /// 不带引号的名字是否存成大写：Oracle 是；达梦看建库时的 CASE_SENSITIVE，不敏感的库按书写的原样存。
     async fn folds_upper(&self, id: SessionId) -> bool {
         match self.driver {
-            DriverId::Oracle | DriverId::Db2 => true,
+            // 通用 JDBC 的实测用的是 Db2 驱动
+            DriverId::Oracle | DriverId::Db2 | DriverId::Jdbc => true,
             DriverId::Dameng => {
                 let v = first_value(&self.run(id, "SELECT SF_GET_CASE_SENSITIVE_FLAG() FROM DUAL").await);
                 matches!(&v, Value::Int(1)) || v == Value::Decimal("1".into())
@@ -496,8 +497,95 @@ async fn generic_jdbc_db2_workbench() {
 }
 
 #[tokio::test]
+async fn generic_jdbc_db2_editing() {
+    editing_flow("DATLUMA_TEST_DB2_JDBC_URL").await;
+}
+
+#[tokio::test]
+async fn generic_jdbc_db2_import() {
+    import_flow("DATLUMA_TEST_DB2_JDBC_URL").await;
+}
+
+#[tokio::test]
 async fn generic_jdbc_db2_export() {
     export_flow("DATLUMA_TEST_DB2_JDBC_URL").await;
+}
+
+/// 通用 JDBC 只靠 DatabaseMetaData：反向生成模型、导出数据字典、规范检查都能用。
+#[tokio::test]
+async fn generic_jdbc_db2_metadata() {
+    let Some(live) = setup("DATLUMA_TEST_DB2_JDBC_URL").await else { return };
+    let live = &live;
+    let s = &live.service;
+    let id = s.open_session(&live.profile_id).await.unwrap().id;
+    for t in ["GJ_ORD", "GJ_CUST"] {
+        live.submit(id, ExecRequest::new(format!("DROP TABLE IF EXISTS {t}"))).await;
+    }
+    live.run(id, "CREATE TABLE GJ_CUST (ID INT NOT NULL PRIMARY KEY, NAME VARCHAR(20))").await;
+    live.run(id, "CREATE TABLE GJ_ORD (ID INT NOT NULL PRIMARY KEY, CUST_ID INT REFERENCES GJ_CUST(ID), NOTE VARCHAR(20))").await;
+    live.run(id, "COMMENT ON COLUMN GJ_CUST.NAME IS '客户名称'").await;
+    let schema = live.schema.clone();
+    let dir = tempfile::tempdir().unwrap();
+
+    // 反向生成模型：列、主键、外键都在
+    let req = ReverseRequest {
+        catalog: live.catalog(),
+        profile_id: live.profile_id.clone(),
+        schemas: vec![schema.clone()],
+        path: dir.path().join("model").to_string_lossy().into(),
+        name: "gj".into(),
+    };
+    let st = wait_task(s, &s.start_reverse(req).await.unwrap()).await;
+    assert_eq!(st.state, TaskState::Done, "{st:?}");
+    let m = st.model.unwrap();
+    let ord = s.models.read_table(&m, &schema, "GJ_ORD").unwrap();
+    assert_eq!(ord.table.columns.len(), 3, "{:?}", ord.table);
+    assert!(ord.table.primary_key.is_some(), "{:?}", ord.table);
+    assert_eq!(ord.table.foreign_keys.len(), 1, "{:?}", ord.table);
+    let cust = s.models.read_table(&m, &schema, "GJ_CUST").unwrap();
+    assert_eq!(cust.table.columns[1].comment.as_deref(), Some("客户名称"), "{:?}", cust.table);
+
+    // 数据字典：xlsx 标准版和政务附录版
+    for appendix in [None, Some(datluma_service::document::AppendixOptions::default())] {
+        let out = dir.path().join(if appendix.is_some() { "a.xlsx" } else { "d.xlsx" });
+        let req = DocumentRequest {
+            source: DocSource::Database { profile: live.profile_id.clone(), catalog: live.catalog(), schema: schema.clone() },
+            tables: Some(vec!["GJ_ORD".into(), "GJ_CUST".into()]),
+            kind: DocKind::Dictionary,
+            format: DocFormat::Xlsx,
+            info: DocInfo::default(),
+            template: None,
+            reference: None,
+            view_definitions: true,
+            diagrams: vec![],
+            output: Some(out.clone()),
+            ai_comments: vec![],
+            appendix,
+        };
+        let st = wait_task(s, &s.start_document(req, true).await.unwrap()).await;
+        assert_eq!(st.state, TaskState::Done, "{st:?}");
+        assert!(std::fs::metadata(&out).unwrap().len() > 1000);
+    }
+
+    // 规范检查：缺注释的列报出来，有注释的不报
+    let set: datluma_lint::Ruleset = serde_json::from_value(serde_json::json!({
+        "id": "", "name": "gj", "clauses": [{
+            "id": "column.comment", "section": "column", "text": "column.comment", "enabled": true, "severity": "warning",
+            "rules": [{ "id": "column.comment", "params": {} }]
+        }]
+    }))
+    .unwrap();
+    let ruleset = s.create_lint_ruleset(set).unwrap();
+    let source = datluma_service::LintSource::Database { profile: live.profile_id.clone(), catalog: None, schema };
+    let st = wait_task(s, &s.start_lint(datluma_service::LintRequest { ruleset, source }).await.unwrap()).await;
+    let run = s.lint_run(st.lint_run.as_deref().expect("没有检查记录")).unwrap();
+    for t in ["GJ_ORD", "GJ_CUST"] {
+        live.run(id, &format!("DROP TABLE {t}")).await;
+    }
+    let r = run.results.iter().find(|r| r.clause == "column.comment").unwrap();
+    let names: Vec<&str> = r.issues.iter().map(|i| i.object.as_str()).collect();
+    assert!(names.iter().any(|n| n.contains("GJ_ORD")), "{r:?}");
+    assert!(!names.iter().any(|n| n.contains("GJ_CUST.NAME")), "{r:?}");
 }
 
 /// Db2 专门适配：`DATLUMA_TEST_DB2_URL` 写成 `db2://用户:密码@主机:50000/库名?jdbc_dir=db2jcc4.jar 所在目录`。
@@ -1264,8 +1352,8 @@ async fn editing_flow(env: &str) {
         live.submit(id, ExecRequest::new(*sql)).await;
     }
     let create = match live.driver {
-        DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
-        DriverId::Db2 => {
+        // 通用 JDBC 的实测用的是 Db2 驱动
+        DriverId::Db2 | DriverId::Jdbc => {
             "CREATE TABLE m2_t (id INT NOT NULL GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, code VARCHAR(10) NOT NULL UNIQUE,              name VARCHAR(20), qty INT DEFAULT 5, price DECIMAL(10, 2))"
         }
         DriverId::Informix => {
@@ -1531,8 +1619,8 @@ async fn import_flow(env: &str) {
         DriverId::SqlServer => {
             "CREATE TABLE m2b_t (id INT PRIMARY KEY, name NVARCHAR(40), price DECIMAL(10, 2), on_day DATE, note NVARCHAR(40))"
         }
-        // 主键列要写 NOT NULL
-        DriverId::Db2 => {
+        // 主键列要写 NOT NULL；通用 JDBC 的实测用的是 Db2 驱动
+        DriverId::Db2 | DriverId::Jdbc => {
             "CREATE TABLE m2b_t (id INT NOT NULL PRIMARY KEY, name VARCHAR(40), price DECIMAL(10, 2), on_day DATE, note VARCHAR(40))"
         }
         _ => {
@@ -1593,13 +1681,23 @@ async fn import_flow(env: &str) {
     // 按主键更新：2401–2600，一半已存在
     // 有的 GoldenDB（如 rmq1 的 MySQL 模式租户）代理拒绝 ON DUPLICATE KEY UPDATE，报服务器原文 12071；
     // 标准 GoldenDB 和其他库都执行成功。按实际结果判断，不按库名假定
-    let st =
-        run(request(upload(s, "u.csv", &csv(2401..=2600, &|k| format!("更新{k}"))), WriteMode::Upsert)).await;
-    let refused = env.contains("GOLDENDB")
-        && st.state == TaskState::Failed
-        && matches!(&st.error, Some(Error::Sql { code, .. }) if code == "12071");
+    let upsert = request(upload(s, "u.csv", &csv(2401..=2600, &|k| format!("更新{k}"))), WriteMode::Upsert);
+    // 通用 JDBC 不知道库的 upsert 写法：开始前就明确拒绝
+    let refused = if live.driver == DriverId::Jdbc {
+        let e = s.start_import(upsert, false).await.unwrap_err();
+        assert!(matches!(e, Error::Invalid { .. }), "{env}：{e:?}");
+        true
+    } else {
+        let st = run(upsert).await;
+        let refused = env.contains("GOLDENDB")
+            && st.state == TaskState::Failed
+            && matches!(&st.error, Some(Error::Sql { code, .. }) if code == "12071");
+        if !refused {
+            assert_eq!(st.state, TaskState::Done, "{env}：{st:?}");
+        }
+        refused
+    };
     if !refused {
-        assert_eq!(st.state, TaskState::Done, "{env}：{st:?}");
         assert_eq!(count("m2b_t").await.as_deref(), Some("2600"), "{env}");
         assert_eq!(
             one("SELECT name FROM m2b_t WHERE id = 2401".into()).await.as_deref(),

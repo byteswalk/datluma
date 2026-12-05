@@ -592,6 +592,10 @@
     "zh-CN": "%{product} 不检查主键是否重复，按主键更新会插入重复的行，请改用追加或清空后导入",
     "en": "%{product} does not enforce primary keys, so an upsert would insert duplicate rows; append, or empty the table and import"
   },
+  "import.upsert_generic": {
+    "zh-CN": "通用 JDBC 连接不知道这个库按主键更新的写法，请改用追加或清空后导入",
+    "en": "A generic JDBC connection does not know how this database writes an upsert; append, or empty the table and import"
+  },
   "import.upsert_needs_key": {
     "zh-CN": "按主键更新要求表 %{table} 有主键，且主键列都已映射",
     "en": "Updating by primary key requires table %{table} to have a primary key with all its columns mapped"

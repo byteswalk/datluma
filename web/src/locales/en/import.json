@@ -77,6 +77,7 @@
       "upsert": "Update by primary key"
     },
     "upsertBlocked": {
+      "generic": "Not available on a generic JDBC connection",
       "no_key": "The table has no primary key",
       "key_unmapped": "Not all primary key columns are mapped"
     },

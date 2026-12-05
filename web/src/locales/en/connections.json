@@ -320,6 +320,6 @@
     "driverClass": "Driver class",
     "dir": "Driver jar folder",
     "dirPlaceholder": "Folder that holds the driver jar, e.g. D:\\drivers\\h2",
-    "scope": "Generic JDBC supports query, browse and export only; no table design or privileges. The driver jar is loaded and run on this machine, so use trusted drivers only."
+    "scope": "Generic JDBC supports query, browse, export, data editing, import, ER diagrams, data dictionaries, lint and migrating out; it cannot create or design tables, manage privileges, or be a migration target. The driver jar is loaded and run on this machine, so use trusted drivers only."
   }
 }

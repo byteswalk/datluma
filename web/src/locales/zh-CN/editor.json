@@ -130,8 +130,7 @@
       "emptyIsNull": "此库空串按 NULL 存储",
       "viewCell": "查看 / 另存为文件…",
       "loadFile": "从文件载入…",
-      "loaded": "已载入 {{name}}（{{size}}），提交后写入",
-      "jdbcReadOnly": "通用 JDBC 连接只读"
+      "loaded": "已载入 {{name}}（{{size}}），提交后写入"
     },
     "import": "导入",
     "design": "设计表",
