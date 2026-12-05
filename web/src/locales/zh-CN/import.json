@@ -176,8 +176,23 @@
       "date_range": "日期范围",
       "date_time_range": "日期时间范围",
       "pick": "从列表选",
-      "regex": "正则"
-    }
+      "regex": "正则",
+      "id_card": "身份证号",
+      "credit_code": "统一社会信用代码",
+      "region": "行政区划",
+      "gender": "性别",
+      "ethnic": "民族",
+      "landline": "固定电话",
+      "post_code": "邮政编码",
+      "char_date": "字符型日期",
+      "query": "查询取值"
+    },
+    "nullRatio": "空值 %",
+    "asCode": "代码",
+    "asName": "名称",
+    "birth": "出生",
+    "queryPlaceholder": "一条只读查询，取第一列，如 SELECT DM FROM DM_XB",
+    "testOnly": "身份证号、信用代码只保证格式和校验位，是测试数据"
   },
   "backup": {
     "backupTitle": "备份模式：{{schema}}",

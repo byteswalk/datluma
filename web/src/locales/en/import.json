@@ -186,8 +186,23 @@
       "date_range": "Date range",
       "date_time_range": "Date-time range",
       "pick": "Pick from list",
-      "regex": "Regex"
-    }
+      "regex": "Regex",
+      "id_card": "ID card number",
+      "credit_code": "Unified social credit code",
+      "region": "Administrative region",
+      "gender": "Gender",
+      "ethnic": "Ethnic group",
+      "landline": "Landline",
+      "post_code": "Postal code",
+      "char_date": "Date as text",
+      "query": "Values from a query"
+    },
+    "nullRatio": "NULL %",
+    "asCode": "Code",
+    "asName": "Name",
+    "birth": "born",
+    "queryPlaceholder": "One read-only query; the first column is used, e.g. SELECT code FROM gender_codes",
+    "testOnly": "ID and credit code numbers only have a valid format and check digit; they are test data"
   },
   "backup": {
     "backupTitle": "Back up schema: {{schema}}",

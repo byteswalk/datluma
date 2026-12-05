@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useApi } from '../../app/context'
-import { type FakeColumn, type FakeGenerator, type FakePreview, schemaLabel } from '../../shared/api'
+import { type CharDateFormat, type FakeColumn, type FakeGenerator, type FakePreview, schemaLabel } from '../../shared/api'
 import { withVault } from '../connections/vault'
 import { useImportDialogs } from './dialog'
 import { useTaskTracker } from './track'
@@ -34,7 +34,18 @@ const KINDS: Kind[] = [
   'date_time_range',
   'pick',
   'regex',
+  'query',
+  'id_card',
+  'credit_code',
+  'region',
+  'gender',
+  'ethnic',
+  'landline',
+  'post_code',
+  'char_date',
 ]
+
+const CHAR_DATE_FORMATS: CharDateFormat[] = ['yyyymmdd', 'yyyy-mm-dd', 'yyyymmddhhmiss', 'yyyy-mm-dd hh:mi:ss']
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -59,6 +70,16 @@ export function defaultGenerator(kind: Kind): FakeGenerator {
       return { kind, values: ['A', 'B', 'C'] }
     case 'regex':
       return { kind, pattern: '[A-Z]{2}[0-9]{6}' }
+    case 'query':
+      return { kind, sql: '' }
+    case 'id_card':
+      return { kind, from: '1960-01-01', to: '2005-12-31' }
+    case 'char_date':
+      return { kind, from: '2025-01-01', to: today(), format: 'yyyymmdd' }
+    case 'region':
+    case 'gender':
+    case 'ethnic':
+      return { kind, name: false }
     default:
       return { kind } as FakeGenerator
   }
@@ -147,6 +168,47 @@ function Params({ gen, onChange }: { gen: FakeGenerator; onChange(g: FakeGenerat
       )
     case 'regex':
       return text('pattern', gen.pattern, 220)
+    case 'query':
+      return text('sql', gen.sql, 300, t('import.fake.queryPlaceholder'))
+    case 'id_card':
+      return (
+        <span className="row" style={{ gap: 6 }}>
+          <span className="muted">{t('import.fake.birth')}</span>
+          {text('from', gen.from, 110)}
+          {sep}
+          {text('to', gen.to, 110)}
+        </span>
+      )
+    case 'char_date':
+      return (
+        <span className="row" style={{ gap: 6 }}>
+          {text('from', gen.from, 110)}
+          {sep}
+          {text('to', gen.to, 110)}
+          <Select
+            size="small"
+            style={{ width: 170 }}
+            value={gen.format}
+            onChange={(format: CharDateFormat) => onChange({ ...gen, format })}
+            options={CHAR_DATE_FORMATS.map((f) => ({ value: f, label: f }))}
+          />
+        </span>
+      )
+    case 'region':
+    case 'gender':
+    case 'ethnic':
+      return (
+        <Select
+          size="small"
+          style={{ width: 96 }}
+          value={gen.name}
+          onChange={(name: boolean) => onChange({ ...gen, name })}
+          options={[
+            { value: false, label: t('import.fake.asCode') },
+            { value: true, label: t('import.fake.asName') },
+          ]}
+        />
+      )
     default:
       return null
   }
@@ -173,6 +235,14 @@ export default function FakeDataDialog() {
     gcTime: 0,
   })
   const { data: profiles = [] } = useQuery({ queryKey: ['profiles'], queryFn: () => api.profiles() })
+  // 哪些列可空（空值比例只对可空的列有效）
+  const info = useQuery({
+    queryKey: ['table-info', target?.profileId, target?.schema, target?.table],
+    queryFn: () => withVault(api, () => api.table(target!.profileId, target!.schema, target!.table)),
+    enabled: !!target,
+    retry: false,
+  })
+  const nullable = new Set((info.data?.columns ?? []).filter((c) => c.nullable).map((c) => c.name))
 
   useEffect(() => {
     setColumns(suggest.data ?? [])
@@ -188,6 +258,11 @@ export default function FakeDataDialog() {
     setColumns((cs) => cs.map((c, k) => (k === i ? { ...c, gen } : c)))
     setPreview(null)
   }
+  const setNulls = (i: number, ratio: number) => {
+    setColumns((cs) => cs.map((c, k) => (k === i ? { ...c, null_ratio: ratio } : c)))
+    setPreview(null)
+  }
+  const gov = columns.some((c) => c.gen.kind === 'id_card' || c.gen.kind === 'credit_code')
 
   const runPreview = async () => {
     setError(null)
@@ -229,7 +304,7 @@ export default function FakeDataDialog() {
   return (
     <Modal
       open
-      width={860}
+      width={940}
       title={t('import.fake.title', { table: `${schemaLabel(target.schema)}.${target.table}` })}
       onCancel={close}
       footer={
@@ -248,6 +323,7 @@ export default function FakeDataDialog() {
       }
     >
       {prod && <Alert type="error" showIcon title={t('import.fake.prodNote')} style={{ marginBottom: 8 }} />}
+      {gov && <Alert type="info" showIcon title={t('import.fake.testOnly')} style={{ marginBottom: 8 }} />}
       {(error || suggest.error) && (
         <Alert type="error" showIcon title={error ?? (suggest.error as Error).message} style={{ marginBottom: 8 }} />
       )}
@@ -274,6 +350,21 @@ export default function FakeDataDialog() {
             ),
           },
           { title: t('import.fake.params'), render: (_, c, i) => <Params gen={c.gen} onChange={(g) => setGen(i, g)} /> },
+          {
+            title: t('import.fake.nullRatio'),
+            width: 84,
+            render: (_, c, i) =>
+              nullable.has(c.name) && c.gen.kind !== 'null' && c.gen.kind !== 'skip' ? (
+                <InputNumber
+                  size="small"
+                  min={0}
+                  max={100}
+                  style={{ width: 64 }}
+                  value={c.null_ratio ?? 0}
+                  onChange={(v) => setNulls(i, v ?? 0)}
+                />
+              ) : null,
+          },
         ]}
       />
       {preview && (

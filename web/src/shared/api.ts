@@ -786,10 +786,20 @@ export type FakeGenerator =
   | { kind: 'date_time_range'; from: string; to: string }
   | { kind: 'pick'; values: string[] }
   | { kind: 'regex'; pattern: string }
+  | { kind: 'id_card'; from: string; to: string }
+  | { kind: 'credit_code' | 'landline' | 'post_code' }
+  | { kind: 'region' | 'gender' | 'ethnic'; name: boolean }
+  | { kind: 'char_date'; from: string; to: string; format: CharDateFormat }
+  | { kind: 'query'; sql: string }
+
+/** 字符型日期的格式。 */
+export type CharDateFormat = 'yyyymmdd' | 'yyyy-mm-dd' | 'yyyymmddhhmiss' | 'yyyy-mm-dd hh:mi:ss'
 
 export interface FakeColumn {
   name: string
   gen: FakeGenerator
+  /** 空值比例 0–100，只对可空的列有效。 */
+  null_ratio?: number
 }
 
 export interface FakeRequest {

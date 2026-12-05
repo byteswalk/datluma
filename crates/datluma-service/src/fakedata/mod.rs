@@ -3,6 +3,14 @@
 //!
 //! 正则生成限制复杂度：表达式最长 200 字符，重复次数上限 16，每个值最长 4000 字符（避免 `.*` 一类的
 //! 写法生成超长串占满内存）。
+//!
+//! 约束：不能为空的列不能选 NULL、不能跳过（除非有默认值或自增）；单列的主键、唯一约束、唯一索引生成时去重；
+//! 可空的列可设空值比例。政务常用的值和按中文注释、拼音列名的建议见 `gov`。
+//! “查询取值”在当前连接上执行一条只读查询，取第一列的不同值（最多 1 万个），之后按“从列表选”生成。
+
+mod gov;
+
+use std::collections::HashSet;
 
 use std::io::Write;
 use std::sync::Arc;
@@ -86,13 +94,66 @@ pub enum Generator {
     Regex {
         pattern: String,
     },
+    /// 18 位身份证号，出生日期在范围内。
+    IdCard {
+        from: NaiveDate,
+        to: NaiveDate,
+    },
+    /// 18 位统一社会信用代码。
+    CreditCode,
+    /// 行政区划代码或名称。
+    Region {
+        #[serde(default)]
+        name: bool,
+    },
+    /// 性别代码（1、2）或名称。
+    Gender {
+        #[serde(default)]
+        name: bool,
+    },
+    /// 民族代码（两位）或名称。
+    Ethnic {
+        #[serde(default)]
+        name: bool,
+    },
+    Landline,
+    PostCode,
+    /// 存在字符型列里的日期，格式见 `CHAR_DATE_FORMATS`。
+    CharDate {
+        from: NaiveDate,
+        to: NaiveDate,
+        format: String,
+    },
+    /// 从一条只读查询的第一列取值。
+    Query {
+        sql: String,
+    },
 }
+
+/// 字符型日期的格式：界面上的写法和 chrono 的写法。
+const CHAR_DATE_FORMATS: [(&str, &str); 4] = [
+    ("yyyymmdd", "%Y%m%d"),
+    ("yyyy-mm-dd", "%Y-%m-%d"),
+    ("yyyymmddhhmiss", "%Y%m%d%H%M%S"),
+    ("yyyy-mm-dd hh:mi:ss", "%Y-%m-%d %H:%M:%S"),
+];
+/// “查询取值”最多取的不同值个数。
+const QUERY_MAX_VALUES: usize = 10_000;
+/// 去重时一个值最多重抽几次。
+const UNIQUE_RETRIES: usize = 20;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FakeColumn {
     pub name: String,
     #[serde(rename = "gen")]
     pub generator: Generator,
+    /// 空值比例（0–100），只对可空的列有效。
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub null_ratio: u8,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -148,6 +209,14 @@ fn compile(g: &Generator) -> Result<Compiled> {
         Generator::Pick { values } if values.is_empty() => {
             return Err(Error::invalid(msg!("fake.empty_pick")));
         }
+        Generator::IdCard { from, to } | Generator::CharDate { from, to, .. } if from > to => {
+            return Err(Error::invalid(msg!("fake.bad_range")));
+        }
+        Generator::CharDate { format, .. } if !CHAR_DATE_FORMATS.iter().any(|(f, _)| f == format) => {
+            return Err(Error::invalid(msg!("fake.bad_date_format", format = format)));
+        }
+        // 查询取值在编译前已换成“从列表选”
+        Generator::Query { .. } => return Err(Error::internal("query generator not resolved")),
         g => Compiled::Plain(g.clone()),
     })
 }
@@ -209,9 +278,10 @@ fn generate(c: &Compiled, col: &Column, i: u64, rng: &mut impl rand::Rng) -> Opt
             }
         }
         Generator::Email => SafeEmail(EN).fake_with_rng(rng),
+        // fake 库的中文手机号是美国格式，自己生成
         Generator::Phone => {
             if zh {
-                CellNumber(ZH_CN).fake_with_rng(rng)
+                gov::mobile(rng)
             } else {
                 CellNumber(EN).fake_with_rng(rng)
             }
@@ -251,7 +321,20 @@ fn generate(c: &Compiled, col: &Column, i: u64, rng: &mut impl rand::Rng) -> Opt
             (*from + Duration::seconds(rng.random_range(0..=secs))).format("%Y-%m-%d %H:%M:%S").to_string()
         }
         Generator::Pick { values } => values[rng.random_range(0..values.len())].clone(),
-        Generator::Regex { .. } => unreachable!("已编译"),
+        Generator::IdCard { from, to } => gov::id_card(rng, *from, *to),
+        Generator::CreditCode => gov::credit_code(rng),
+        Generator::Region { name } => gov::region(rng, *name),
+        Generator::Gender { name } => gov::gender(rng, *name),
+        Generator::Ethnic { name } => gov::ethnic(rng, *name),
+        Generator::Landline => gov::landline(rng),
+        Generator::PostCode => gov::post_code(rng),
+        Generator::CharDate { from, to, format } => {
+            let pattern = CHAR_DATE_FORMATS.iter().find(|(f, _)| f == format).map_or("%Y%m%d", |(_, p)| p);
+            let secs = (*to - *from).num_seconds() + 86_399;
+            let at = from.and_hms_opt(0, 0, 0).expect("合法时间") + Duration::seconds(rng.random_range(0..=secs));
+            at.format(pattern).to_string()
+        }
+        Generator::Regex { .. } | Generator::Query { .. } => unreachable!("已编译"),
     };
     Some(truncate(s, max_chars(col)))
 }
@@ -272,8 +355,14 @@ pub fn suggest(table: &Table, next_key: Option<i64>) -> Vec<FakeColumn> {
             let name = c.name.to_lowercase();
             let has = |words: &[&str]| words.iter().any(|w| name.contains(w));
             let is_pk = pk.contains(&c.name.as_str());
+            let special = if c.generated.is_some() || c.auto_increment || is_pk {
+                None
+            } else {
+                check_suggestion(table, c).or_else(|| gov_suggestion(c, today))
+            };
             let generator = match &c.data_type.logical {
                 _ if c.generated.is_some() || c.auto_increment => Generator::Skip,
+                _ if special.is_some() => special.clone().expect("刚判断过"),
                 LogicalType::Int { .. } | LogicalType::UInt { .. } if is_pk => {
                     Generator::Sequence { start: next_key.unwrap_or(1), step: 1 }
                 }
@@ -336,13 +425,131 @@ pub fn suggest(table: &Table, next_key: Option<i64>) -> Vec<FakeColumn> {
                 _ if c.nullable => Generator::Null,
                 _ => Generator::Skip,
             };
-            FakeColumn { name: c.name.clone(), generator }
+            FakeColumn { name: c.name.clone(), generator, null_ratio: 0 }
         })
         .collect()
 }
 
-/// 按请求编译各列；返回要写入的列（跳过的不写）。
-fn plan<'a>(table: &'a Table, columns: &[FakeColumn]) -> Result<Vec<(&'a Column, Compiled)>> {
+fn is_text(c: &Column) -> bool {
+    matches!(c.data_type.logical, LogicalType::Char { .. } | LogicalType::VarChar { .. } | LogicalType::Text)
+}
+
+fn is_number(c: &Column) -> bool {
+    matches!(
+        c.data_type.logical,
+        LogicalType::Int { .. } | LogicalType::UInt { .. } | LogicalType::Decimal { .. } | LogicalType::Float { .. }
+    )
+}
+
+/// 按中文注释、拼音列名认出的政务常用列；类型或长度对不上时不建议。
+fn gov_suggestion(c: &Column, today: NaiveDate) -> Option<Generator> {
+    use gov::Role;
+    let (role, named) = gov::role(&c.name, c.comment.as_deref())?;
+    let len = max_chars(c);
+    let fits = |n: usize| is_text(c) && len.is_none_or(|l| l >= n);
+    let born = (NaiveDate::from_ymd_opt(1950, 1, 1)?, today - Duration::days(18 * 365));
+    Some(match role {
+        Role::IdCard if fits(18) => Generator::IdCard { from: born.0, to: born.1 },
+        Role::CreditCode if fits(18) => Generator::CreditCode,
+        Role::Region if is_number(c) || fits(6) => Generator::Region { name: named && is_text(c) },
+        Role::Gender if is_number(c) || fits(1) => Generator::Gender { name: named && is_text(c) },
+        Role::Ethnic if is_number(c) || fits(2) => Generator::Ethnic { name: named && is_text(c) },
+        Role::Birth => match c.data_type.logical {
+            LogicalType::Date => Generator::DateRange { from: born.0, to: born.1 },
+            _ if fits(10) => Generator::CharDate { from: born.0, to: born.1, format: "yyyy-mm-dd".into() },
+            _ if fits(8) => Generator::CharDate { from: born.0, to: born.1, format: "yyyymmdd".into() },
+            _ => return None,
+        },
+        Role::Phone if fits(11) => Generator::Phone,
+        Role::Landline if fits(13) => Generator::Landline,
+        Role::PostCode if fits(6) => Generator::PostCode,
+        Role::Address if fits(10) => Generator::Address,
+        Role::Company if fits(6) => Generator::Company,
+        Role::Name if fits(2) => Generator::Name,
+        Role::Money if is_number(c) => Generator::DecimalRange { min: 0.0, max: 10_000.0, scale: 2 },
+        Role::Text if is_text(c) => Generator::Text { min_len: 2, max_len: len.unwrap_or(40).clamp(2, 40) },
+        _ => return None,
+    })
+}
+
+/// 检查约束是 `列 IN (…)` 或 `列 BETWEEN a AND b` 时，按它取值。
+fn check_suggestion(table: &Table, c: &Column) -> Option<Generator> {
+    table.checks.iter().find_map(|k| check_values(&k.expression, &c.name))
+}
+
+/// 去掉外层括号和标识符引号后解析简单的检查约束。
+fn check_values(expr: &str, column: &str) -> Option<Generator> {
+    let mut e = expr.trim();
+    while e.starts_with('(') && e.ends_with(')') {
+        e = e[1..e.len() - 1].trim();
+    }
+    let unquote = |s: &str| s.trim().trim_matches(|c| matches!(c, '"' | '`' | '[' | ']')).to_string();
+    let upper = e.to_uppercase();
+    if let Some(at) = upper.find(" IN ") {
+        if !unquote(&e[..at]).eq_ignore_ascii_case(column) {
+            return None;
+        }
+        let list = e[at + 4..].trim().strip_prefix('(')?.strip_suffix(')')?;
+        let values: Vec<String> =
+            list.split(',').map(|v| v.trim().trim_matches('\'').to_string()).filter(|v| !v.is_empty()).collect();
+        return (!values.is_empty()).then_some(Generator::Pick { values });
+    }
+    let at = upper.find(" BETWEEN ")?;
+    if !unquote(&e[..at]).eq_ignore_ascii_case(column) {
+        return None;
+    }
+    let rest = &e[at + 9..];
+    let and = rest.to_uppercase().find(" AND ")?;
+    let (min, max) = (rest[..and].trim().parse().ok()?, rest[and + 5..].trim().parse().ok()?);
+    (min <= max).then_some(Generator::IntRange { min, max })
+}
+
+/// 要写入的一列：生成器、空值比例、单列唯一时已生成的值。
+struct Planned<'a> {
+    col: &'a Column,
+    compiled: Compiled,
+    nulls: f64,
+    seen: Option<HashSet<String>>,
+}
+
+impl Planned<'_> {
+    /// 第 `i` 行的值；唯一的文本列重抽仍重复时在值后加 `_行号`，其他类型或超出列长时报错。
+    fn next(&mut self, i: u64, rng: &mut impl rand::Rng) -> Result<Option<String>> {
+        if self.nulls > 0.0 && rng.random_bool(self.nulls) {
+            return Ok(None);
+        }
+        let first = generate(&self.compiled, self.col, i, rng);
+        let Some(seen) = self.seen.as_mut() else { return Ok(first) };
+        let Some(mut v) = first else { return Ok(None) };
+        for _ in 0..UNIQUE_RETRIES {
+            if !seen.contains(&v) {
+                break;
+            }
+            v = generate(&self.compiled, self.col, i, rng).unwrap_or(v);
+        }
+        if seen.contains(&v) {
+            v = format!("{v}_{i}");
+            if !is_text(self.col) || seen.contains(&v) || max_chars(self.col).is_some_and(|m| v.chars().count() > m) {
+                return Err(Error::invalid(msg!("fake.unique_exhausted", column = self.col.name)));
+            }
+        }
+        seen.insert(v.clone());
+        Ok(Some(v))
+    }
+}
+
+/// 单列的主键、唯一约束、唯一索引涉及的列。
+fn unique_columns(t: &Table) -> HashSet<&str> {
+    let pk = t.primary_key.iter().map(|p| &p.columns);
+    let uk = t.uniques.iter().map(|u| &u.columns);
+    let mut out: HashSet<&str> = pk.chain(uk).filter(|c| c.len() == 1).map(|c| c[0].as_str()).collect();
+    out.extend(t.indexes.iter().filter(|i| i.unique && i.columns.len() == 1).map(|i| i.columns[0].name.as_str()));
+    out
+}
+
+/// 按请求编译各列；返回要写入的列（跳过的不写）。不能为空的列选了 NULL、空值比例或跳过（没有默认值、不是自增）时报错。
+fn plan<'a>(table: &'a Table, columns: &[FakeColumn]) -> Result<Vec<Planned<'a>>> {
+    let unique = unique_columns(table);
     let mut out = Vec::new();
     for fc in columns {
         let col = table
@@ -350,10 +557,24 @@ fn plan<'a>(table: &'a Table, columns: &[FakeColumn]) -> Result<Vec<(&'a Column,
             .iter()
             .find(|c| c.name == fc.name)
             .ok_or_else(|| Error::invalid(msg!("fake.unknown_column", name = fc.name)))?;
-        let c = compile(&fc.generator)?;
-        if !matches!(c, Compiled::Skip) {
-            out.push((col, c));
+        let filled = col.default.is_some() || col.auto_increment || col.generated.is_some();
+        let empty = match fc.generator {
+            Generator::Null => true,
+            Generator::Skip => !filled,
+            _ => fc.null_ratio > 0,
+        };
+        if !col.nullable && empty {
+            return Err(Error::invalid(msg!("fake.not_null", column = col.name)));
         }
+        let compiled = compile(&fc.generator)?;
+        if matches!(compiled, Compiled::Skip) {
+            continue;
+        }
+        // 递增序列、UUID 本身不重复
+        let dedupe = unique.contains(col.name.as_str())
+            && !matches!(fc.generator, Generator::Sequence { .. } | Generator::Uuid | Generator::Null);
+        let nulls = if col.nullable { f64::from(fc.null_ratio.min(100)) / 100.0 } else { 0.0 };
+        out.push(Planned { col, compiled, nulls, seen: dedupe.then(HashSet::new) });
     }
     if out.is_empty() {
         return Err(Error::invalid(msg!("fake.no_columns")));
@@ -361,7 +582,45 @@ fn plan<'a>(table: &'a Table, columns: &[FakeColumn]) -> Result<Vec<(&'a Column,
     Ok(out)
 }
 
+/// 查询结果里的一个值写成文本；NULL、二进制等取不到文本的为 None。
+fn value_text(v: &Value) -> Option<String> {
+    Some(match v {
+        Value::Bool(b) => (if *b { "1" } else { "0" }).to_string(),
+        Value::Int(n) => n.to_string(),
+        Value::UInt(n) => n.to_string(),
+        Value::Float(f) => f.to_string(),
+        Value::Decimal(s) | Value::String(s) | Value::Interval(s) => s.clone(),
+        Value::Date(d) => d.to_string(),
+        Value::DateTime(d) => d.format("%Y-%m-%d %H:%M:%S").to_string(),
+        Value::Uuid(u) => u.to_string(),
+        _ => return None,
+    })
+}
+
 impl Service {
+    /// 把“查询取值”换成“从列表选”：在当前连接上执行只读查询（过执行策略），取第一列的不同值。
+    async fn resolve_queries(&self, profile: &crate::profile::Profile, columns: &[FakeColumn]) -> Result<Vec<FakeColumn>> {
+        let mut out = columns.to_vec();
+        for c in out.iter_mut() {
+            let Generator::Query { sql } = &c.generator else { continue };
+            let dialect = self.metadata.dialect(profile).await?;
+            let one = crate::ai::read_only_statement(&dialect, sql)?;
+            let (_, rows) = self.read_rows(profile, &one, QUERY_MAX_VALUES * 4).await?;
+            let mut seen = HashSet::new();
+            let values: Vec<String> = rows
+                .iter()
+                .filter_map(|r| r.first().and_then(value_text))
+                .filter(|v| seen.insert(v.clone()))
+                .take(QUERY_MAX_VALUES)
+                .collect();
+            if values.is_empty() {
+                return Err(Error::invalid(msg!("fake.query_empty", column = c.name)));
+            }
+            c.generator = Generator::Pick { values };
+        }
+        Ok(out)
+    }
+
     async fn fake_table(
         &self,
         req_profile: &str,
@@ -415,14 +674,16 @@ impl Service {
 
     /// 预览几行（不写库）。
     pub async fn fake_preview(&self, req: &FakeRequest) -> Result<FakePreview> {
-        let (_, t) =
+        let (profile, t) =
             self.fake_table(&req.profile_id, req.catalog.as_deref(), &req.schema, &req.table).await?;
-        let cols = plan(&t, &req.columns)?;
+        let columns = self.resolve_queries(&profile, &req.columns).await?;
+        let mut cols = plan(&t, &columns)?;
         let mut rng = rand::rng();
-        let rows = (0..PREVIEW_ROWS as u64)
-            .map(|i| cols.iter().map(|(col, c)| generate(c, col, i, &mut rng)).collect())
-            .collect();
-        Ok(FakePreview { columns: cols.iter().map(|(c, _)| c.name.clone()).collect(), rows })
+        let mut rows = Vec::new();
+        for i in 0..PREVIEW_ROWS as u64 {
+            rows.push(cols.iter_mut().map(|c| c.next(i, &mut rng)).collect::<Result<Vec<_>>>()?);
+        }
+        Ok(FakePreview { columns: cols.iter().map(|c| c.col.name.clone()).collect(), rows })
     }
 
     /// 生成到临时 CSV，再交给导入任务写入。返回任务 id。
@@ -430,23 +691,26 @@ impl Service {
         if req.rows == 0 || req.rows > MAX_ROWS {
             return Err(Error::invalid(msg!("fake.bad_rows", max = MAX_ROWS)));
         }
-        let (_, t) =
+        let (profile, t) =
             self.fake_table(&req.profile_id, req.catalog.as_deref(), &req.schema, &req.table).await?;
-        // 先检查一遍（表达式、范围），再进阻塞线程
-        let names: Vec<String> = plan(&t, &req.columns)?.iter().map(|(c, _)| c.name.clone()).collect();
+        let columns = self.resolve_queries(&profile, &req.columns).await?;
+        // 先检查一遍（表达式、范围、非空），再进阻塞线程
+        let names: Vec<String> = plan(&t, &columns)?.iter().map(|c| c.col.name.clone()).collect();
         let (id, path) = self.tasks.begin_upload()?;
-        let (table, columns, rows) = (t.clone(), req.columns.clone(), req.rows);
+        let (table, rows) = (t.clone(), req.rows);
         let size = tokio::task::spawn_blocking(move || -> Result<u64> {
-            let cols = plan(&table, &columns)?;
+            let mut cols = plan(&table, &columns)?;
             let io = |e: std::io::Error| Error::internal(msg!("export.write_failed", error = e));
             let mut out =
                 csv::Writer::from_writer(std::io::BufWriter::new(std::fs::File::create(&path).map_err(io)?));
             let csv_err = |e: csv::Error| Error::internal(msg!("export.write_failed", error = e));
-            out.write_record(cols.iter().map(|(c, _)| c.name.as_str())).map_err(csv_err)?;
+            out.write_record(cols.iter().map(|c| c.col.name.as_str())).map_err(csv_err)?;
             let mut rng = rand::rng();
             for i in 0..rows {
-                let rec: Vec<String> =
-                    cols.iter().map(|(col, c)| generate(c, col, i, &mut rng).unwrap_or_default()).collect();
+                let rec: Vec<String> = cols
+                    .iter_mut()
+                    .map(|c| c.next(i, &mut rng).map(Option::unwrap_or_default))
+                    .collect::<Result<_>>()?;
                 out.write_record(&rec).map_err(csv_err)?;
             }
             let mut w = out.into_inner().map_err(|e| io(e.into_error()))?;
@@ -555,5 +819,82 @@ mod tests {
         assert!(compile(&Generator::Regex { pattern: "a".repeat(201) }).is_err());
         assert!(compile(&Generator::Regex { pattern: "(".into() }).is_err());
         assert!(compile(&Generator::IntRange { min: 5, max: 1 }).is_err());
+    }
+
+    fn fc(name: &str, generator: Generator, null_ratio: u8) -> FakeColumn {
+        FakeColumn { name: name.into(), generator, null_ratio }
+    }
+
+    #[test]
+    fn not_null_columns_must_be_filled() {
+        let mut t = Table { name: "t".into(), ..Default::default() };
+        let mut a = col("a", LogicalType::Int { bits: 32 });
+        a.nullable = false;
+        let mut b = col("b", LogicalType::Int { bits: 32 });
+        b.nullable = false;
+        b.default = Some("0".into());
+        t.columns = vec![a, b];
+        let ok = |cols: Vec<FakeColumn>| plan(&t, &cols).map(|p| p.len());
+        assert!(ok(vec![fc("a", Generator::Null, 0)]).is_err());
+        assert!(ok(vec![fc("a", Generator::Skip, 0), fc("b", Generator::Bool, 0)]).is_err());
+        assert!(ok(vec![fc("a", Generator::Bool, 30)]).is_err());
+        // 有默认值的可以不填
+        assert_eq!(ok(vec![fc("a", Generator::Bool, 0), fc("b", Generator::Skip, 0)]).unwrap(), 1);
+    }
+
+    #[test]
+    fn unique_columns_are_deduplicated_and_nulls_follow_the_ratio() {
+        let mut t = Table { name: "t".into(), ..Default::default() };
+        t.columns = vec![col("code", LogicalType::VarChar { len: Some(10) }), col("note", LogicalType::Text)];
+        t.uniques = vec![datluma_core::schema::UniqueConstraint { name: None, columns: vec!["code".into()] }];
+        let cols = vec![fc("code", Generator::IntRange { min: 1, max: 50 }, 0), fc("note", Generator::Bool, 50)];
+        let mut p = plan(&t, &cols).unwrap();
+        let mut rng = rand::rng();
+        let (mut codes, mut nulls) = (HashSet::new(), 0);
+        for i in 0..300 {
+            assert!(codes.insert(p[0].next(i, &mut rng).unwrap().unwrap()));
+            nulls += usize::from(p[1].next(i, &mut rng).unwrap().is_none());
+        }
+        assert!((60..240).contains(&nulls), "{nulls}");
+        // 列太短，加行号也放不下时报错
+        t.columns[0] = col("code", LogicalType::VarChar { len: Some(1) });
+        let mut p = plan(&t, &cols[..1]).unwrap();
+        let r: Result<Vec<_>> = (0..100).map(|i| p[0].next(i, &mut rng)).collect();
+        assert!(r.is_err());
+    }
+
+    #[test]
+    fn simple_check_constraints_become_choices() {
+        assert_eq!(
+            check_values("(\"STATUS\" IN ('A', 'B'))", "status"),
+            Some(Generator::Pick { values: vec!["A".into(), "B".into()] })
+        );
+        assert_eq!(check_values("qty BETWEEN 1 AND 9", "qty"), Some(Generator::IntRange { min: 1, max: 9 }));
+        assert_eq!(check_values("qty > 0", "qty"), None);
+        assert_eq!(check_values("other IN (1)", "qty"), None);
+    }
+
+    #[test]
+    fn government_columns_are_recognised() {
+        let mut t = Table { name: "ry".into(), ..Default::default() };
+        t.columns = vec![
+            col("SFZH", LogicalType::VarChar { len: Some(18) }),
+            col("XB_DM", LogicalType::Char { len: Some(1) }),
+            col("MZMC", LogicalType::VarChar { len: Some(20) }),
+            col("CSRQ", LogicalType::Char { len: Some(8) }),
+            col("TYSHXYDM", LogicalType::VarChar { len: Some(18) }),
+            col("SFZH_SHORT", LogicalType::VarChar { len: Some(10) }),
+        ];
+        let s = suggest(&t, None);
+        assert!(matches!(s[0].generator, Generator::IdCard { .. }));
+        assert_eq!(s[1].generator, Generator::Gender { name: false });
+        assert_eq!(s[2].generator, Generator::Ethnic { name: true });
+        assert!(matches!(&s[3].generator, Generator::CharDate { format, .. } if format == "yyyymmdd"));
+        assert_eq!(s[4].generator, Generator::CreditCode);
+        assert!(!matches!(s[5].generator, Generator::IdCard { .. }), "放不下 18 位");
+        let mut rng = rand::rng();
+        let d = compile(&s[3].generator).unwrap();
+        let v = generate(&d, &t.columns[3], 0, &mut rng).unwrap();
+        assert!(v.len() == 8 && v.chars().all(|c| c.is_ascii_digit()), "{v}");
     }
 }

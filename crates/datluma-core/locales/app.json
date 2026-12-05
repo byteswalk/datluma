@@ -2592,6 +2592,22 @@
     "zh-CN": "范围的下限不能大于上限",
     "en": "The lower bound cannot be greater than the upper bound"
   },
+  "fake.not_null": {
+    "zh-CN": "列 %{column} 不能为空：不能选 NULL、设空值比例，也不能不填（它没有默认值）",
+    "en": "Column %{column} cannot be empty: NULL, a null ratio or leaving it out (it has no default) are not allowed"
+  },
+  "fake.unique_exhausted": {
+    "zh-CN": "列 %{column} 要求唯一，生成的值不够用了；请换一种生成方式（如递增序列）或放宽范围",
+    "en": "Column %{column} must be unique and the generator ran out of distinct values; use another generator (such as a sequence) or widen the range"
+  },
+  "fake.query_empty": {
+    "zh-CN": "列 %{column} 的取值查询没有返回任何值",
+    "en": "The value query for column %{column} returned no values"
+  },
+  "fake.bad_date_format": {
+    "zh-CN": "不认识的日期格式 %{format}",
+    "en": "Unknown date format %{format}"
+  },
   "fake.empty_pick": {
     "zh-CN": "“从列表取值”至少要给一个值",
     "en": "Give at least one value to pick from"

@@ -588,6 +588,79 @@ async fn generic_jdbc_db2_metadata() {
     assert!(!names.iter().any(|n| n.contains("GJ_CUST.NAME")), "{r:?}");
 }
 
+/// 测试数据：拼音列名、中文注释的人员表按建议生成，代码列从码表查询取值，唯一列不重复。
+async fn fake_gov_flow(env: &str) {
+    let Some(live) = setup(env).await else { return };
+    let live = &live;
+    let s = &live.service;
+    let id = s.open_session(&live.profile_id).await.unwrap().id;
+    let upper = live.folds_upper(id).await;
+    let n = |name: &str| if upper { name.to_uppercase() } else { name.to_string() };
+    for t in ["fk_ry", "fk_dm_xb"] {
+        live.submit(id, ExecRequest::new(format!("DROP TABLE IF EXISTS {t}"))).await;
+    }
+    live.run(id, "CREATE TABLE fk_dm_xb (dm CHAR(1) NOT NULL PRIMARY KEY)").await;
+    live.run(id, "INSERT INTO fk_dm_xb VALUES ('1')").await;
+    live.run(id, "INSERT INTO fk_dm_xb VALUES ('2')").await;
+    live.run(
+        id,
+        "CREATE TABLE fk_ry (id INT NOT NULL PRIMARY KEY, xm VARCHAR(20), sfzh VARCHAR(18) NOT NULL UNIQUE, \
+         xb_dm CHAR(1), csrq CHAR(8), mz VARCHAR(2), bz VARCHAR(100), lxdh VARCHAR(20))",
+    )
+    .await;
+    live.run(id, "COMMENT ON COLUMN fk_ry.bz IS '家庭住址'").await;
+    let table = n("fk_ry");
+    let mut cols =
+        s.fake_suggest(&live.profile_id, live.catalog().as_deref(), &live.schema, &table).await.unwrap();
+    let kind = |cols: &[datluma_service::FakeColumn], c: &str| {
+        let g = &cols.iter().find(|x| x.name == n(c)).unwrap().generator;
+        serde_json::to_value(g).unwrap()["kind"].as_str().unwrap().to_string()
+    };
+    let kinds: Vec<String> =
+        ["id", "xm", "sfzh", "xb_dm", "csrq", "mz", "bz", "lxdh"].iter().map(|c| kind(&cols, c)).collect();
+    assert_eq!(kinds, ["sequence", "name", "id_card", "gender", "char_date", "ethnic", "address", "phone"], "{env}");
+    let xb = cols.iter_mut().find(|c| c.name == n("xb_dm")).unwrap();
+    xb.generator = datluma_service::Generator::Query { sql: format!("SELECT {} FROM {}", n("dm"), n("fk_dm_xb")) };
+    let req = datluma_service::FakeRequest {
+        profile_id: live.profile_id.clone(),
+        catalog: live.catalog(),
+        schema: live.schema.clone(),
+        table: table.clone(),
+        rows: 2000,
+        columns: cols,
+    };
+    let preview = s.fake_preview(&req).await.unwrap();
+    assert_eq!(preview.rows.len(), 10, "{env}");
+    let st = wait_task(s, &s.start_fake(req).await.unwrap()).await;
+    assert_eq!((st.state, st.progress.rows_written), (TaskState::Done, 2000), "{env}：{st:?}");
+    let one = |sql: &'static str| async move { text(&first_value(&live.run(id, sql).await)) };
+    assert_eq!(one("SELECT COUNT(DISTINCT sfzh) FROM fk_ry").await.as_deref(), Some("2000"), "{env}");
+    assert_eq!(one("SELECT COUNT(*) FROM fk_ry WHERE LENGTH(sfzh) <> 18").await.as_deref(), Some("0"), "{env}");
+    assert_eq!(
+        one("SELECT COUNT(*) FROM fk_ry WHERE xb_dm NOT IN (SELECT dm FROM fk_dm_xb)").await.as_deref(),
+        Some("0"),
+        "{env}"
+    );
+    for t in ["fk_ry", "fk_dm_xb"] {
+        live.run(id, &format!("DROP TABLE {t}")).await;
+    }
+}
+
+#[tokio::test]
+async fn db2_fake_gov() {
+    fake_gov_flow("DATLUMA_TEST_DB2_URL").await;
+}
+
+#[tokio::test]
+async fn pg_fake_gov() {
+    fake_gov_flow("DATLUMA_TEST_PG_URL").await;
+}
+
+#[tokio::test]
+async fn dameng_fake_gov() {
+    fake_gov_flow("DATLUMA_TEST_DM_URL").await;
+}
+
 /// Db2 专门适配：`DATLUMA_TEST_DB2_URL` 写成 `db2://用户:密码@主机:50000/库名?jdbc_dir=db2jcc4.jar 所在目录`。
 #[tokio::test]
 async fn db2_flow() {

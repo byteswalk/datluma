@@ -166,6 +166,23 @@ pub struct AiAccess<'a> {
     pub allow_samples: bool,
 }
 
+
+/// 一条只读语句（SELECT、WITH、SHOW、EXPLAIN 等，不含 SELECT INTO、带写操作的 WITH）；返回语句文本。
+/// 智能体的只读查询和测试数据的“查询取值”共用。
+pub(crate) fn read_only_statement(dialect: &Dialect, sql: &str) -> Result<String> {
+    let statements = dialect.split(sql);
+    let [one] = statements.as_slice() else {
+        return Err(Error::invalid(msg!("mcp.one_statement")));
+    };
+    let info = crate::policy::classify(dialect, &one.text);
+    let write = if info.keyword == "WITH" { cte_write(&one.text) } else { None };
+    if info.kind != crate::policy::StatementKind::Dql || info.keyword == "SELECT" && has_into(&one.text) || write.is_some()
+    {
+        return Err(Error::Denied { reason: msg!("mcp.read_only", keyword = write.unwrap_or(&info.keyword)) });
+    }
+    Ok(one.text.clone())
+}
+
 impl Service {
     /// 本地保存的提供方配置；没保存过时为默认（未启用）。
     pub fn ai_config(&self) -> Result<ProviderConfig> {
@@ -649,21 +666,8 @@ Statements:
         let dialect = self.metadata.dialect(profile).await?;
         let (at, started) = (now_ms(), std::time::Instant::now());
         let result = async {
-            let statements = dialect.split(sql);
-            let [one] = statements.as_slice() else {
-                return Err(Error::invalid(msg!("mcp.one_statement")));
-            };
-            let info = crate::policy::classify(&dialect, &one.text);
-            let write = if info.keyword == "WITH" { cte_write(&one.text) } else { None };
-            if info.kind != crate::policy::StatementKind::Dql
-                || info.keyword == "SELECT" && has_into(&one.text)
-                || write.is_some()
-            {
-                return Err(Error::Denied {
-                    reason: msg!("mcp.read_only", keyword = write.unwrap_or(&info.keyword)),
-                });
-            }
-            let (columns, mut rows) = self.read_rows(profile, &one.text, max_rows + 1).await?;
+            let one = read_only_statement(&dialect, sql)?;
+            let (columns, mut rows) = self.read_rows(profile, &one, max_rows + 1).await?;
             let more = rows.len() > max_rows;
             rows.truncate(max_rows);
             Ok((columns, rows, more))
