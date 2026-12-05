@@ -310,9 +310,14 @@ impl Dialect {
             partition: None,
             ..draft.clone()
         };
+        // GoldenDB 的分布子句要在存储属性之后
+        let golden = self.variant() == crate::Variant::GoldenDb;
+        let dist = self.distribution_clause(draft).filter(|_| golden).map(|d| format!(" {d}"));
+        let bare = if golden { Table { distribution: None, ..bare } } else { bare };
         let create = Diff { changes: vec![C::CreateTable { table: bare }], appended: true };
         for (i, s) in self.design_sql(schema, &tmp, &create)?.into_iter().enumerate() {
-            sql(if i == 0 { s.sql + &self.storage_clause(&ctx.storage) } else { s.sql });
+            let tail = || self.storage_clause(&ctx.storage) + dist.as_deref().unwrap_or("");
+            sql(if i == 0 { s.sql + &tail() } else { s.sql });
         }
 
         // 2. 复制数据：保留的列从旧列取值，类型变了的套 CAST（MySQL 靠写入时的隐式转换）；生成列不写
@@ -711,6 +716,17 @@ mod tests {
                 reason: msg!("design.rebuild.referenced_column", table = "items", column = "code")
             }
         );
+    }
+
+    #[test]
+    fn goldendb_distribution_goes_after_storage() {
+        let mut orig = table(["BIGINT", "VARCHAR(20)", "DECIMAL(10,2)"]);
+        orig.distribution = Some("DISTRIBUTED BY HASH(`id`)(g1,g2)".into());
+        let (draft, renames) = moved(&orig, "VARCHAR(50)");
+        let out = Dialect::new(Variant::GoldenDb).rebuild("shop", &orig, &draft, &renames, &ctx("shop", "")).unwrap();
+        let RebuildOutcome::Script(r) = &out else { panic!("{out:?}") };
+        let RebuildStep::Sql { sql } = &r.steps[0] else { panic!("{r:?}") };
+        assert!(sql.ends_with("COLLATE = utf8mb4_0900_ai_ci DISTRIBUTED BY HASH(`id`)(g1,g2)"), "{sql}");
     }
 
     #[test]

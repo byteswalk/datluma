@@ -132,11 +132,16 @@ impl Dialect {
             self.qualified(Some(schema), &t.name),
             items.join(",\n    ")
         );
-        if let Some(d) = self.distribution_clause(t) {
+        let golden = self.variant() == crate::Variant::GoldenDb;
+        if let Some(d) = self.distribution_clause(t).filter(|_| !golden) {
             sql += &format!(" {d}");
         }
         if let Some(c) = text(&t.comment) {
             sql += &format!(" COMMENT = {}", self.text_literal(c)?);
+        }
+        // GoldenDB 的 DISTRIBUTED BY 在表选项之后
+        if let Some(d) = self.distribution_clause(t).filter(|_| golden) {
+            sql += &format!(" {d}");
         }
         Ok(sql)
     }

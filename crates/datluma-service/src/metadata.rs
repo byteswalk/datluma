@@ -369,7 +369,25 @@ impl MetadataService {
             indexes: (*indexes).clone(),
             triggers: (*triggers).clone(),
         };
-        meta::tables(&self.dialect(profile).await?, &rows)
+        let dialect = self.dialect(profile).await?;
+        let mut out = meta::tables(&dialect, &rows)?;
+        // GoldenDB 的分布方式只在 SHOW CREATE TABLE 里，逐表取
+        if dialect.variant() == datluma_dialect::Variant::GoldenDb {
+            for t in &mut out {
+                let Some(q) = dialect.ddl_query(datluma_dialect::DdlKind::Table, schema, &t.name)? else {
+                    continue;
+                };
+                let args = MetaArgs {
+                    schema: Some(schema.into()),
+                    name: Some(t.name.clone()),
+                    kind: Some(datluma_dialect::DdlKind::Table.as_str().into()),
+                    ..Default::default()
+                };
+                let rows = self.run(profile, MetaKey::Ddl, &args, |_| Ok(Some(q))).await?.unwrap_or_default();
+                t.distribution = datluma_dialect::ddl_text(&rows).and_then(|d| dialect.distribution_from_ddl(&d));
+            }
+        }
+        Ok(out)
     }
 
     /// 视图或物化视图（含列）。

@@ -45,6 +45,17 @@ Oracle 模式租户开 Oracle 兼容（`sql_mode` 含 `ORA_COMPATIBLE_MODE`、`A
 
 `super` 对 `sys` 视图没有权限，所以 `locks` 改查 `performance_schema` 和 `information_schema.INNODB_TRX`，两种租户通用。
 
+## 分布方式
+
+rmq1 上的 Oracle 模式租户是分布式实例，两个分片 `g1`、`g2`。100.83.100.23 上的 MySQL 模式实例是集中式的，`DISTRIBUTED BY` 报语法错误。
+
+- 写法：`DISTRIBUTED BY HASH(a[,b])(g1,g2)`、`DUPLICATE(g1,g2)`（复制表）、`RANGE(id)(g1 VALUES LESS THAN(100), g2 VALUES LESS THAN MAXVALUE)`、`LIST(c)(g1 VALUES IN('a','b'), g2 VALUES IN(DEFAULT))`。分组名不对报 `12829`。
+- 位置在表选项和分区之后，放在 `PARTITION BY` 前面是语法错误。
+- 不写时是全部分片上的复制表，读回 `DISTRIBUTED BY DUPLICATE(g1,g2)`。
+- 系统视图里没有分布信息（`ALL_TABLES.SHARDED` 是空的），只在 `SHOW CREATE TABLE` 的最后一行，大小写保持建表时的写法。
+
+DATLUMA：读表结构时 GoldenDB 逐表跑一次 `SHOW CREATE TABLE`，截出最后一行，关键字统一成大写放进 `Table.distribution`；建到 GoldenDB 时原样写在最后。分组名是集群自己的，只适合同一集群内或分组名相同的集群之间同步；同步到集中式实例会报语法错误，照实显示。DDL 导出本来就是 `SHOW CREATE TABLE`，一直带着分布子句。表多时逐表查询会慢一些。
+
 ## 不支持或有风险
 
 - **按主键更新的导入**：`ON DUPLICATE KEY UPDATE` 被代理拒绝（`12071`，要求 `SW`），报服务器原文。`REPLACE INTO` 能用，但语义不同，没有替换。
@@ -61,12 +72,13 @@ Oracle 模式租户开 Oracle 兼容（`sql_mode` 含 `ORA_COMPATIBLE_MODE`、`A
 - 迁移：MySQL → 这里，这里 → MySQL。
 - MySQL 模式租户：同样的 11 个流程和双向迁移，触发器除外。
 - 回归：MySQL、MariaDB、TiDB、OceanBase 的完整流程和表设计器。
+- 分布方式（`goldendb_distribution`）：哈希、多列哈希、复制、范围、列表、不写，读回和比对同步到 `datluma_test_m4b` 后一致。
 - 真实鼠标（浏览器模式）：新建连接表单、保存、对象树、执行查询，连的是 MySQL 模式租户。系统库（`_gdb_*`、`dbagent`、`heartbeat_info`、`recyclebin`）归在“系统”下。
 
 ## 没有验证
 
 - 账号权限：要建用户，这是共用集群。
-- 分布式事务、分片键相关的写法。表默认是 `DISTRIBUTED BY DUPLICATE`（复制表）。
+- 分布式事务；改表的分布方式（结构比对不比较分布方式，只在建表时带上）。
 - 大结果集的流式读取和内存占用。
 - `lower_case_table_names=0` 的集群：触发器的名字可能和表名大小写对不上。
 - 真实锁等待时 `locks` 的结果和杀会话：`KILL` 的线程号是数据节点的，经代理未必能用。

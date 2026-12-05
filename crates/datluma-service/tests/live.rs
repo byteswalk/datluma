@@ -3557,3 +3557,86 @@ async fn recyclebin_flow(env: &str) {
 async fn goldendb_my_recyclebin() {
     recyclebin_flow("DATLUMA_TEST_GOLDENDB_MY_URL").await;
 }
+
+/// GoldenDB 分布式实例（两个分片 g1、g2）：分布方式从 SHOW CREATE TABLE 读进表结构，比对同步到另一个库时原样带上。
+/// 库删不掉（集群禁了 DROP DATABASE），同步目标用测试已有的 datluma_test_m4b。
+#[tokio::test]
+async fn goldendb_distribution() {
+    let Some(live) = setup("DATLUMA_TEST_GOLDENDB_URL").await else { return };
+    let s = &live.service;
+    let profile = s.profile(&live.profile_id).unwrap();
+    let id = s.open_session(&live.profile_id).await.unwrap().id;
+    let sc = &live.schema;
+    let other = "datluma_test_m4b";
+    let tables = ["gd_h", "gd_hm", "gd_d", "gd_r", "gd_l", "gd_n"];
+    live.run(id, &format!("CREATE DATABASE IF NOT EXISTS {other}")).await;
+    let drop_all = || async {
+        for db in [sc.as_str(), other] {
+            for t in tables {
+                live.run(id, &format!("DROP TABLE IF EXISTS {db}.{t} PURGE")).await;
+            }
+        }
+    };
+    drop_all().await;
+    for sql in [
+        "CREATE TABLE gd_h (id INT PRIMARY KEY, k INT) DISTRIBUTED BY HASH(id)(g1,g2)",
+        "CREATE TABLE gd_hm (a INT, b VARCHAR(5), PRIMARY KEY (a, b)) COMMENT '多列' DISTRIBUTED BY HASH(a,b)(g1,g2)",
+        "CREATE TABLE gd_d (id INT PRIMARY KEY) distributed by duplicate(g1,g2)",
+        "CREATE TABLE gd_r (id INT PRIMARY KEY) DISTRIBUTED BY RANGE(id)(g1 VALUES LESS THAN(100), g2 VALUES LESS THAN MAXVALUE)",
+        "CREATE TABLE gd_l (id INT, c VARCHAR(4), PRIMARY KEY (id, c)) DISTRIBUTED BY LIST(c)(g1 VALUES IN('a','b'), g2 VALUES IN(DEFAULT))",
+        "CREATE TABLE gd_n (id INT PRIMARY KEY)",
+    ] {
+        live.run(id, sql).await;
+    }
+    let dist = |ts: Vec<datluma_core::schema::Table>| {
+        ts.into_iter()
+            .filter(|t| tables.contains(&t.name.as_str()))
+            .map(|t| (t.name, t.distribution.unwrap_or_default()))
+            .collect::<Vec<_>>()
+    };
+    let mine = dist(s.metadata.tables(&profile, sc, None).await.unwrap());
+    let expect = |n: &str| mine.iter().find(|(t, _)| t == n).map(|(_, d)| d.clone()).unwrap_or_default();
+    assert_eq!(expect("gd_h"), "DISTRIBUTED BY HASH(`id`)(g1,g2)", "{mine:?}");
+    assert_eq!(expect("gd_hm"), "DISTRIBUTED BY HASH(`a`,`b`)(g1,g2)", "{mine:?}");
+    // 小写写的，关键字统一成大写
+    assert_eq!(expect("gd_d"), "DISTRIBUTED BY duplicate(g1,g2)", "{mine:?}");
+    // 没写分布方式时是全部分片上的复制表
+    assert_eq!(expect("gd_n"), "DISTRIBUTED BY DUPLICATE(g1,g2)", "{mine:?}");
+    for t in ["gd_r", "gd_l"] {
+        let d = expect(t);
+        assert!(d.starts_with("DISTRIBUTED BY ") && d.contains("g2 VALUES"), "{t}: {d}");
+    }
+    let ddl = s.metadata.ddl(&profile, sc, DdlKind::Table, "gd_hm").await.unwrap();
+    assert!(ddl.contains("DISTRIBUTED BY HASH(`a`,`b`)(g1,g2)"), "{ddl}");
+
+    let side = |schema: &str| CompareSideRef::Database {
+        profile: live.profile_id.clone(),
+        catalog: live.catalog(),
+        schema: schema.into(),
+    };
+    let compare = CompareRequest {
+        source: side(sc),
+        target: side(other),
+        options: CompareOptions::default(),
+        renames: CompareRenames::default(),
+    };
+    let r = s.compare(&compare).await.unwrap();
+    let selected: BTreeSet<u32> = r
+        .diff
+        .tables
+        .iter()
+        .filter(|t| t.source.as_deref().is_some_and(|n| tables.contains(&n)))
+        .flat_map(|t| t.items.iter().map(|i| i.id))
+        .collect();
+    let sync = SyncRequest { compare, selected, fingerprint: None };
+    let p = s.preview_sync(&sync).await.unwrap();
+    let st = wait_task(s, &s.start_sync(sync).await.unwrap().task.unwrap()).await;
+    assert_eq!(st.state, TaskState::Done, "{st:?}\n{}", p.text);
+    let theirs = dist(s.metadata.tables(&profile, other, None).await.unwrap());
+    assert_eq!(theirs, mine, "{}", p.text);
+    eprintln!("{}", p.text);
+
+    drop_all().await;
+    s.sessions.close(id, false).await.unwrap();
+    s.delete_profile(&live.profile_id).await.unwrap();
+}

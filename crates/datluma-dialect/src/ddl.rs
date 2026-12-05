@@ -248,22 +248,29 @@ impl Dialect {
         if let Some(p) = &t.partition {
             out += &format!(" PARTITION BY {p}");
         }
-        if let Some(d) = dist.filter(|_| self.variant() == crate::Variant::Gbase8a) {
+        if let Some(d) = dist.filter(|_| matches!(self.variant(), crate::Variant::Gbase8a | crate::Variant::GoldenDb)) {
             out += &format!(" {d}");
         }
         out + ";\n"
     }
 
     /// 建表时能原样带上的分布方式：GBase 8a 的 `DISTRIBUTED BY(…)`、`REPLICATED`，
-    /// openGauss 系（GBase 8c 分布式）的 `DISTRIBUTE BY …`。别的库读来的写法对不上时不带。
+    /// openGauss 系（GBase 8c 分布式）的 `DISTRIBUTE BY …`，GoldenDB 的 `DISTRIBUTED BY HASH(…)(g1,…)` 等。
+    /// 别的库读来的写法对不上时不带。
     pub(crate) fn distribution_clause<'a>(&self, t: &'a Table) -> Option<&'a str> {
         let d = t.distribution.as_deref()?;
         let fits = match self.variant() {
-            crate::Variant::Gbase8a => d.starts_with("DISTRIBUTED BY") || d == "REPLICATED",
+            crate::Variant::Gbase8a => d.starts_with("DISTRIBUTED BY(") || d == "REPLICATED",
             crate::Variant::OpenGauss => d.starts_with("DISTRIBUTE BY"),
+            crate::Variant::GoldenDb => d.starts_with("DISTRIBUTED BY "),
             _ => false,
         };
         fits.then_some(d)
+    }
+
+    /// 从库给出的建表语句里读分布方式：目前只有 GoldenDB 需要（它的分布方式只在 `SHOW CREATE TABLE` 里）。
+    pub fn distribution_from_ddl(&self, ddl: &str) -> Option<String> {
+        (self.variant() == crate::Variant::GoldenDb).then(|| goldendb_distribution(ddl)).flatten()
     }
 
     /// 建表语句之后的部分：不属于约束的索引、触发器（`triggers` 为 true 时）、表和列的注释，每条一行、以 `;` 结束。
@@ -405,6 +412,14 @@ fn balanced(s: &str) -> bool {
         }
     }
     depth == 0
+}
+
+/// GoldenDB 分布式实例 `SHOW CREATE TABLE` 末行的分布子句（系统视图里查不到）。
+/// 关键字统一成大写，后面原样：同一张表不论建表时大小写怎么写，比对结果一致。集中式实例没有这一行。
+fn goldendb_distribution(ddl: &str) -> Option<String> {
+    let last = ddl.trim_end().trim_end_matches(';').lines().last()?.trim();
+    let rest = last.get(..15).filter(|p| p.eq_ignore_ascii_case("DISTRIBUTED BY "))?;
+    Some(format!("DISTRIBUTED BY {}", &last[rest.len()..]))
 }
 
 /// 数据库返回的 DDL 文本：统一换行，去掉首尾空白。
@@ -694,6 +709,30 @@ EXEC sys.sp_addextendedproperty N'MS_Description', N'名称', N'SCHEMA', N'dbo',
         let ddl = og.table_ddl("s", &t).unwrap();
         assert!(ddl.contains(") DISTRIBUTE BY HASH(k) PARTITION BY RANGE (k);"), "{ddl}");
         assert!(!Dialect::new(Variant::Gbase8a).table_ddl("s", &t).unwrap().contains("DISTRIBUTE"));
+        // GoldenDB 只认自己的写法（BY 后有空格），放在分区之后
+        let gd = Dialect::new(Variant::GoldenDb);
+        assert!(!gd.table_ddl("s", &t).unwrap().contains("DISTRIBUTE"));
+        let t = Table { distribution: Some("DISTRIBUTED BY HASH(`k`)(g1,g2)".into()), ..t };
+        let ddl = gd.table_ddl("s", &t).unwrap();
+        assert!(ddl.contains(") PARTITION BY RANGE (k) DISTRIBUTED BY HASH(`k`)(g1,g2);"), "{ddl}");
+        assert!(!Dialect::new(Variant::Gbase8a).table_ddl("s", &t).unwrap().contains("HASH"));
+    }
+
+    #[test]
+    fn goldendb_distribution_from_show_create() {
+        use super::goldendb_distribution;
+        let ddl = "CREATE TABLE `t` (
+  `id` int NOT NULL
+) ENGINE=InnoDB
+/*!50100 PARTITION BY RANGE (\"d\") */
+ distributed by range(`id`)(g1 values less than(100), g2 values less than maxvalue)";
+        assert_eq!(
+            goldendb_distribution(ddl).as_deref(),
+            Some("DISTRIBUTED BY range(`id`)(g1 values less than(100), g2 values less than maxvalue)")
+        );
+        assert_eq!(goldendb_distribution("CREATE TABLE `t` (
+  `id` int
+) ENGINE=InnoDB"), None);
     }
 
     #[test]
