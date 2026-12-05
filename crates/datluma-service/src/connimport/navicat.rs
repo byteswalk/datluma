@@ -54,10 +54,14 @@ fn candidate(a: &HashMap<String, String>) -> Candidate {
     let source_type = get("ConnType").unwrap_or("").to_string();
     let kind = source_type.to_ascii_uppercase();
     // Navicat 18 的国产库挂在基础类型下，靠 ServiceProvider 区分（实测：金仓 POSTGRESQL/KingbaseES、
-    // TiDB MYSQL/TiDB、OceanBase Oracle 模式 ORACLE/OceanBaseEnterprise）
+    // TiDB MYSQL/TiDB、OceanBase ORACLE 或 MYSQL/OceanBaseEnterprise、OceanBaseCommunity、AliyunOceanBase、
+    // openGauss POSTGRESQL/HuaweiOpenGauss、GaussDB POSTGRESQL/HuaweiCloudGaussDB*；IvorySQL 按普通 PG）
     let provider = get("ServiceProvider").unwrap_or("").to_ascii_uppercase();
     let (driver, product) = match kind.as_str() {
         "POSTGRESQL" if provider.contains("KINGBASE") => (Some(DriverId::Postgres), Some("kingbase")),
+        "POSTGRESQL" if provider.contains("OPENGAUSS") => (Some(DriverId::Postgres), Some("opengauss")),
+        // 华为云 GaussDB 主备版、分布式、DWS 数据仓库都是 GaussDB 内核
+        "POSTGRESQL" if provider.contains("GAUSSDB") => (Some(DriverId::Postgres), Some("gaussdb")),
         "MYSQL" if provider.contains("TIDB") => (Some(DriverId::Mysql), Some("tidb")),
         "MYSQL" if provider.contains("OCEANBASE") => (Some(DriverId::Mysql), Some("oceanbase")),
         "ORACLE" if provider.contains("OCEANBASE") => (Some(DriverId::Oracle), Some("oceanbase_oracle")),
@@ -181,13 +185,18 @@ mod tests {
   <Connection ConnectionName="obo" ConnType="ORACLE" ServiceProvider="OceanBaseEnterprise" OraConnType="BASIC"
     Host="o" Port="2881" Database="ORCL" OraServiceNameType="SERVICENAME" UserName="SYS@t#c"/>
   <Connection ConnectionName="pg" ConnType="POSTGRESQL" ServiceProvider="Default" Host="p"/>
+  <Connection ConnectionName="og" ConnType="POSTGRESQL" ServiceProvider="HuaweiOpenGauss" Host="g"/>
+  <Connection ConnectionName="dws" ConnType="POSTGRESQL" ServiceProvider="HuaweiCloudGaussDBDWS" Host="d" Port="8000"/>
+  <Connection ConnectionName="aob" ConnType="ORACLE" ServiceProvider="AliyunOceanBase" OraConnType="BASIC" Host="a"
+    Database="ORCL"/>
+  <Connection ConnectionName="obm" ConnType="MYSQL" ServiceProvider="OceanBaseCommunity" Host="m"/>
 </Connections>"#,
             pw = enc("rootpw"),
             ssh = enc("sshpw"),
             phrase = enc("phrase")
         );
         let c = parse(&xml).unwrap();
-        assert_eq!(c.len(), 11);
+        assert_eq!(c.len(), 15);
         let m = &c[0];
         assert!(m.skip.is_none());
         assert_eq!(
@@ -245,6 +254,12 @@ mod tests {
         assert_eq!((obo.options["client"].as_str(), obo.options["jdbc_kind"].as_str()), ("jdbc", "oceanbase"));
         assert!(!obo.options.contains_key("sid"));
         assert_eq!((c[10].input.driver, c[10].input.product.as_deref()), (DriverId::Postgres, None));
+        let prod = |i: usize| (c[i].input.driver, c[i].input.product.as_deref());
+        assert_eq!(prod(11), (DriverId::Postgres, Some("opengauss")));
+        assert_eq!(prod(12), (DriverId::Postgres, Some("gaussdb")));
+        assert_eq!(prod(13), (DriverId::Oracle, Some("oceanbase_oracle")));
+        assert_eq!(c[13].input.database, None);
+        assert_eq!(prod(14), (DriverId::Mysql, Some("oceanbase")));
     }
 
     #[test]
