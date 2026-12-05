@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+use super::appendix::{self, AppendixOptions};
 use super::content::{
     BuildOptions, DocDiagram, DocInfo, DocKind, SourceSchema, SourceTable, build, png_size,
 };
@@ -110,6 +111,9 @@ pub struct DocumentRequest {
     /// AI 推断的注释（界面先按表分批问好）：只填进文档里空着的注释，并标明是推断的，不改库。
     #[serde(default)]
     pub ai_comments: Vec<TableComments>,
+    /// 数据字典 xlsx 用政务交付的附录格式（应用信息、表清单、字段清单、关联关系）。
+    #[serde(default)]
+    pub appendix: Option<AppendixOptions>,
 }
 
 /// 把 AI 推断的注释填进空着的表注释、列注释，后面加上标记。
@@ -362,6 +366,10 @@ impl Service {
                 let images = format!("{name}_images");
                 let main = match req.format {
                     DocFormat::Docx => docx::write(&content, reference.as_deref(), lang)?,
+                    DocFormat::Xlsx if req.appendix.is_some() => appendix::write(
+                        &content,
+                        req.appendix.as_ref().unwrap_or(&AppendixOptions::default()),
+                    )?,
                     DocFormat::Xlsx => {
                         let (bytes, truncated) = xlsx::write(&content, lang)?;
                         task.update(|s| s.warnings = truncated);
@@ -451,6 +459,7 @@ mod tests {
             diagrams: vec![],
             output: None,
             ai_comments: vec![],
+            appendix: None,
         }
     }
 

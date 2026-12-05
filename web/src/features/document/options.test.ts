@@ -60,6 +60,15 @@ describe('导出文档的选项', () => {
     expect(buildRequest(db, o, [], [], [], null).source).toEqual({ kind: 'database', profile: 'p1', schema: 'sales' })
   })
 
+  it('附录版式只用于数据字典的 xlsx，带上填写的应用信息', () => {
+    const o = { ...DEFAULT_OPTIONS, format: 'xlsx' as const, xlsxLayout: 'appendix' as const, appName: ' 技贸措施 ', dbType: '达梦', modules: 'LOG=日志管理' }
+    expect(buildRequest(db, o, [], [], [], null).appendix).toEqual({
+      app_name: '技贸措施', department: '', vendor_contact: '', business_contact: '', db_type: '达梦', modules: 'LOG=日志管理', data_source: '',
+    })
+    expect(buildRequest(db, { ...o, format: 'docx' }, [], [], [], null).appendix).toBeNull()
+    expect(buildRequest(db, { ...o, xlsxLayout: 'standard' }, [], [], [], null).appendix).toBeNull()
+  })
+
   it('文件名和图片的像素倍数', () => {
     expect(fileName('a/b:c', 'markdown')).toBe('a_b_c.md')
     expect(fileName(' ', 'xlsx')).toBe('document.xlsx')

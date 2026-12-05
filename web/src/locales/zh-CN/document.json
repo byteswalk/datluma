@@ -38,5 +38,18 @@
   },
   "aiComments": "用 AI 推断空着的注释",
   "aiCommentsHint": "只写进文档，标明“AI 推断”，不改数据库。每 10 张表问一次。",
-  "inferring": "AI 推断注释 {{done}}/{{total}}"
+  "inferring": "AI 推断注释 {{done}}/{{total}}",
+  "layout": "版式",
+  "layoutStandard": "标准",
+  "layoutAppendix": "政务附录（A–D）",
+  "appName": "应用名称",
+  "department": "主管部门",
+  "dbTypePlaceholder": "数据库类型，如：达梦",
+  "contacts": "联系人",
+  "vendorContact": "实施单位联系人及电话",
+  "businessContact": "业务联系人及电话",
+  "modules": "业务模块",
+  "modulesHint": "一行一条：表名前缀=模块名，或 表名前缀=模块名|数据性质。没写的按表名第一段自动分组，数据性质按表名猜（日志、统计、技术、业务）。表、字段的中文名取注释。",
+  "dataSource": "数据来源",
+  "dataSourcePlaceholder": "自产"
 }

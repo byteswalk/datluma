@@ -22,6 +22,7 @@ import {
   fileName,
   fixFormat,
   formatsFor,
+  isAppendix,
   loadOptions,
   optionsKey,
 } from './options'
@@ -229,6 +230,7 @@ function Dialog({ target }: { target: DocTarget }) {
   }
 
   const textFormat = o.format === 'html' || o.format === 'markdown'
+  const appendix = isAppendix(o)
   const formatLabel: Record<DocFormat, string> = { docx: 'Word (docx)', html: 'HTML', markdown: 'Markdown', xlsx: 'Excel (xlsx)' }
 
   return (
@@ -286,6 +288,18 @@ function Dialog({ target }: { target: DocTarget }) {
             onChange={(e) => set({ format: e.target.value as DocFormat })}
           />
         </Form.Item>
+        {o.kind === 'dictionary' && o.format === 'xlsx' && (
+          <Form.Item label={t('document.layout')}>
+            <Segmented
+              value={o.xlsxLayout}
+              options={[
+                { value: 'standard', label: t('document.layoutStandard') },
+                { value: 'appendix', label: t('document.layoutAppendix') },
+              ]}
+              onChange={(v) => set({ xlsxLayout: v as DocOptions['xlsxLayout'] })}
+            />
+          </Form.Item>
+        )}
         {target.kind === 'model' ? (
           <Form.Item label="Schema" required>
             <Select mode="multiple" value={schemas} onChange={setSchemas} options={target.schemas.map((s) => ({ value: s, label: s }))} />
@@ -326,6 +340,39 @@ function Dialog({ target }: { target: DocTarget }) {
         <Form.Item label={t('document.docTitle')}>
           <Input value={o.title} onChange={(e) => set({ title: e.target.value })} />
         </Form.Item>
+        {appendix && (
+          <>
+            <Form.Item label={t('document.appName')}>
+              <Input value={o.appName} onChange={(e) => set({ appName: e.target.value })} />
+            </Form.Item>
+            <Form.Item label={t('document.department')}>
+              <Space.Compact style={{ width: '100%' }}>
+                <Input value={o.department} onChange={(e) => set({ department: e.target.value })} />
+                <Input value={o.dbType} placeholder={t('document.dbTypePlaceholder')} onChange={(e) => set({ dbType: e.target.value })} />
+              </Space.Compact>
+            </Form.Item>
+            <Form.Item label={t('document.contacts')}>
+              <Space.Compact style={{ width: '100%' }}>
+                <Input value={o.vendorContact} placeholder={t('document.vendorContact')} onChange={(e) => set({ vendorContact: e.target.value })} />
+                <Input value={o.businessContact} placeholder={t('document.businessContact')} onChange={(e) => set({ businessContact: e.target.value })} />
+              </Space.Compact>
+            </Form.Item>
+            <Form.Item label={t('document.modules')} extra={t('document.modulesHint')}>
+              <Input.TextArea
+                autoSize={{ minRows: 2, maxRows: 6 }}
+                value={o.modules}
+                placeholder={'ANALYSIS=分析研判\nLOG=日志管理|日志数据'}
+                style={{ fontFamily: 'var(--mono, monospace)' }}
+                onChange={(e) => set({ modules: e.target.value })}
+              />
+            </Form.Item>
+            <Form.Item label={t('document.dataSource')}>
+              <Input value={o.dataSource} placeholder={t('document.dataSourcePlaceholder')} onChange={(e) => set({ dataSource: e.target.value })} />
+            </Form.Item>
+          </>
+        )}
+        {!appendix && (
+        <>
         <Form.Item label={t('document.version')}>
           <Space.Compact style={{ width: '100%' }}>
             <Input value={o.version} onChange={(e) => set({ version: e.target.value })} />
@@ -335,6 +382,8 @@ function Dialog({ target }: { target: DocTarget }) {
         <Form.Item label={t('document.description')}>
           <Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} value={o.description} onChange={(e) => set({ description: e.target.value })} />
         </Form.Item>
+        </>
+        )}
         {textFormat && (
           <Form.Item label={t('document.template')} {...status('template')}>
             <Space.Compact style={{ width: '100%' }}>

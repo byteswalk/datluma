@@ -39,5 +39,18 @@
   },
   "aiComments": "Infer empty comments with AI",
   "aiCommentsHint": "Written into the document only, marked \"AI inferred\"; the database is not changed. Asks 10 tables at a time.",
-  "inferring": "Inferring comments {{done}}/{{total}}"
+  "inferring": "Inferring comments {{done}}/{{total}}",
+  "layout": "Layout",
+  "layoutStandard": "Standard",
+  "layoutAppendix": "Government appendix (A–D)",
+  "appName": "Application",
+  "department": "Department",
+  "dbTypePlaceholder": "Database type, e.g. DM",
+  "contacts": "Contacts",
+  "vendorContact": "Vendor contact and phone",
+  "businessContact": "Business contact and phone",
+  "modules": "Modules",
+  "modulesHint": "One per line: table prefix=module, or table prefix=module|data category. Other tables are grouped by the first part of the name, and the category is guessed from the name (log, statistics, technical, business). Chinese names come from comments.",
+  "dataSource": "Data source",
+  "dataSourcePlaceholder": "Self-produced"
 }

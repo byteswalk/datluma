@@ -33,6 +33,15 @@ export interface DocOptions {
   /** docx 的样式来源；空为内置。 */
   reference: string
   viewDefinitions: boolean
+  /** 数据字典 xlsx 的版式：标准三张表，或政务交付的附录 A–D。 */
+  xlsxLayout: 'standard' | 'appendix'
+  appName: string
+  department: string
+  vendorContact: string
+  businessContact: string
+  dbType: string
+  modules: string
+  dataSource: string
 }
 
 export const DEFAULT_OPTIONS: DocOptions = {
@@ -45,6 +54,19 @@ export const DEFAULT_OPTIONS: DocOptions = {
   template: '',
   reference: '',
   viewDefinitions: true,
+  xlsxLayout: 'standard',
+  appName: '',
+  department: '',
+  vendorContact: '',
+  businessContact: '',
+  dbType: '',
+  modules: '',
+  dataSource: '',
+}
+
+/** 是否用附录版式（只用于数据字典的 xlsx）。 */
+export function isAppendix(o: DocOptions): boolean {
+  return o.kind === 'dictionary' && o.format === 'xlsx' && o.xlsxLayout === 'appendix'
 }
 
 /** 某种文档可选的格式：xlsx 只用于数据字典。 */
@@ -114,6 +136,17 @@ export function buildRequest(
     view_definitions: o.viewDefinitions,
     diagrams: o.kind === 'design' ? diagrams : [],
     output,
+    appendix: isAppendix(o)
+      ? {
+          app_name: o.appName.trim(),
+          department: o.department.trim(),
+          vendor_contact: o.vendorContact.trim(),
+          business_contact: o.businessContact.trim(),
+          db_type: o.dbType.trim(),
+          modules: o.modules,
+          data_source: o.dataSource.trim(),
+        }
+      : null,
   }
 }
 

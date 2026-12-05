@@ -1573,6 +1573,18 @@ export interface DocDiagramImage {
   names_only: boolean
 }
 
+/** 附录格式的数据字典：库里没有的信息由导出时填写。 */
+export interface DocAppendix {
+  app_name: string
+  department: string
+  vendor_contact: string
+  business_contact: string
+  db_type: string
+  /** 一行一条：`表名前缀=业务模块` 或 `表名前缀=业务模块|数据性质`。 */
+  modules: string
+  data_source: string
+}
+
 export interface DocumentRequest {
   source: DocSource
   tables?: string[] | null
@@ -1586,6 +1598,8 @@ export interface DocumentRequest {
   output?: string | null
   /** AI 推断的注释：只填进文档里空着的注释并标明。 */
   ai_comments?: AiTableComments[]
+  /** 数据字典 xlsx 用政务交付的附录格式。 */
+  appendix?: DocAppendix | null
 }
 
 export interface DocumentProblem {

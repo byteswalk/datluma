@@ -2603,6 +2603,7 @@ async fn model_flow(env: &str) {
         diagrams: vec![],
         output: Some(out.clone()),
         ai_comments: vec![],
+        appendix: None,
     };
     let st = wait_task(s, &s.start_document(req, true).await.unwrap()).await;
     assert_eq!(st.state, TaskState::Done, "{env}：{st:?}");
