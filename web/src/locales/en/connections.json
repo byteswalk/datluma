@@ -168,6 +168,8 @@
     "test": "Test Connection",
     "cancel": "Cancel",
     "save": "Save",
+    "searchProduct": "Search databases",
+    "noProduct": "No matching database",
     "group": {
       "domestic": "Chinese databases",
       "other": "Other databases"

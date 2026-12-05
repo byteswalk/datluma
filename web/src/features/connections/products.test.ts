@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest'
 
 import { emptyForm, isLoopback, switchProduct, validate } from './form'
-import { PRODUCT_GROUPS, listIcon, listedProduct, productVariant } from './products'
+import { PRODUCT_GROUPS, listIcon, listedProduct, matchesProduct, productVariant } from './products'
 
 describe('产品入口', () => {
+  it('列表搜索认名称、id 和常用简称，不分大小写', () => {
+    const hits = (q: string) => PRODUCT_GROUPS.flatMap((g) => g.products).filter((id) => matchesProduct(id, q))
+    expect(hits('')).toHaveLength(16)
+    expect(hits('金仓')).toEqual(['kingbase'])
+    expect(hits('DB2')).toEqual(['db2'])
+    expect(hits('dm')).toContain('dameng')
+    expect(hits('gauss')).toEqual(['gaussdb', 'opengauss'])
+    expect(hits('8c')).toEqual(['gbase8s'])
+    expect(hits('sql server')).toEqual(['sqlserver'])
+    expect(hits('mongodb')).toEqual([])
+  })
+
   it('每个产品一个入口：OceanBase 不再分 MySQL、Oracle 两个', () => {
     const all = PRODUCT_GROUPS.flatMap((g) => g.products)
     expect(all).toContain('oceanbase')

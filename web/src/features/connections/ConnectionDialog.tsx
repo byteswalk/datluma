@@ -2,7 +2,7 @@
 // Oracle、达梦缺客户端库时，在对话框里直接确认目录。密码默认保存（系统钥匙串或主密码加密的本地密码库）。
 
 import { Alert, App, Button, Checkbox, Form, Input, InputNumber, Modal, Radio, Segmented, Space, Tabs } from 'antd'
-import { IconCircleCheck, IconPlug } from '@tabler/icons-react'
+import { IconCircleCheck, IconPlug, IconSearch } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -36,7 +36,7 @@ import {
   usesNetworkSecret,
 } from './form'
 import DatabaseInput, { supportsDatabaseList } from './DatabaseInput'
-import { GBASE_MODELS, PRODUCT_GROUPS, type ProductId, isGbase, listIcon, listLabel, listedProduct, product, productLabel, productNote } from './products'
+import { GBASE_MODELS, PRODUCT_GROUPS, type ProductId, isGbase, listIcon, listLabel, listedProduct, matchesProduct, product, productLabel, productNote } from './products'
 import { useAiConfig } from '../ai/store'
 import { withVault } from './vault'
 
@@ -114,11 +114,21 @@ export default function ConnectionDialog() {
   const sqliteReady = drivers?.some((d) => d.id === 'sqlite' && d.available) ?? false
   // 通用 JDBC 同样要加载本机的 jar
   const jdbcReady = drivers?.some((d) => d.id === 'jdbc' && d.available) ?? false
+  const [productQuery, setProductQuery] = useState('')
+  // 列表里的产品：没装好的 SQLite、通用 JDBC 不列（正在编辑的除外），再按搜索过滤；空组不显示
+  const shownGroups = PRODUCT_GROUPS.map((g) => ({
+    key: g.key,
+    products: g.products
+      .map(product)
+      .filter((p) => (p.id !== 'sqlite' || sqliteReady || form.product === 'sqlite') && (p.id !== 'jdbc' || jdbcReady || form.product === 'jdbc'))
+      .filter((p) => matchesProduct(p.id, productQuery)),
+  })).filter((g) => g.products.length > 0)
 
   useEffect(() => {
     setErrors({})
     setResult(null)
     setTab('general')
+    setProductQuery('')
     if (!connectionDialog) return
     if (editingId === null) {
       setForm(emptyForm())
@@ -652,11 +662,27 @@ export default function ConnectionDialog() {
       }
     >
       <div className="row" style={{ alignItems: 'stretch', minHeight: 430 }}>
-        <div style={{ width: 170, borderRight: '1px solid var(--border)', paddingRight: 8, marginRight: 16 }}>
-          {PRODUCT_GROUPS.map((g) => (
+        {/* 产品越来越多：列表固定高度、单独滚动，顶上可搜索；说明放到右边表单顶部 */}
+        <div style={{ width: 170, height: 430, display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--border)', paddingRight: 8, marginRight: 16 }}>
+          <Input
+            size="small"
+            allowClear
+            prefix={<IconSearch size={14} />}
+            placeholder={t('connections.dialog.searchProduct')}
+            value={productQuery}
+            onChange={(e) => setProductQuery(e.target.value)}
+            onPressEnter={() => {
+              const first = shownGroups[0]?.products[0]
+              if (first) setForm((f) => (listedProduct(f.product) === first.id ? f : switchProduct(f, first.id)))
+            }}
+            style={{ marginBottom: 4, flex: 'none' }}
+          />
+          <div style={{ flex: 1, overflowY: 'auto' }}>
+          {shownGroups.length === 0 && <div className="muted" style={{ padding: '8px 10px' }}>{t('connections.dialog.noProduct')}</div>}
+          {shownGroups.map((g) => (
             <div key={g.key}>
               <div className="product-group">{t(`connections.dialog.group.${g.key}`)}</div>
-              {g.products.map(product).filter((p) => (p.id !== 'sqlite' || sqliteReady || form.product === 'sqlite') && (p.id !== 'jdbc' || jdbcReady || form.product === 'jdbc')).map((p) => (
+              {g.products.map((p) => (
                 <div
                   key={p.id}
                   className="row"
@@ -676,11 +702,12 @@ export default function ConnectionDialog() {
               ))}
             </div>
           ))}
-          <div className="muted" style={{ marginTop: 12, lineHeight: 1.5 }}>
-            {productNote(form.product) || driverNote(form.driver)}
           </div>
         </div>
         <Form className="grow" layout="horizontal" labelCol={{ flex: '100px' }} labelAlign="left">
+          <div className="muted" style={{ lineHeight: 1.5, marginBottom: 4 }}>
+            {productNote(form.product) || driverNote(form.driver)}
+          </div>
           <Tabs
             size="small"
             // 停在 SSL/TLS 页时换成本地文件库，这一页没有了，回到常规页（文件路径在那里）

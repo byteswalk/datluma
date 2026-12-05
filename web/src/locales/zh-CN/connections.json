@@ -168,6 +168,8 @@
     "test": "测试连接",
     "cancel": "取消",
     "save": "保存",
+    "searchProduct": "搜索数据库",
+    "noProduct": "没有匹配的数据库",
     "group": {
       "domestic": "国产数据库",
       "other": "其他数据库"

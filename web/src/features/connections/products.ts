@@ -89,6 +89,29 @@ export function listLabel(id: ProductId): string {
   return isGbase(id) ? t('connections.product.gbase.label') : productLabel(id)
 }
 
+/** 搜索时额外认的写法：英文名、简称、厂商名。名称本身和 id 总是认的。 */
+const KEYWORDS: Partial<Record<ProductId, string[]>> = {
+  dameng: ['dm', 'dameng', '达梦'],
+  kingbase: ['kingbase', 'kingbasees', 'kes', '金仓', '人大金仓'],
+  gaussdb: ['gauss', '华为', 'huawei'],
+  opengauss: ['gauss', '华为', 'huawei'],
+  oceanbase: ['ob', 'oceanbase', '蚂蚁', '阿里'],
+  goldendb: ['golden', '中兴', 'zte'],
+  tidb: ['tidb', 'pingcap'],
+  gbase8s: ['gbase', '南大', '8s', '8a', '8c', 'informix'],
+  postgres: ['pg', 'postgres'],
+  sqlserver: ['mssql', 'sql server'],
+  db2: ['db2', 'ibm', 'luw'],
+  jdbc: ['jdbc'],
+}
+
+/** 新建连接列表的过滤：名称、id、别名里含输入（不分大小写、忽略空格）。空输入时全部保留。 */
+export function matchesProduct(id: ProductId, query: string): boolean {
+  const q = query.replace(/\s+/g, '').toLowerCase()
+  if (!q) return true
+  return [listLabel(id), id, ...(KEYWORDS[id] ?? [])].some((s) => s.replace(/\s+/g, '').toLowerCase().includes(q))
+}
+
 export function listIcon(id: ProductId): string {
   return isGbase(id) ? 'gbase' : id
 }
