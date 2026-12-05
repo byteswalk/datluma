@@ -1951,6 +1951,21 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
       request<{ fingerprint: string }>('POST', `${mt(id, schema, table)}/logical-keys`, { key }),
     deleteLogicalKey: (id: string, schema: string, table: string, index: number) =>
       request<{ fingerprint: string }>('DELETE', `${mt(id, schema, table)}/logical-keys/${index}`),
+    /** 库图的本机数据：保存过的图和本机逻辑外键（不写进数据库）。 */
+    erLocal: (id: string, schema: string) =>
+      request<{ diagram: ErDiagram | null; keys: Record<string, LogicalKey[]> }>(
+        'GET',
+        `${s(id, schema)}/er-local${q({ catalog: cat(schema) })}`,
+      ),
+    saveErLocal: (id: string, schema: string, diagram: ErDiagram) =>
+      request<null>('PUT', `${s(id, schema)}/er-local${q({ catalog: cat(schema) })}`, { diagram }),
+    addErKey: (id: string, schema: string, table: string, key: LogicalKey) =>
+      request<null>('POST', `${s(id, schema)}/er-local/keys/${encodeURIComponent(table)}${q({ catalog: cat(schema) })}`, { key }),
+    deleteErKey: (id: string, schema: string, table: string, index: number) =>
+      request<null>(
+        'DELETE',
+        `${s(id, schema)}/er-local/keys/${encodeURIComponent(table)}/${index}${q({ catalog: cat(schema) })}`,
+      ),
     /** 桌面版：把导出的图片（base64）写到"另存为"选的 .svg、.png 文件。 */
     saveImage: (path: string, data: string) => request<null>('POST', '/files/image', { path, data }),
     startDocument: async (req: DocumentRequest) =>

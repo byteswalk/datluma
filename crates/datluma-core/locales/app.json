@@ -1648,6 +1648,10 @@
     "zh-CN": "名字 %{name} 已被本表的外键或逻辑外键使用",
     "en": "The name %{name} is already used by a key of this table"
   },
+  "er_local.bad_data": {
+    "zh-CN": "本机保存的图数据无法读取",
+    "en": "The locally saved diagram data cannot be read"
+  },
   "model.lk_not_found": {
     "zh-CN": "没有第 %{index} 个逻辑外键",
     "en": "Logical key %{index} does not exist"

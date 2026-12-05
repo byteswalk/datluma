@@ -8,6 +8,7 @@ mod compare;
 mod connimport;
 mod datacompare;
 mod design;
+mod erlocal;
 /// 文档导出（M4c）。
 pub mod document;
 mod export;
@@ -82,6 +83,7 @@ pub use migrate::{
     DataOptions, MigrationEnd, MigrationMode, MigrationPhase, MigrationPlan, MigrationPreview,
     MigrationProgress, MigrationSummary, Mismatch, OtherObject, TableState, TableView, Verify,
 };
+pub use erlocal::LocalEr;
 pub use model::{
     DEFAULT_DIAGRAM, Diagram, DiagramDisplay, DiagramSummary, DiagramTable, DiagramTables, DiagramView,
     DiagramWarning, FileError, LogicalKey, ModelDatabase, ModelDesignPreview, ModelDesignRequest, ModelInfo,

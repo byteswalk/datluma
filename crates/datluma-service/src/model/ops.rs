@@ -143,6 +143,10 @@ impl Service {
                     version: dialect.version(),
                 };
                 let m = service.models.create_from(&root, &req.name, database, &tables)?;
+                // 库图上保存过的布局和本机逻辑外键一并转进模型
+                for (schema, _) in &tables {
+                    service.copy_er_to_model(&m.id, &req.profile_id, req.catalog.as_deref(), schema);
+                }
                 service.remember_model(&m.path)?;
                 task.update(|s| s.model = Some(m.id.clone()));
                 Ok(())

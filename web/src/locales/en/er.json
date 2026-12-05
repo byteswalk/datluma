@@ -34,6 +34,7 @@
   "diagrams": "ER Diagrams",
   "defaultDiagram": "All Tables",
   "readOnly": "Read-only",
+  "localOnly": "Saved on this computer, not in the database",
   "unsaved": "Unsaved",
   "saved": "ER diagram saved",
   "save": "Save",

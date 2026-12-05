@@ -1347,6 +1347,7 @@ dependencies = [
  "datluma-service",
  "futures",
  "http-body-util",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",

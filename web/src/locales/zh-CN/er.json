@@ -34,6 +34,7 @@
   "diagrams": "ER 图",
   "defaultDiagram": "全部表",
   "readOnly": "只读",
+  "localOnly": "图保存在本机，不写入数据库",
   "unsaved": "未保存",
   "saved": "已保存 ER 图",
   "save": "保存",

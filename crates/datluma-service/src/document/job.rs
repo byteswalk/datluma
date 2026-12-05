@@ -248,11 +248,16 @@ impl Service {
                 let tables = self.metadata.tables(&p, schema, None).await?;
                 let views =
                     if design { self.metadata.views(&p, schema, MetaKey::Views).await? } else { vec![] };
+                // 库图上建的本机逻辑外键也写进文档
+                let mut local = self.er_local(profile, catalog.as_deref(), schema).map(|l| l.keys).unwrap_or_default();
                 out.push(SourceSchema {
                     name: schema.clone(),
                     tables: tables
                         .into_iter()
-                        .map(|table| SourceTable { table, logical_keys: vec![] })
+                        .map(|table| {
+                            let logical_keys = local.remove(&table.name).unwrap_or_default();
+                            SourceTable { table, logical_keys }
+                        })
                         .collect(),
                     views,
                     errors: vec![],

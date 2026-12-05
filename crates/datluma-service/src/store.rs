@@ -106,6 +106,15 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     "ALTER TABLE profiles ADD COLUMN folder TEXT;",
     // 版本 9：历史的来源；为空表示在 DATLUMA 里执行，`mcp` 为智能体通过 MCP 执行
     "ALTER TABLE history ADD COLUMN source TEXT;",
+    // 版本 10：库图的本机数据（ER 做深 T1）：图（JSON）和本机逻辑外键（按表名的 JSON），不写进数据库
+    "CREATE TABLE er_local (
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        catalog    TEXT NOT NULL DEFAULT '',
+        schema     TEXT NOT NULL,
+        diagram    TEXT,
+        keys       TEXT,
+        PRIMARY KEY (profile_id, catalog, schema)
+    );",
 ];
 
 pub(crate) fn db_err(e: rusqlite::Error) -> Error {

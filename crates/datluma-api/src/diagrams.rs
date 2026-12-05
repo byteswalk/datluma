@@ -154,3 +154,53 @@ pub async fn save_image(State(s): State<AppState>, Json(b): Json<ImageBody>) -> 
         .map_err(|e| Error::internal(msg!("model.io_failed", path = b.path.display(), error = e)))?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+// ---- 库图的本机数据（ER 做深 T1）：存在本地库，不写进数据库 ----
+
+#[derive(Deserialize)]
+pub struct CatalogOnly {
+    #[serde(default)]
+    catalog: Option<String>,
+}
+
+pub async fn er_local(
+    State(s): State<AppState>,
+    Path((id, schema)): Path<(String, String)>,
+    Query(c): Query<CatalogOnly>,
+) -> ApiResult<Json<datluma_service::LocalEr>> {
+    Ok(Json(s.service.er_local(&id, c.catalog.as_deref(), &schema)?))
+}
+
+#[derive(Deserialize)]
+pub struct LocalDiagramBody {
+    diagram: Diagram,
+}
+
+pub async fn save_er_local(
+    State(s): State<AppState>,
+    Path((id, schema)): Path<(String, String)>,
+    Query(c): Query<CatalogOnly>,
+    Json(b): Json<LocalDiagramBody>,
+) -> ApiResult<StatusCode> {
+    s.service.save_er_diagram(&id, c.catalog.as_deref(), &schema, b.diagram)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn add_er_key(
+    State(s): State<AppState>,
+    Path((id, schema, table)): Path<(String, String, String)>,
+    Query(c): Query<CatalogOnly>,
+    Json(b): Json<KeyBody>,
+) -> ApiResult<StatusCode> {
+    s.service.add_er_key(&id, c.catalog.as_deref(), &schema, &table, b.key).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete_er_key(
+    State(s): State<AppState>,
+    Path((id, schema, table, index)): Path<(String, String, String, usize)>,
+    Query(c): Query<CatalogOnly>,
+) -> ApiResult<StatusCode> {
+    s.service.delete_er_key(&id, c.catalog.as_deref(), &schema, &table, index)?;
+    Ok(StatusCode::NO_CONTENT)
+}
