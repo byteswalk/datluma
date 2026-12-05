@@ -186,6 +186,7 @@ mod tests {
             TextFormat::Markdown.builtin(),
             code(include_str!("docx.rs")),
             code(include_str!("xlsx.rs")),
+            code(include_str!("appendix.rs")),
         ];
         let used: std::collections::BTreeSet<String> = sources
             .iter()

@@ -4,11 +4,12 @@
 
 use std::collections::BTreeSet;
 
-use datluma_core::Result;
+use datluma_core::{Lang, Result};
 use rust_xlsxwriter::{Format, FormatAlign, FormatBorder, Workbook, Worksheet};
 use serde::{Deserialize, Serialize};
 
 use super::content::{DocColumn, DocContent, DocTable};
+use super::labels::label;
 use super::xlsx::xlsx_error;
 
 /// 附录格式的选项。
@@ -80,18 +81,18 @@ fn token(name: &str, prefix: &str) -> String {
     rest.split('_').next().unwrap_or(rest).to_uppercase()
 }
 
-/// 按表名猜数据性质：日志、统计、技术（系统配置），其余算业务数据。
+/// 按表名猜数据性质（返回 `labels.json` 的键）：日志、统计、技术（系统配置），其余算业务数据。
 fn guess_nature(name: &str) -> &'static str {
     let parts: Vec<String> = name.to_uppercase().split('_').map(str::to_string).collect();
     let has = |words: &[&str]| parts.iter().any(|p| words.contains(&p.as_str()));
     if has(&["LOG", "LOGS", "AUDIT"]) {
-        "日志数据"
+        "doc.appendix.nature.log"
     } else if has(&["STAT", "STATS", "STATISTIC", "STATISTICS"]) {
-        "统计数据"
+        "doc.appendix.nature.stat"
     } else if has(&["SYS", "SYSTEM", "DICT", "PARAM", "PARAMS", "CONFIG", "SETTING", "SETTINGS"]) {
-        "技术数据"
+        "doc.appendix.nature.tech"
     } else {
-        "业务数据"
+        "doc.appendix.nature.business"
     }
 }
 
@@ -152,7 +153,7 @@ struct Entry<'a> {
     nature: String,
 }
 
-fn entries<'a>(content: &'a DocContent, opts: &AppendixOptions) -> Vec<Entry<'a>> {
+fn entries<'a>(content: &'a DocContent, opts: &AppendixOptions, lang: Lang) -> Vec<Entry<'a>> {
     let multi = content.schemas.len() > 1;
     let mut list: Vec<(String, &DocTable)> = content
         .schemas
@@ -179,7 +180,7 @@ fn entries<'a>(content: &'a DocContent, opts: &AppendixOptions) -> Vec<Entry<'a>
                 .max_by_key(|r| if upper.starts_with(&r.key) { r.key.len() } else { 0 });
             let module = rule.map(|r| r.module.clone()).unwrap_or(tok);
             let nature =
-                rule.and_then(|r| r.nature.clone()).unwrap_or_else(|| guess_nature(&t.name).to_string());
+                rule.and_then(|r| r.nature.clone()).unwrap_or_else(|| label(lang, guess_nature(&t.name)));
             Entry { name, table: t, module, nature }
         })
         .collect();
@@ -201,9 +202,9 @@ struct Formats {
     center: Format,
 }
 
-fn formats() -> Formats {
+fn formats(lang: Lang) -> Formats {
     let base = Format::new()
-        .set_font_name("宋体")
+        .set_font_name(label(lang, "doc.appendix.font"))
         .set_font_size(11)
         .set_border(FormatBorder::Thin)
         .set_align(FormatAlign::VerticalCenter);
@@ -215,9 +216,9 @@ fn formats() -> Formats {
     }
 }
 
-fn header(ws: &mut Worksheet, f: &Formats, cols: &[(&str, f64)]) -> Result<()> {
+fn header(ws: &mut Worksheet, f: &Formats, lang: Lang, cols: &[(&str, f64)]) -> Result<()> {
     for (i, (h, w)) in cols.iter().enumerate() {
-        ws.write_string_with_format(0, i as u16, *h, &f.head).map_err(xlsx_error)?;
+        ws.write_string_with_format(0, i as u16, label(lang, h), &f.head).map_err(xlsx_error)?;
         ws.set_column_width(i as u16, *w).map_err(xlsx_error)?;
     }
     ws.set_freeze_panes(1, 0).map_err(xlsx_error)?;
@@ -243,8 +244,8 @@ fn merge_modules(ws: &mut Worksheet, col: u16, rows: &[(u32, String)], f: &Forma
     Ok(())
 }
 
-fn yes_no(b: bool) -> &'static str {
-    if b { "是" } else { "否" }
+fn yes_no(lang: Lang, b: bool) -> String {
+    label(lang, if b { "doc.appendix.yes" } else { "doc.appendix.no" })
 }
 
 fn column_rows(c: &DocColumn) -> (String, String, String, u64, u64, bool, bool) {
@@ -254,22 +255,23 @@ fn column_rows(c: &DocColumn) -> (String, String, String, u64, u64, bool, bool) 
 }
 
 /// 写出附录格式的数据字典。
-pub fn write(content: &DocContent, opts: &AppendixOptions) -> Result<Vec<u8>> {
-    let f = formats();
-    let list = entries(content, opts);
+pub fn write(content: &DocContent, opts: &AppendixOptions, lang: Lang) -> Result<Vec<u8>> {
+    let f = formats(lang);
+    let list = entries(content, opts, lang);
     let mut book = Workbook::new();
 
     {
-        let ws = book.add_worksheet().set_name("附录A-应用基本信息").map_err(xlsx_error)?;
+        let ws = book.add_worksheet().set_name(label(lang, "doc.appendix.sheet.a")).map_err(xlsx_error)?;
         header(
             ws,
             &f,
+            lang,
             &[
-                ("序号", 6.0),
-                ("应用名称", 40.0),
-                ("应用主管部门", 16.0),
-                ("实施单位联系人及电话", 24.0),
-                ("业务联系人及电话", 20.0),
+                ("doc.appendix.col.no", 6.0),
+                ("doc.appendix.col.app_name", 40.0),
+                ("doc.appendix.col.department", 16.0),
+                ("doc.appendix.col.vendor_contact", 24.0),
+                ("doc.appendix.col.business_contact", 20.0),
             ],
         )?;
         ws.write_number_with_format(1, 0, 1.0, &f.center).map_err(xlsx_error)?;
@@ -279,20 +281,22 @@ pub fn write(content: &DocContent, opts: &AppendixOptions) -> Result<Vec<u8>> {
         ws.write_string_with_format(1, 4, &opts.business_contact, &f.center).map_err(xlsx_error)?;
     }
 
-    let source = if opts.data_source.trim().is_empty() { "自产" } else { opts.data_source.trim() };
+    let source =
+        if opts.data_source.trim().is_empty() { label(lang, "doc.appendix.self_produced") } else { opts.data_source.trim().to_string() };
     {
-        let ws = book.add_worksheet().set_name("附录B-表清单").map_err(xlsx_error)?;
+        let ws = book.add_worksheet().set_name(label(lang, "doc.appendix.sheet.b")).map_err(xlsx_error)?;
         header(
             ws,
             &f,
+            lang,
             &[
-                ("序号", 6.0),
-                ("业务模块名称", 20.0),
-                ("数据表数据性质", 16.0),
-                ("数据表（中文）", 40.0),
-                ("数据表（英文）", 34.0),
-                ("数据来源", 10.0),
-                ("备注", 14.0),
+                ("doc.appendix.col.no", 6.0),
+                ("doc.appendix.col.module", 20.0),
+                ("doc.appendix.col.nature", 16.0),
+                ("doc.appendix.col.table_cn", 40.0),
+                ("doc.appendix.col.table_en", 34.0),
+                ("doc.appendix.col.source", 10.0),
+                ("doc.appendix.col.remarks", 14.0),
             ],
         )?;
         let mut modules = Vec::new();
@@ -303,7 +307,7 @@ pub fn write(content: &DocContent, opts: &AppendixOptions) -> Result<Vec<u8>> {
             ws.write_string_with_format(r, 3, split_comment(e.table.comment.as_deref()).0, &f.text)
                 .map_err(xlsx_error)?;
             ws.write_string_with_format(r, 4, &e.name, &f.text).map_err(xlsx_error)?;
-            ws.write_string_with_format(r, 5, source, &f.center).map_err(xlsx_error)?;
+            ws.write_string_with_format(r, 5, &source, &f.center).map_err(xlsx_error)?;
             ws.write_blank(r, 6, &f.text).map_err(xlsx_error)?;
             modules.push((r, e.module.clone()));
         }
@@ -311,25 +315,26 @@ pub fn write(content: &DocContent, opts: &AppendixOptions) -> Result<Vec<u8>> {
     }
 
     {
-        let ws = book.add_worksheet().set_name("附录C-字段清单").map_err(xlsx_error)?;
+        let ws = book.add_worksheet().set_name(label(lang, "doc.appendix.sheet.c")).map_err(xlsx_error)?;
         header(
             ws,
             &f,
+            lang,
             &[
-                ("序号", 6.0),
-                ("业务模块名称", 16.0),
-                ("数据库类型", 12.0),
-                ("数据表（中文）", 22.0),
-                ("数据表（英文）", 30.0),
-                ("字段名称（中文）", 30.0),
-                ("字段名称（英文）", 30.0),
-                ("字段说明", 50.0),
-                ("字段类型", 14.0),
-                ("字段长度", 10.0),
-                ("字段精度", 10.0),
-                ("是否主键", 10.0),
-                ("是否可空", 10.0),
-                ("备注", 14.0),
+                ("doc.appendix.col.no", 6.0),
+                ("doc.appendix.col.module", 16.0),
+                ("doc.appendix.col.db_type", 12.0),
+                ("doc.appendix.col.table_cn", 22.0),
+                ("doc.appendix.col.table_en", 30.0),
+                ("doc.appendix.col.column_cn", 30.0),
+                ("doc.appendix.col.column_en", 30.0),
+                ("doc.appendix.col.description", 50.0),
+                ("doc.appendix.col.type", 14.0),
+                ("doc.appendix.col.length", 10.0),
+                ("doc.appendix.col.scale", 10.0),
+                ("doc.appendix.col.primary_key", 10.0),
+                ("doc.appendix.col.nullable", 10.0),
+                ("doc.appendix.col.remarks", 14.0),
             ],
         )?;
         let mut modules = Vec::new();
@@ -348,8 +353,8 @@ pub fn write(content: &DocContent, opts: &AppendixOptions) -> Result<Vec<u8>> {
                 ws.write_string_with_format(r, 8, &ty, &f.text).map_err(xlsx_error)?;
                 ws.write_number_with_format(r, 9, len as f64, &f.center).map_err(xlsx_error)?;
                 ws.write_number_with_format(r, 10, scale as f64, &f.center).map_err(xlsx_error)?;
-                ws.write_string_with_format(r, 11, yes_no(pk), &f.center).map_err(xlsx_error)?;
-                ws.write_string_with_format(r, 12, yes_no(nullable), &f.center).map_err(xlsx_error)?;
+                ws.write_string_with_format(r, 11, yes_no(lang, pk), &f.center).map_err(xlsx_error)?;
+                ws.write_string_with_format(r, 12, yes_no(lang, nullable), &f.center).map_err(xlsx_error)?;
                 ws.write_blank(r, 13, &f.text).map_err(xlsx_error)?;
                 modules.push((r, e.module.clone()));
                 r += 1;
@@ -359,18 +364,19 @@ pub fn write(content: &DocContent, opts: &AppendixOptions) -> Result<Vec<u8>> {
     }
 
     {
-        let ws = book.add_worksheet().set_name("附录D-关联关系").map_err(xlsx_error)?;
+        let ws = book.add_worksheet().set_name(label(lang, "doc.appendix.sheet.d")).map_err(xlsx_error)?;
         header(
             ws,
             &f,
+            lang,
             &[
-                ("序号", 6.0),
-                ("父表表名（英文）", 30.0),
-                ("父表字段名（英文）", 22.0),
-                ("子表表名（英文）", 34.0),
-                ("子表字段名（英文）", 30.0),
-                ("关系类型", 12.0),
-                ("关系基数", 10.0),
+                ("doc.appendix.col.no", 6.0),
+                ("doc.appendix.col.parent_table", 30.0),
+                ("doc.appendix.col.parent_columns", 22.0),
+                ("doc.appendix.col.child_table", 34.0),
+                ("doc.appendix.col.child_columns", 30.0),
+                ("doc.appendix.col.relationship", 12.0),
+                ("doc.appendix.col.cardinality", 10.0),
             ],
         )?;
         let multi = content.schemas.len() > 1;
@@ -391,7 +397,7 @@ pub fn write(content: &DocContent, opts: &AppendixOptions) -> Result<Vec<u8>> {
                 ws.write_string_with_format(
                     r,
                     5,
-                    if identifying { "标识关系" } else { "非标识关系" },
+                    label(lang, if identifying { "doc.appendix.identifying" } else { "doc.appendix.non_identifying" }),
                     &f.center,
                 )
                 .map_err(xlsx_error)?;
@@ -446,10 +452,10 @@ mod tests {
         let r = rules("ANALYSIS=分析研判\nMYCS_LOG_=日志管理|日志数据\n bad line\n");
         assert_eq!(r.len(), 2);
         assert_eq!(r[1].nature.as_deref(), Some("日志数据"));
-        assert_eq!(guess_nature("MYCS_SYSTEM_DICT"), "技术数据");
-        assert_eq!(guess_nature("MYCS_PROFESSOR_TASK_STATISTICS"), "统计数据");
-        assert_eq!(guess_nature("MYCS_LOG_OPT_LOG"), "日志数据");
-        assert_eq!(guess_nature("MYCS_TASK"), "业务数据");
+        assert_eq!(guess_nature("MYCS_SYSTEM_DICT"), "doc.appendix.nature.tech");
+        assert_eq!(guess_nature("MYCS_PROFESSOR_TASK_STATISTICS"), "doc.appendix.nature.stat");
+        assert_eq!(guess_nature("MYCS_LOG_OPT_LOG"), "doc.appendix.nature.log");
+        assert_eq!(guess_nature("MYCS_TASK"), "doc.appendix.nature.business");
     }
 
     #[test]
@@ -461,7 +467,7 @@ mod tests {
             modules: "ORDERS=订单".into(),
             ..Default::default()
         };
-        let bytes = write(&c, &o).unwrap();
+        let bytes = write(&c, &o, Lang::ZhCn).unwrap();
         let book = part(&bytes, "xl/workbook.xml");
         for name in ["附录A-应用基本信息", "附录B-表清单", "附录C-字段清单", "附录D-关联关系"]
         {

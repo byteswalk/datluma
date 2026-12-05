@@ -369,6 +369,7 @@ impl Service {
                     DocFormat::Xlsx if req.appendix.is_some() => appendix::write(
                         &content,
                         req.appendix.as_ref().unwrap_or(&AppendixOptions::default()),
+                        lang,
                     )?,
                     DocFormat::Xlsx => {
                         let (bytes, truncated) = xlsx::write(&content, lang)?;

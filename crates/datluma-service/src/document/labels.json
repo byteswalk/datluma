@@ -278,5 +278,165 @@
   "doc.sheet.keys": {
     "zh-CN": "索引和约束",
     "en": "Indexes and Constraints"
+  },
+  "doc.appendix.nature.log": {
+    "zh-CN": "日志数据",
+    "en": "Log data"
+  },
+  "doc.appendix.nature.stat": {
+    "zh-CN": "统计数据",
+    "en": "Statistical data"
+  },
+  "doc.appendix.nature.tech": {
+    "zh-CN": "技术数据",
+    "en": "Technical data"
+  },
+  "doc.appendix.nature.business": {
+    "zh-CN": "业务数据",
+    "en": "Business data"
+  },
+  "doc.appendix.font": {
+    "zh-CN": "宋体",
+    "en": "Calibri"
+  },
+  "doc.appendix.yes": {
+    "zh-CN": "是",
+    "en": "Yes"
+  },
+  "doc.appendix.no": {
+    "zh-CN": "否",
+    "en": "No"
+  },
+  "doc.appendix.sheet.a": {
+    "zh-CN": "附录A-应用基本信息",
+    "en": "Appendix A - Application"
+  },
+  "doc.appendix.sheet.b": {
+    "zh-CN": "附录B-表清单",
+    "en": "Appendix B - Tables"
+  },
+  "doc.appendix.sheet.c": {
+    "zh-CN": "附录C-字段清单",
+    "en": "Appendix C - Columns"
+  },
+  "doc.appendix.sheet.d": {
+    "zh-CN": "附录D-关联关系",
+    "en": "Appendix D - Relationships"
+  },
+  "doc.appendix.col.no": {
+    "zh-CN": "序号",
+    "en": "No."
+  },
+  "doc.appendix.col.app_name": {
+    "zh-CN": "应用名称",
+    "en": "Application"
+  },
+  "doc.appendix.col.department": {
+    "zh-CN": "应用主管部门",
+    "en": "Competent department"
+  },
+  "doc.appendix.col.vendor_contact": {
+    "zh-CN": "实施单位联系人及电话",
+    "en": "Vendor contact and phone"
+  },
+  "doc.appendix.col.business_contact": {
+    "zh-CN": "业务联系人及电话",
+    "en": "Business contact and phone"
+  },
+  "doc.appendix.col.module": {
+    "zh-CN": "业务模块名称",
+    "en": "Business module"
+  },
+  "doc.appendix.col.nature": {
+    "zh-CN": "数据表数据性质",
+    "en": "Data nature"
+  },
+  "doc.appendix.col.table_cn": {
+    "zh-CN": "数据表（中文）",
+    "en": "Table (Chinese)"
+  },
+  "doc.appendix.col.table_en": {
+    "zh-CN": "数据表（英文）",
+    "en": "Table (English)"
+  },
+  "doc.appendix.col.source": {
+    "zh-CN": "数据来源",
+    "en": "Data source"
+  },
+  "doc.appendix.col.remarks": {
+    "zh-CN": "备注",
+    "en": "Remarks"
+  },
+  "doc.appendix.col.db_type": {
+    "zh-CN": "数据库类型",
+    "en": "Database type"
+  },
+  "doc.appendix.col.column_cn": {
+    "zh-CN": "字段名称（中文）",
+    "en": "Column (Chinese)"
+  },
+  "doc.appendix.col.column_en": {
+    "zh-CN": "字段名称（英文）",
+    "en": "Column (English)"
+  },
+  "doc.appendix.col.description": {
+    "zh-CN": "字段说明",
+    "en": "Description"
+  },
+  "doc.appendix.col.type": {
+    "zh-CN": "字段类型",
+    "en": "Type"
+  },
+  "doc.appendix.col.length": {
+    "zh-CN": "字段长度",
+    "en": "Length"
+  },
+  "doc.appendix.col.scale": {
+    "zh-CN": "字段精度",
+    "en": "Scale"
+  },
+  "doc.appendix.col.primary_key": {
+    "zh-CN": "是否主键",
+    "en": "Primary key"
+  },
+  "doc.appendix.col.nullable": {
+    "zh-CN": "是否可空",
+    "en": "Nullable"
+  },
+  "doc.appendix.col.parent_table": {
+    "zh-CN": "父表表名（英文）",
+    "en": "Parent table"
+  },
+  "doc.appendix.col.parent_columns": {
+    "zh-CN": "父表字段名（英文）",
+    "en": "Parent columns"
+  },
+  "doc.appendix.col.child_table": {
+    "zh-CN": "子表表名（英文）",
+    "en": "Child table"
+  },
+  "doc.appendix.col.child_columns": {
+    "zh-CN": "子表字段名（英文）",
+    "en": "Child columns"
+  },
+  "doc.appendix.col.relationship": {
+    "zh-CN": "关系类型",
+    "en": "Relationship"
+  },
+  "doc.appendix.col.cardinality": {
+    "zh-CN": "关系基数",
+    "en": "Cardinality"
+  },
+  "doc.appendix.self_produced": {
+    "zh-CN": "自产",
+    "en": "Self-produced"
+  },
+  "doc.appendix.identifying": {
+    "zh-CN": "标识关系",
+    "en": "Identifying"
+  },
+  "doc.appendix.non_identifying": {
+    "zh-CN": "非标识关系",
+    "en": "Non-identifying"
   }
 }
