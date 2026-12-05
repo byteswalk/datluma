@@ -52,6 +52,12 @@ impl Dialect {
         }
         match self.family() {
             Family::Informix | Family::Jdbc => None,
+            // 保存点必须写 ON ROLLBACK RETAIN CURSORS
+            Family::Db2 => Some(RowSavepoint {
+                set: "SAVEPOINT datluma_row ON ROLLBACK RETAIN CURSORS",
+                rollback: NAME_ROLLBACK,
+                release: Some("RELEASE SAVEPOINT datluma_row"),
+            }),
             Family::SqlServer => Some(RowSavepoint {
                 set: "SAVE TRANSACTION datluma_row",
                 rollback: "ROLLBACK TRANSACTION datluma_row",
@@ -140,8 +146,8 @@ impl Dialect {
             let mut b = Binder { dialect: self, sql: String::new(), params: Vec::new() };
             if merge {
                 b.merge(&target, &cols, &names, &key, &rows[start])?;
-            } else if mode == WriteMode::Upsert && self.family() == Family::SqlServer {
-                b.mssql_merge(&target, &cols, &names, &key, &rows[start..end])?;
+            } else if mode == WriteMode::Upsert && matches!(self.family(), Family::SqlServer | Family::Db2) {
+                b.values_merge(&target, &cols, &names, &key, &rows[start..end])?;
             } else {
                 b.insert(&target, &cols, &list, &rows[start..end])?;
                 if mode == WriteMode::Upsert {
@@ -259,9 +265,10 @@ impl Binder<'_> {
         }
     }
 
-    /// SQL Server 的按主键更新：一批一条多行 MERGE（来源是带参数的 VALUES）。自增列不能更新，不写进 UPDATE SET；
-    /// 没有可更新的列时省略 WHEN MATCHED。MERGE 必须以分号结束。
-    fn mssql_merge(
+    /// SQL Server、Db2 的按主键更新：一批一条多行 MERGE（来源是带参数的 VALUES）。自增列不能更新，不写进 UPDATE SET；
+    /// 没有可更新的列时省略 WHEN MATCHED。SQL Server 的 MERGE 必须以分号结束；Db2 的 VALUES 里参数没有类型，
+    /// 要 CAST 成列的类型，UPDATE SET 左边的列不带别名。
+    fn values_merge(
         &mut self,
         target: &str,
         cols: &[&Column],
@@ -269,29 +276,50 @@ impl Binder<'_> {
         key: &[usize],
         rows: &[Vec<Value>],
     ) -> Result<()> {
+        let db2 = self.dialect.family() == Family::Db2;
         self.sql.push_str(&format!("MERGE INTO {target} AS t USING (VALUES "));
         for (n, row) in rows.iter().enumerate() {
             if n > 0 {
                 self.sql.push_str(", ");
             }
             self.sql.push('(');
-            self.row_values(cols, row)?;
+            if db2 {
+                if row.len() != cols.len() {
+                    return Err(Error::invalid(msg!(
+                        "import.row_width",
+                        expected = cols.len(),
+                        actual = row.len()
+                    )));
+                }
+                for (k, (c, v)) in cols.iter().zip(row).enumerate() {
+                    if k > 0 {
+                        self.sql.push_str(", ");
+                    }
+                    self.sql.push_str("CAST(");
+                    self.param(c, v);
+                    self.sql.push_str(&format!(" AS {})", c.data_type.native));
+                }
+            } else {
+                self.row_values(cols, row)?;
+            }
             self.sql.push(')');
         }
         let on: Vec<String> = key.iter().map(|&k| format!("t.{0} = s.{0}", names[k])).collect();
         self.sql.push_str(&format!(") AS s ({}) ON {}", names.join(", "), on.join(" AND ")));
+        let target_col = if db2 { "" } else { "t." };
         let sets: Vec<String> = (0..names.len())
             .filter(|&k| !key.contains(&k) && !cols[k].auto_increment)
-            .map(|k| format!("t.{0} = s.{0}", names[k]))
+            .map(|k| format!("{target_col}{0} = s.{0}", names[k]))
             .collect();
         if !sets.is_empty() {
             self.sql.push_str(&format!(" WHEN MATCHED THEN UPDATE SET {}", sets.join(", ")));
         }
         let values: Vec<String> = names.iter().map(|n| format!("s.{n}")).collect();
         self.sql.push_str(&format!(
-            " WHEN NOT MATCHED THEN INSERT ({}) VALUES ({});",
+            " WHEN NOT MATCHED THEN INSERT ({}) VALUES ({}){}",
             names.join(", "),
-            values.join(", ")
+            values.join(", "),
+            if db2 { "" } else { ";" }
         ));
         Ok(())
     }
@@ -554,6 +582,16 @@ mod tests {
             "MERGE INTO dbo.orders AS t USING (VALUES (@P1)) AS s (id) ON t.id = s.id \
              WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id);"
         );
+    }
+
+    #[test]
+    fn db2_upsert_casts_parameters() {
+        let st = sql(Variant::Db2, "HR", WriteMode::Upsert);
+        assert_eq!(st.len(), 1, "{st:?}");
+        let s = &st[0];
+        assert!(s.starts_with("MERGE INTO HR.\"orders\" AS t USING (VALUES (CAST(? AS "), "{s}");
+        assert!(s.contains(" WHEN MATCHED THEN UPDATE SET \"name\" = s.\"name\""), "{s}");
+        assert!(s.ends_with("VALUES (s.\"id\", s.\"name\", s.\"price\")"), "{s}");
     }
 
     #[test]

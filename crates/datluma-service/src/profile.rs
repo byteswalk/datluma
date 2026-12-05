@@ -142,6 +142,7 @@ pub(crate) fn driver_name(d: DriverId) -> &'static str {
         DriverId::Dameng => "dameng",
         DriverId::SqlServer => "sqlserver",
         DriverId::Informix => "informix",
+        DriverId::Db2 => "db2",
         DriverId::Sqlite => "sqlite",
         DriverId::Jdbc => "jdbc",
     }
@@ -155,6 +156,7 @@ fn parse_driver(s: &str) -> rusqlite::Result<DriverId> {
         "dameng" => Ok(DriverId::Dameng),
         "sqlserver" => Ok(DriverId::SqlServer),
         "informix" => Ok(DriverId::Informix),
+        "db2" => Ok(DriverId::Db2),
         "sqlite" => Ok(DriverId::Sqlite),
         "jdbc" => Ok(DriverId::Jdbc),
         other => {

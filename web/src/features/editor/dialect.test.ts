@@ -8,6 +8,7 @@ describe('方言对应', () => {
     expect(editorLanguage('postgres')).toBe('pgsql')
     expect(editorLanguage('oracle')).toBe('plsql')
     expect(editorLanguage('dameng')).toBe('plsql')
+    expect(editorLanguage('db2')).toBe('sql')
   })
 
   it('格式化方言优先按变体', () => {
@@ -17,6 +18,7 @@ describe('方言对应', () => {
     expect(formatterLanguage('mysql', 'polardb')).toBe('mysql')
     expect(formatterLanguage('postgres', 'kingbase')).toBe('postgresql')
     expect(formatterLanguage('dameng', 'dameng')).toBe('plsql')
+    expect(formatterLanguage('db2', 'db2')).toBe('db2')
   })
 
   it('格式化保留关键字大小写，多条语句之间空一行', () => {

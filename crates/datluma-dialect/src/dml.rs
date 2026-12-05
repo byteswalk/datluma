@@ -61,12 +61,13 @@ impl Dialect {
                 ) => {
                     format!("INSERT INTO {target} DEFAULT VALUES")
                 }
-                (Family::Oracle, Some(first)) => {
+                // Db2 没有 DEFAULT VALUES，和 Oracle 一样给第一列写 DEFAULT
+                (Family::Oracle | Family::Db2, Some(first)) => {
                     format!("INSERT INTO {target} ({}) VALUES (DEFAULT)", self.ident(&first.name))
                 }
                 // 带引号的表名里可能有换行，写进行注释前必须压成一行，否则换行后的内容会被执行。
                 // 注释按当前语言（接口层按请求设定）生成
-                (Family::Oracle, None) => {
+                (Family::Oracle | Family::Db2, None) => {
                     let table = target.split_whitespace().collect::<Vec<_>>().join(" ");
                     format!("-- {}", msg!("dml.no_insertable_columns", table = table).current())
                 }

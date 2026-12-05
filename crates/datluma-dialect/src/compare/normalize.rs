@@ -279,6 +279,8 @@ pub(super) fn is_generated(d: &Dialect, table: &str, name: &str) -> bool {
                 || n.strip_prefix(&format!("{t}_chk_")).is_some_and(digits)
         }
         Family::SqlServer => ["PK__", "UQ__", "FK__", "CK__", "DF__"].iter().any(|p| upper.starts_with(p)),
+        // SQL 加时间戳数字，如 SQL261205030117280
+        Family::Db2 => upper.strip_prefix("SQL").is_some_and(digits),
         // 系统生成的约束名形如 u123_45、r123_45
         Family::Informix | Family::Jdbc => false,
         // 没写名字的唯一约束、主键背后的索引

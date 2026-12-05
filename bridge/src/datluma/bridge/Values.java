@@ -13,6 +13,8 @@ final class Values {
     private static final int ORACLE_BINARY_FLOAT = 100;
     private static final int ORACLE_BINARY_DOUBLE = 101;
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSS");
+    /** 秒以下超过微秒的（Db2 TIMESTAMP(7..12)）按纳秒输出，不截断。 */
+    private static final DateTimeFormatter TS9 = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSSSSS");
 
     static void bind(PreparedStatement p, int i, DataInputStream in) throws Exception {
         switch (in.readUnsignedByte()) {
@@ -74,7 +76,7 @@ final class Values {
                 if (name.contains(" to ") && !name.contains("year to")) break;
                 Timestamp v = r.getTimestamp(i);
                 if (v == null) { d.writeByte(0); return; }
-                d.writeByte(9); o.str(v.toLocalDateTime().format(TS)); return;
+                d.writeByte(9); o.str(v.toLocalDateTime().format(v.getNanos() % 1000 == 0 ? TS : TS9)); return;
             }
             case Types.BINARY: case Types.VARBINARY: {
                 byte[] v = r.getBytes(i);

@@ -23,7 +23,7 @@ pub(crate) fn stmt(change: usize, sql: String) -> DesignStatement {
 impl Dialect {
     /// 整个改动能否放在一个事务中执行：PG 家族和 SQL Server 的 DDL 可以回滚。
     pub fn design_transactional(&self) -> bool {
-        matches!(self.family(), Family::Postgres | Family::SqlServer | Family::Sqlite)
+        matches!(self.family(), Family::Postgres | Family::SqlServer | Family::Sqlite | Family::Db2)
     }
 
     /// 改结构、迁移写入前（开始事务之前）要执行的语句：SQLite 关闭外键（事务中改不了），否则重建表删除旧表时
@@ -46,6 +46,9 @@ impl Dialect {
         }
         if self.variant() == Variant::Gbase8a {
             out.extend(self.gbase8a_issues(draft));
+        }
+        if self.family() == Family::Db2 {
+            out.extend(self.db2_issues(draft));
         }
         if !self.design_caps().auto_increment {
             for (i, c) in draft.columns.iter().enumerate().filter(|(_, c)| c.auto_increment) {
@@ -96,7 +99,8 @@ impl Dialect {
                         out.push(msg!("design.unsupported.identity", column = to.name));
                     }
                 }
-                Family::Oracle | Family::Dameng | Family::SqlServer | Family::Informix => {
+                // Db2 改生成表达式要先解除完整性检查，改标识要接上原来的值：都改为重建
+                Family::Oracle | Family::Dameng | Family::SqlServer | Family::Informix | Family::Db2 => {
                     if generated {
                         out.push(msg!("design.unsupported.generated", column = to.name));
                     }
@@ -117,6 +121,7 @@ impl Dialect {
             Family::Oracle | Family::Dameng => self.oracle_design(schema, table, &diff.changes),
             Family::SqlServer => self.sqlserver_design(schema, table, &diff.changes),
             Family::Informix => self.informix_design(schema, table, &diff.changes),
+            Family::Db2 => self.db2_design(schema, table, &diff.changes),
             Family::Sqlite => self.sqlite_design(schema, table, &diff.changes),
             // 只能查询、浏览、导出
             Family::Jdbc => Err(datluma_core::Error::invalid(msg!("jdbc.read_only"))),
@@ -131,7 +136,7 @@ impl Dialect {
             Family::SqlServer => {
                 format!("EXEC sp_rename {}, {}", self.text_literal(&q)?, self.text_literal(to)?)
             }
-            Family::Informix => format!("RENAME TABLE {q} TO {}", self.ident(to)),
+            Family::Informix | Family::Db2 => format!("RENAME TABLE {q} TO {}", self.ident(to)),
             _ => format!("ALTER TABLE {q} RENAME TO {}", self.ident(to)),
         })
     }

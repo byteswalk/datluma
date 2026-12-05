@@ -37,7 +37,8 @@ export function categoriesFor(driver: DriverId): Category[] {
       ? ['tables', 'views', 'routines']
       : driver === 'postgres'
         ? ['tables', 'views', 'materialized_views', 'routines', 'sequences']
-        : hasCatalogs(driver)
+        : // Db2 的物化查询表（MQT）不单独列出；别名（ALIAS）列在同义词下
+          hasCatalogs(driver) || driver === 'db2'
           ? ['tables', 'views', 'routines', 'sequences', 'synonyms']
           : ['tables', 'views', 'materialized_views', 'routines', 'sequences', 'synonyms']
   return kinds.map((kind) => ({ kind, label: categoryLabel(kind) }))

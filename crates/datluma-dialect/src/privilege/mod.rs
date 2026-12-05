@@ -47,6 +47,7 @@ const ORACLE: &str = include_str!("../../sql/privilege/oracle.sql");
 const DAMENG: &str = include_str!("../../sql/privilege/dameng.sql");
 const SQLSERVER: &str = include_str!("../../sql/privilege/sqlserver.sql");
 const INFORMIX: &str = include_str!("../../sql/privilege/informix.sql");
+const DB2: &str = include_str!("../../sql/privilege/db2.sql");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -191,6 +192,7 @@ fn base_file(family: Family) -> &'static str {
         Family::Dameng => DAMENG,
         Family::SqlServer => SQLSERVER,
         Family::Informix => INFORMIX,
+        Family::Db2 => DB2,
         // 没有账号和权限
         Family::Sqlite | Family::Jdbc => "",
     }

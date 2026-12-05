@@ -28,6 +28,10 @@
       "label": "GBase 8s",
       "note": "Connects through the JDBC driver and needs gbasedbtjdbc.jar; browse by database after connecting"
     },
+    "db2": {
+      "label": "Db2",
+      "note": "IBM Db2 LUW through the official JDBC driver; needs db2jcc4.jar. Browse by schema after connecting"
+    },
     "sqlite": {
       "label": "SQLite",
       "note": "A database file on this computer, opened with the bundled SQLite."
@@ -98,6 +102,10 @@
       "label": "SQL Server",
       "note": "Default port 1433; set a named instance under Advanced to look up the port through SQL Browser"
     },
+    "db2": {
+      "label": "Db2",
+      "note": "IBM Db2 LUW, default port 50000; enter the database name (e.g. SAMPLE). Connects through the official JDBC driver: put db2jcc4.jar in a folder yourself and confirm that folder here when the driver is missing"
+    },
     "gbase8s": {
       "label": "GBase 8s",
       "note": "Default port 9088; the server name is the instance GBASEDBTSERVER"
@@ -118,6 +126,7 @@
     "dameng": "Schema",
     "sqlserver": "Default database",
     "informix": "Database",
+    "db2": "Database",
     "sqlite": "Database file",
     "jdbc": "JDBC URL"
   },
@@ -131,6 +140,7 @@
     "timeoutRange": "Timeout must be between 1 and 600 seconds",
     "extraBadLine": "Unrecognized line: {{line}} (expected key=value)",
     "serverNameRequired": "Enter the server name",
+    "databaseRequired": "Enter the database name",
     "fileRequired": "Choose the database file",
     "sshHostRequired": "Enter the SSH host",
     "sshUserRequired": "Enter the SSH user",

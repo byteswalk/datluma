@@ -12,6 +12,7 @@ describe('新建库、模式的能力', () => {
     expect(namespaceCaps('postgres', 'opengauss')).toMatchObject({ database: false, schema: true, owner: true })
     expect(namespaceCaps('sqlserver', null)).toMatchObject({ database: true, schema: true })
     expect(namespaceCaps('dameng', 'dameng')).toMatchObject({ schema: true, owner_required: true })
+    expect(namespaceCaps('db2', 'db2')).toMatchObject({ database: false, schema: true, owner: true, owner_required: false })
   })
 
   it('Oracle、SQLite、GBase 8s 都不提供', () => {
@@ -28,6 +29,7 @@ describe('服务器对象', () => {
     expect(hasServerObjects('mysql')).toBe(true)
     expect(hasTablespaces('oracle')).toBe(true)
     expect(hasTablespaces('mysql')).toBe(false)
+    expect(hasTablespaces('db2')).toBe(true)
   })
 
   it('表空间大小写成已用 / 总量', () => {

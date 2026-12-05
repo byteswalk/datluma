@@ -336,7 +336,8 @@ pub(super) fn convert_default(
                 .map_err(|_| ()),
             Family::Oracle | Family::Dameng => Ok(Some(format!("{}.NEXTVAL", tgt.ident(name)))),
             Family::SqlServer => Ok(Some(format!("NEXT VALUE FOR {}", tgt.ident(name)))),
-            Family::MySql | Family::Informix | Family::Sqlite | Family::Jdbc => Err(()),
+            // Db2 的列默认值不能取序列
+            Family::MySql | Family::Informix | Family::Db2 | Family::Sqlite | Family::Jdbc => Err(()),
         };
     }
     let toks = tokenize(src.family(), text).ok_or(())?;
@@ -368,6 +369,7 @@ pub(super) fn convert_default(
             (Family::SqlServer, L::Date) => "CAST(GETDATE() AS DATE)".into(),
             (Family::Informix, L::Date) => "TODAY".into(),
             (Family::Sqlite, L::Date) => "CURRENT_DATE".into(),
+            (Family::Db2, L::Date) => "CURRENT DATE".into(),
             _ => return Err(()),
         }))
     };
@@ -400,6 +402,8 @@ pub(super) fn convert_default(
             // SQLite 的 CURRENT_TIMESTAMP 是 UTC 的文本
             (Family::Sqlite, L::Timestamp { .. }) => "CURRENT_TIMESTAMP".into(),
             (Family::Sqlite, L::Time { .. }) => "CURRENT_TIME".into(),
+            (Family::Db2, L::Timestamp { .. }) => "CURRENT TIMESTAMP".into(),
+            (Family::Db2, L::Time { .. }) => "CURRENT TIME".into(),
             (_, L::Date) => return today(),
             _ => return Err(()),
         }))
@@ -412,6 +416,15 @@ pub(super) fn convert_default(
         }
         if upper == "TODAY" {
             return today();
+        }
+    }
+    // Db2：特殊寄存器写成两个词（CURRENT TIMESTAMP、CURRENT DATE）
+    if src.family() == Family::Db2 {
+        let upper = text.split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_uppercase();
+        match upper.as_str() {
+            "CURRENT TIMESTAMP" | "CURRENT TIME" => return now(),
+            "CURRENT DATE" => return today(),
+            _ => {}
         }
     }
     match toks {

@@ -21,7 +21,7 @@ impl NameCase {
     /// 目标库的习惯：Oracle、达梦折叠为大写，PG 系（含兼容 Oracle 的模式）折叠为小写，MySQL 系、SQL Server 保持。
     pub fn for_target(target: &Dialect) -> NameCase {
         match target.family() {
-            Family::Oracle | Family::Dameng => NameCase::Upper,
+            Family::Oracle | Family::Dameng | Family::Db2 => NameCase::Upper,
             Family::Postgres | Family::Informix => NameCase::Lower,
             Family::MySql | Family::SqlServer | Family::Sqlite | Family::Jdbc => NameCase::Keep,
         }
@@ -48,7 +48,7 @@ pub fn max_ident_len(target: &Dialect) -> usize {
                 128
             }
         }
-        Family::Dameng | Family::SqlServer | Family::Informix => 128,
+        Family::Dameng | Family::SqlServer | Family::Informix | Family::Db2 => 128,
         // 没有长度限制，按常见上限
         Family::Sqlite | Family::Jdbc => 128,
     }

@@ -381,7 +381,9 @@ export default function ConnectionDialog() {
             placeholder={
               oceanbaseOracle
                 ? t('connections.obOracle.schemaPlaceholder')
-                : form.driver === 'oracle' ? t('connections.general.oracleServicePlaceholder') : t('connections.general.optional')
+                : form.driver === 'oracle'
+                  ? t('connections.general.oracleServicePlaceholder')
+                  : form.driver === 'db2' ? 'SAMPLE' : t('connections.general.optional')
             }
           />
         )}

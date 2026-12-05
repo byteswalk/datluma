@@ -9,7 +9,7 @@ import { monaco } from '../editor/monaco'
 import { maskVars } from '../editor/sqlVars'
 import { currentLang, t } from '../../shared/i18n'
 import { useSettings } from '../../shared/settings'
-import { sqlDialect } from './dialects'
+import { maskDb2Registers, sqlDialect } from './dialects'
 import { dialectHints } from './hints'
 import { syntaxMarks } from './diagnostics'
 import { contextOf, pathOf } from './provider'
@@ -73,7 +73,8 @@ async function check(model: Model) {
 
   const version = model.getVersionId()
   // SQL 变量换成等长的标识符再检查，不报语法错
-  const masked = maskVars(text, ctx.driver === 'mysql')
+  const vars = maskVars(text, ctx.driver === 'mysql')
+  const masked = ctx.driver === 'db2' ? maskDb2Registers(vars) : vars
   const r = await sqlClient.validate(d.dialect, masked, currentLang() === 'zh-CN' ? 'zh_CN' : 'en_US')
   // 检查期间又改过：结果作废（改动会触发新的检查）
   if (model.isDisposed() || model.getVersionId() !== version) return

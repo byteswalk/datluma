@@ -8,7 +8,8 @@ import { t } from '../../shared/i18n'
 
 /**
  * Monaco 的语言：MySQL 系、PG 系用 Monaco 自带的规则，Oracle、达梦和 PG 系的 Oracle 兼容模式用 plsql（monaco.ts 注册），
- * SQL Server 用 Monaco 自带的 sql（按 T-SQL 的关键字）。
+ * SQL Server 用 Monaco 自带的 sql（按 T-SQL 的关键字）；Db2 也用 sql：它的 SQL PL 是标准的 SQL/PSM，
+ * 没有 PL/SQL 的 q'[...]' 字符串等写法。
  */
 export function editorLanguage(driver: DriverId, compat?: Compat | null): 'mysql' | 'pgsql' | 'plsql' | 'sql' {
   if (driver === 'postgres' && compat === 'oracle') return 'plsql'
@@ -23,6 +24,7 @@ export function editorLanguage(driver: DriverId, compat?: Compat | null): 'mysql
       return 'plsql'
     case 'sqlserver':
     case 'informix':
+    case 'db2':
     case 'sqlite':
     case 'jdbc':
       return 'sql'
@@ -49,6 +51,9 @@ export function formatterLanguage(driver: DriverId, variant?: string | null): Fo
       return 'plsql'
     case 'sqlserver':
       return 'transactsql'
+    // sql-formatter 自带 Db2 LUW 的方言
+    case 'db2':
+      return 'db2'
     case 'informix':
     case 'jdbc':
       return 'sql'
@@ -84,6 +89,7 @@ const VARIANT_NAMES: Record<string, string> = {
   sqlserver: 'SQL Server',
   gbase8s: 'GBase 8s',
   gbase8a: 'GBase 8a',
+  db2: 'Db2',
   sqlite: 'SQLite',
 }
 

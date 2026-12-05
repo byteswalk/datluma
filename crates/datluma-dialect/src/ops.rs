@@ -30,6 +30,7 @@ const GBASE8A: &str = include_str!("../sql/ops/gbase8a.sql");
 const OPENGAUSS: &str = include_str!("../sql/ops/opengauss.sql");
 const SQLSERVER: &str = include_str!("../sql/ops/sqlserver.sql");
 const INFORMIX: &str = include_str!("../sql/ops/informix.sql");
+const DB2: &str = include_str!("../sql/ops/db2.sql");
 const SQLITE: &str = include_str!("../sql/ops/sqlite.sql");
 
 /// 运维查询的分类。
@@ -124,6 +125,7 @@ fn base_file(family: Family) -> &'static str {
         Family::SqlServer => SQLSERVER,
         Family::Informix => INFORMIX,
         Family::Sqlite => SQLITE,
+        Family::Db2 => DB2,
         // 没有运维查询
         Family::Jdbc => "",
     }

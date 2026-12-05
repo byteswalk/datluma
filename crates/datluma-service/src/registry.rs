@@ -59,10 +59,13 @@ pub struct ServerSummary {
     pub ssh_fingerprint: Option<String>,
 }
 
-fn native_lib(id: DriverId) -> Option<(NativeLib, &'static str)> {
+/// 需要原生库的驱动：库、连接选项名、保存确认目录的设置名。GBase 8s 和 Db2 的选项都叫 `jdbc_dir`，
+/// 设置分开存，免得确认一个把另一个的目录换掉。
+fn native_lib(id: DriverId) -> Option<(NativeLib, &'static str, &'static str)> {
     match id {
-        DriverId::Oracle => Some((NativeLib::OracleClient, "oracle_client_lib_dir")),
-        DriverId::Informix => Some((NativeLib::GbaseJdbc, "jdbc_dir")),
+        DriverId::Oracle => Some((NativeLib::OracleClient, "oracle_client_lib_dir", "oracle_client_lib_dir")),
+        DriverId::Informix => Some((NativeLib::GbaseJdbc, "jdbc_dir", "jdbc_dir")),
+        DriverId::Db2 => Some((NativeLib::Db2Jdbc, "jdbc_dir", "db2_jdbc_dir")),
         DriverId::Mysql
         | DriverId::Postgres
         | DriverId::SqlServer
@@ -72,8 +75,8 @@ fn native_lib(id: DriverId) -> Option<(NativeLib, &'static str)> {
     }
 }
 
-fn setting_key(option: &str) -> String {
-    format!("native.{option}")
+fn setting_key(setting: &str) -> String {
+    format!("native.{setting}")
 }
 
 fn display_name(id: DriverId) -> Msg {
@@ -84,6 +87,7 @@ fn display_name(id: DriverId) -> Msg {
         DriverId::Dameng => msg!("variant.dameng"),
         DriverId::SqlServer => Msg::raw("SQL Server"),
         DriverId::Informix => msg!("variant.gbase8s"),
+        DriverId::Db2 => Msg::raw("Db2"),
         DriverId::Sqlite => Msg::raw("SQLite"),
         DriverId::Jdbc => msg!("jdbc.generic_name"),
     }
@@ -126,6 +130,8 @@ impl DriverRegistry {
             Box::new(datluma_driver_sqlserver::SqlServerDriver),
             #[cfg(feature = "informix")]
             Box::new(datluma_driver_jdbc::GbaseDriver),
+            #[cfg(feature = "informix")]
+            Box::new(datluma_driver_jdbc::Db2Driver),
             #[cfg(feature = "sqlite")]
             Box::new(datluma_driver_sqlite::SqliteDriver),
             // 用户自带驱动的 JDBC 连接，和 GBase 8s 共用桥接进程
@@ -191,13 +197,13 @@ impl DriverRegistry {
 
     /// 用户确认过的原生库目录。
     pub fn lib_dir(&self, id: DriverId) -> Result<Option<PathBuf>> {
-        let Some((_, option)) = native_lib(id) else { return Ok(None) };
-        Ok(self.store.setting(&setting_key(option))?.map(PathBuf::from))
+        let Some((_, _, setting)) = native_lib(id) else { return Ok(None) };
+        Ok(self.store.setting(&setting_key(setting))?.map(PathBuf::from))
     }
 
     /// 确认（或用 None 清除）原生库目录。只接受绝对路径，目录中必须有对应的库文件。
     pub fn set_lib_dir(&self, id: DriverId, dir: Option<&Path>) -> Result<()> {
-        let (lib, option) = native_lib(id)
+        let (lib, _, setting) = native_lib(id)
             .ok_or_else(|| Error::invalid(msg!("registry.no_native_lib", driver = display_name(id))))?;
         if let Some(dir) = dir {
             if !dir.is_absolute() {
@@ -212,7 +218,7 @@ impl DriverRegistry {
             }
         }
         let value = dir.map(|d| d.to_string_lossy().into_owned());
-        self.store.set_setting(&setting_key(option), value.as_deref())
+        self.store.set_setting(&setting_key(setting), value.as_deref())
     }
 
     pub fn statuses(&self) -> Result<Vec<DriverStatus>> {
@@ -223,6 +229,7 @@ impl DriverRegistry {
             DriverId::Dameng,
             DriverId::SqlServer,
             DriverId::Informix,
+            DriverId::Db2,
             DriverId::Sqlite,
             DriverId::Jdbc,
         ]
@@ -251,7 +258,7 @@ impl DriverRegistry {
             s.available = false;
             s.hint = Some(msg!("jdbc.desktop_only"));
         }
-        if let (true, Some((lib, _))) = (compiled, native_lib(id)) {
+        if let (true, Some((lib, _, _))) = (compiled, native_lib(id)) {
             match self.lib_dir(id)? {
                 Some(dir) if dir.join(lib.file_name()).is_file() => s.lib_dir = Some(dir),
                 Some(dir) => {
@@ -278,7 +285,7 @@ impl DriverRegistry {
     pub fn connect_params(&self, profile: &Profile, password: String) -> Result<ConnectParams> {
         let id = profile.input.driver;
         let mut params = profile.params(password);
-        if let Some((_, option)) = native_lib(id).filter(|_| !uses_jdbc(profile)) {
+        if let Some((_, option, _)) = native_lib(id).filter(|_| !uses_jdbc(profile)) {
             let status = self.status(id)?;
             match (status.available, status.lib_dir) {
                 (true, Some(dir)) => {
@@ -606,7 +613,7 @@ mod tests {
                 "{d:?}"
             );
         }
-        for d in [DriverId::Oracle, DriverId::Dameng, DriverId::Informix, DriverId::Sqlite] {
+        for d in [DriverId::Oracle, DriverId::Dameng, DriverId::Informix, DriverId::Db2, DriverId::Sqlite] {
             assert!(databases_sql(d).is_none(), "{d:?}");
         }
     }
@@ -620,7 +627,7 @@ mod tests {
         let (_, r) = registry();
         let s = r.status(DriverId::Postgres).unwrap();
         assert!(s.compiled && s.available && !s.needs_native_lib && s.hint.is_none());
-        assert_eq!(r.statuses().unwrap().len(), 8);
+        assert_eq!(r.statuses().unwrap().len(), 9);
         let ms = r.status(DriverId::SqlServer).unwrap();
         assert!(ms.compiled && ms.available && !ms.needs_native_lib, "{ms:?}");
         assert!(matches!(r.set_lib_dir(DriverId::Mysql, None), Err(Error::Invalid { .. })));

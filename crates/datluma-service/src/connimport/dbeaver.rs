@@ -52,6 +52,8 @@ fn candidate(c: &Value, creds: Option<&Value>) -> Candidate {
         "postgresql" => (Some(DriverId::Postgres), None),
         "oracle" => (Some(DriverId::Oracle), None),
         "sqlserver" | "mssql" => (Some(DriverId::SqlServer), None),
+        // z/OS、IBM i 的 provider 是 db2_zos、db2_i，协议和目录都不同，不认
+        "db2" => (Some(DriverId::Db2), None),
         "sqlite" => (Some(DriverId::Sqlite), None),
         p if p.contains("dameng") || p == "dm" => (Some(DriverId::Dameng), Some("dameng")),
         p if p.contains("kingbase") => (Some(DriverId::Postgres), Some("kingbase")),
@@ -201,7 +203,9 @@ mod tests {
                 "gauss": {"provider": "gaussdb", "driver": "gaussdb-jdbc", "name": "gs",
                     "configuration": {"host": "g", "port": "8000", "database": "postgres"}},
                 "g8s": {"provider": "gbase8s", "driver": "gbase8s", "name": "g8s",
-                    "configuration": {"host": "g", "port": "9088", "database": "testdb", "server": "gbase01"}}
+                    "configuration": {"host": "g", "port": "9088", "database": "testdb", "server": "gbase01"}},
+                "db2": {"provider": "db2", "driver": "db2", "name": "d2", "configuration": {"host": "d", "database": "SAMPLE"}},
+                "zos": {"provider": "db2_zos", "driver": "db2_zos", "name": "z", "configuration": {"host": "z"}}
             }
         });
         let creds = json!({"pg-1": {"#connection": {"user": "app", "password": "pgpw"},
@@ -256,6 +260,10 @@ mod tests {
         );
         let g8s = by("g8s");
         assert_eq!((g8s.input.driver, g8s.input.product.as_deref()), (DriverId::Informix, Some("gbase8s")));
+        // Db2 LUW 按专门的驱动导入，默认端口 50000；z/OS 不认
+        let d2 = by("d2");
+        assert_eq!((d2.input.driver, d2.input.port, d2.input.database.as_deref()), (DriverId::Db2, 50000, Some("SAMPLE")));
+        assert!(by("z").skip.is_some());
         assert_eq!(g8s.input.options["server_name"], "gbase01");
     }
 }

@@ -90,6 +90,11 @@ fn tablespace_queries(family: Family) -> &'static [&'static str] {
              FROM pg_tablespace ORDER BY spcname",
             "SELECT spcname AS name, NULL AS kind, NULL AS total, NULL AS used FROM pg_tablespace ORDER BY spcname",
         ],
+        // Db2：监控函数取当前成员的页数；没有监控权限时退回目录视图
+        Family::Db2 => &[
+            "SELECT TBSP_NAME AS name, TBSP_CONTENT_TYPE AS kind, TBSP_TOTAL_PAGES * TBSP_PAGE_SIZE AS total,              TBSP_USED_PAGES * TBSP_PAGE_SIZE AS used FROM TABLE(MON_GET_TABLESPACE(NULL, -1)) ORDER BY TBSP_NAME",
+            "SELECT TBSPACE AS name, DATATYPE AS kind, NULL AS total, NULL AS used FROM SYSCAT.TABLESPACES ORDER BY TBSPACE",
+        ],
         Family::MySql | Family::SqlServer | Family::Sqlite | Family::Informix | Family::Jdbc => &[],
     }
 }

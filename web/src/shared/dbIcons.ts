@@ -51,6 +51,8 @@ export const VARIANT_ICONS: Record<string, DbIconDef> = {
   // 新建连接列表里的产品图标：GBase 的入口、8c 型号（连上后是 openGauss）
   gbase: mark('GB', '#e60012'),
   gbase8c: mark('8c', '#e60012'),
+  // simple-icons 没有 IBM、Db2 的图形：用 IBM 蓝的字标
+  db2: mark('Db2', '#0f62fe'),
   sqlite: logo(siSqlite, '#4fa9de'),
   jdbc: mark('JDBC', '#666666'),
 }
@@ -63,6 +65,7 @@ const DRIVER_ICONS: Record<DriverId, string> = {
   dameng: 'dameng',
   sqlserver: 'sqlserver',
   informix: 'gbase8s',
+  db2: 'db2',
   sqlite: 'sqlite',
   jdbc: 'jdbc',
 }

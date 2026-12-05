@@ -62,6 +62,7 @@ pub fn quote_ident(family: Family, name: &str) -> String {
         | Family::Oracle
         | Family::Dameng
         | Family::Informix
+        | Family::Db2
         | Family::Sqlite
         | Family::Jdbc => {
             format!("\"{}\"", name.replace('"', "\"\""))
@@ -81,7 +82,9 @@ pub fn placeholder(family: Family, index: usize) -> String {
     match family {
         Family::Postgres => format!("${index}"),
         Family::Oracle => format!(":{index}"),
-        Family::MySql | Family::Dameng | Family::Informix | Family::Sqlite | Family::Jdbc => "?".to_string(),
+        Family::MySql | Family::Dameng | Family::Informix | Family::Db2 | Family::Sqlite | Family::Jdbc => {
+            "?".to_string()
+        }
         Family::SqlServer => format!("@P{index}"),
     }
 }
@@ -96,7 +99,7 @@ pub fn needs_quote(family: Family, name: &str) -> bool {
         | Family::Informix
         | Family::Sqlite
         | Family::Jdbc => first.is_ascii_alphabetic() || first == '_',
-        Family::Oracle | Family::Dameng => first.is_ascii_alphabetic(),
+        Family::Oracle | Family::Dameng | Family::Db2 => first.is_ascii_alphabetic(),
     };
     if !first_ok {
         return true;
@@ -109,7 +112,7 @@ pub fn needs_quote(family: Family, name: &str) -> bool {
         // SQLite 的标识符不分大小写，也不折叠
         Family::MySql | Family::SqlServer | Family::Sqlite => true,
         Family::Postgres | Family::Informix => !name.chars().any(|c| c.is_ascii_uppercase()),
-        Family::Oracle | Family::Dameng => !name.chars().any(|c| c.is_ascii_lowercase()),
+        Family::Oracle | Family::Dameng | Family::Db2 => !name.chars().any(|c| c.is_ascii_lowercase()),
         // 不知道库怎样折叠大小写：总是加引号，按元数据里的原样引用
         Family::Jdbc => false,
     };

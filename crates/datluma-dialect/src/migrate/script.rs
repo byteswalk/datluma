@@ -251,7 +251,8 @@ fn qualify_next_value(tgt: &Dialect, schema: &str, default: String) -> String {
 fn drop_sql(tgt: &Dialect, schema: &str, name: &str) -> String {
     let q = tgt.qualified(Some(schema), name);
     match tgt.family() {
-        Family::MySql | Family::SqlServer | Family::Informix | Family::Sqlite | Family::Jdbc => {
+        // Db2 删表时引用它的外键一起删掉
+        Family::MySql | Family::SqlServer | Family::Informix | Family::Db2 | Family::Sqlite | Family::Jdbc => {
             format!("DROP TABLE {q}")
         }
         Family::Postgres | Family::Dameng => format!("DROP TABLE {q} CASCADE"),
@@ -265,8 +266,10 @@ pub(super) fn sequence_sql(tgt: &Dialect, schema: &str, s: &Sequence) -> String 
         return tgt.sequence_ddl(schema, s).trim().trim_end_matches(';').to_string();
     }
     let sqlserver = tgt.family() == Family::SqlServer;
+    // Db2 的序列默认是 INTEGER，写明 BIGINT
+    let spaced = sqlserver || tgt.family() == Family::Db2;
     let mut out = format!("CREATE SEQUENCE {}", tgt.qualified(Some(schema), &s.name));
-    if sqlserver {
+    if spaced {
         out += " AS BIGINT";
     }
     for (label, v) in [
@@ -277,14 +280,14 @@ pub(super) fn sequence_sql(tgt: &Dialect, schema: &str, s: &Sequence) -> String 
     ] {
         if let Some(v) = v.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
             // SQL Server 的序列是 BIGINT：超出范围的边界（如 Oracle 的 28 个 9）不写，取类型的边界
-            if sqlserver && v.parse::<i64>().is_err() {
+            if spaced && v.parse::<i64>().is_err() {
                 continue;
             }
             out += &format!("\n    {label} {v}");
         }
     }
     // SQL Server 写 NO CACHE / NO CYCLE，Oracle、达梦写 NOCACHE / NOCYCLE
-    let no = if sqlserver { "NO " } else { "NO" };
+    let no = if spaced { "NO " } else { "NO" };
     out += &match s.cache {
         Some(c) if c >= 2 => format!("\n    CACHE {c}"),
         _ => format!("\n    {no}CACHE"),

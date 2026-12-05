@@ -3,7 +3,7 @@
 //! 国产库第一批：DATLUMA_TEST_TIDB_URL、DATLUMA_TEST_OCEANBASE_URL、DATLUMA_TEST_OPENGAUSS_URL、
 //! DATLUMA_TEST_OPENGAUSS_A_URL、DATLUMA_TEST_KINGBASE_URL、DATLUMA_TEST_KINGBASE_PG_URL；
 //! SQL Server：DATLUMA_TEST_SQLSERVER_URL（库写测试库，如 `/datluma_test`；元数据查询在连接的当前库中执行）；
-//! GBase 8s：DATLUMA_TEST_GBASE_URL，另需 DATLUMA_JAVA、DATLUMA_BRIDGE_JAR。
+//! GBase 8s：DATLUMA_TEST_GBASE_URL；Db2：DATLUMA_TEST_DB2_URL；这两种另需 DATLUMA_JAVA、DATLUMA_BRIDGE_JAR。
 //!
 //! 每个家族先执行 `tests/fixtures/<家族>.sql` 建测试对象，再用全部元数据查询读回来逐项核对。
 //! 兼容库沿用所属家族的脚本，跳过不支持的段、替换写法不同的段（`run_script_with`）。
@@ -42,6 +42,7 @@ async fn connect_url(url: &str) -> Live {
         DriverId::Dameng => Box::new(datluma_driver_jdbc::DamengJdbcDriver),
         DriverId::SqlServer => Box::new(datluma_driver_sqlserver::SqlServerDriver),
         DriverId::Informix => Box::new(datluma_driver_jdbc::GbaseDriver),
+        DriverId::Db2 => Box::new(datluma_driver_jdbc::Db2Driver),
         DriverId::Sqlite => Box::new(datluma_driver_sqlite::SqliteDriver),
         DriverId::Jdbc => Box::new(datluma_driver_jdbc::GenericJdbcDriver),
     };
@@ -176,6 +177,8 @@ struct Fx {
     checks: bool,
     /// 有生成列 name_upper（人大金仓 SQL Server 模式没有生成列）。
     generated: bool,
+    /// 自引用外键 manager_id 的删除规则。Db2 不许它和级联到本表的外键冲突，夹具改用 NO ACTION。
+    mgr_delete: &'static str,
 }
 
 impl Fx {
@@ -190,6 +193,7 @@ impl Fx {
             upper_cols: false,
             checks: true,
             generated: true,
+            mgr_delete: "SET NULL",
         }
     }
 
@@ -204,6 +208,7 @@ impl Fx {
             upper_cols: true,
             checks: true,
             generated: true,
+            mgr_delete: "SET NULL",
         }
     }
 
@@ -261,7 +266,7 @@ async fn check_common(live: &mut Live, fx: Fx) -> Vec<Table> {
     assert_eq!((fk.columns.clone(), fk.on_delete.as_deref()), (vec![fx.col("dept_id")], Some("CASCADE")));
     assert_eq!(fk.ref_columns, [fx.col("id")]);
     let mgr = emp.foreign_keys.iter().find(|f| f.ref_table == emp_name).unwrap();
-    assert_eq!(mgr.on_delete.as_deref(), Some("SET NULL"));
+    assert_eq!(mgr.on_delete.as_deref(), Some(fx.mgr_delete));
     // 人大金仓 MySQL 模式的 serial 按 MySQL 的含义带 UNIQUE，唯一约束不止一个
     let uk = [fx.col("dept_id"), fx.col("name")];
     assert!(emp.uniques.iter().any(|u| u.columns == uk), "{:?}", emp.uniques);
@@ -1177,5 +1182,82 @@ async fn sqlite_real_files() {
             read.elapsed().as_millis()
         );
         assert_eq!(empty_idx_col, 0, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn db2_metadata() {
+    let Some(mut live) = connect("DATLUMA_TEST_DB2_URL").await else { return };
+    assert_eq!(live.d.variant(), Variant::Db2);
+    live.run_script(include_str!("fixtures/db2.sql")).await;
+    // 夹具不带 schema 名，对象建在连接账号同名的 schema 下
+    let url = std::env::var("DATLUMA_TEST_DB2_URL").unwrap();
+    let user = ConnectParams::from_url(&url).unwrap().1.user.to_ascii_uppercase();
+    let fx = Fx { mgr_delete: "NO ACTION", ..Fx::upper(Box::leak(user.into_boxed_str())) };
+    let all = check_common(&mut live, fx).await;
+    let s = fx.schema;
+
+    assert_eq!(table(&all, "META_PART_T").partition.as_deref(), Some("RANGE (D)"));
+    let emp = table(&all, "META_EMP");
+    assert!(emp.indexes.iter().any(|i| i.columns.iter().any(|c| has(&c.name, "upper"))), "函数索引");
+    assert!(emp.indexes.iter().all(|i| !i.name.starts_with("SQL")), "约束背后的索引不列出：{:?}", emp.indexes);
+    let col = |n: &str| emp.columns.iter().find(|c| c.name == n).unwrap();
+    assert_eq!(col("NAME").default.as_deref(), Some("'无名'"));
+    assert_eq!(col("NAME_UPPER").generated.as_deref(), Some("UPPER(NAME)"));
+    assert_eq!(col("BIO").data_type.native, "CLOB(1M)");
+    let views = meta::objects(MetaKey::Views, &live.rows(MetaKey::Views, &args(s)).await).unwrap();
+    assert!(views.iter().all(|v| v.name != "META_IX_EMP_UPPER_V"), "表达式索引的统计视图不列出：{views:?}");
+    let def = MetaArgs { name: Some("META_V_EMP".into()), ..args(s) };
+    let text = meta::source_text(MetaKey::ViewDefinition, &live.rows(MetaKey::ViewDefinition, &def).await)
+        .unwrap()
+        .unwrap();
+    assert!(text.starts_with("SELECT"), "{text}");
+
+    let seq = meta::sequences(&live.rows(MetaKey::Sequences, &args(s)).await).unwrap();
+    let q = seq.iter().find(|q| q.name == "META_SEQ_META").unwrap();
+    assert_eq!(
+        (q.start.as_deref(), q.increment.as_deref(), q.max_value.as_deref(), q.cycle, q.cache),
+        (Some("100"), Some("5"), Some("99999"), true, Some(10))
+    );
+    assert_eq!(seq.len(), 1, "标识列的序列不列出：{seq:?}");
+    let syn = meta::synonyms(&live.rows(MetaKey::Synonyms, &args(s)).await).unwrap();
+    assert!(syn.iter().any(|x| x.name == "META_SYN_EMP" && x.target_name == "META_EMP"), "{syn:?}");
+
+    let ds = table(&all, "META_DS_T");
+    let native = |c: &str| ds.columns.iter().find(|x| x.name == c).unwrap().data_type.native.clone();
+    for (c, want) in [
+        ("C_DEC_BARE", "DECIMAL(5,0)"),
+        ("C_DECFLOAT", "DECFLOAT(34)"),
+        ("C_DECFLOAT16", "DECFLOAT(16)"),
+        ("C_CHAR_U", "CHAR(10 CODEUNITS32)"),
+        ("C_VARCHAR_U", "VARCHAR(100 CODEUNITS32)"),
+        ("C_VARCHAR_BIT", "VARCHAR(16) FOR BIT DATA"),
+        ("C_CLOB", "CLOB(2G)"),
+        ("C_BLOB", "BLOB(10K)"),
+        ("C_TIMESTAMP", "TIMESTAMP(6)"),
+        ("C_TIMESTAMP12", "TIMESTAMP(12)"),
+    ] {
+        assert_eq!(native(c), want, "{c}");
+    }
+    use LogicalType as L;
+    for (c, want) in [
+        ("C_SMALLINT", L::Int { bits: 16 }),
+        ("C_BIGINT", L::Int { bits: 64 }),
+        ("C_DECIMAL", L::Decimal { precision: Some(10), scale: Some(2) }),
+        ("C_REAL", L::Float { bits: 32 }),
+        ("C_FLOAT", L::Float { bits: 64 }),
+        ("C_BOOL", L::Bool),
+        ("C_CHAR_U", L::Char { len: Some(10) }),
+        ("C_CHAR_BIT", L::Binary { len: Some(16) }),
+        ("C_VARCHAR_BIT", L::VarBinary { len: Some(16) }),
+        ("C_VARGRAPHIC", L::VarChar { len: Some(20) }),
+        ("C_CLOB", L::Text),
+        ("C_BLOB", L::Blob),
+        ("C_VARBINARY", L::VarBinary { len: Some(32) }),
+        ("C_TIME", L::Time { precision: Some(0) }),
+        ("C_TIMESTAMP12", L::Timestamp { tz: false, precision: Some(12) }),
+        ("C_XML", L::Text),
+    ] {
+        assert_eq!(logical(ds, c), want, "{c}");
     }
 }

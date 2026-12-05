@@ -280,9 +280,10 @@ impl Dialect {
         let gauss = matches!(self.variant(), Variant::OpenGauss | Variant::GaussDb);
         PrivCaps {
             write: !matches!(family, Family::Sqlite | Family::Jdbc),
-            os_accounts: family == Family::Informix,
+            // Db2 的账号也来自操作系统或 LDAP，但库里不能建：新建账号只授 CONNECT，不收密码
+            os_accounts: matches!(family, Family::Informix | Family::Db2),
             // ACCOUNT LOCK：MySQL 5.7.6、MariaDB 10.4 起才有
-            lock: (family != Family::Postgres || gauss)
+            lock: (!matches!(family, Family::Postgres | Family::Db2) || gauss)
                 && !self.version().is_some_and(|v| match self.variant() {
                     Variant::MariaDb => v < 100400,
                     Variant::MySql => v < 50706,
@@ -297,9 +298,9 @@ impl Dialect {
             role_password: gauss,
             host: family == Family::MySql,
             drop_cascade: matches!(family, Family::Postgres | Family::Oracle | Family::Dameng),
-            global_grant: !matches!(family, Family::Postgres | Family::Informix),
-            database_grant: matches!(family, Family::Postgres | Family::SqlServer | Family::Informix),
-            schema_grant: matches!(family, Family::MySql | Family::Postgres | Family::SqlServer),
+            global_grant: !matches!(family, Family::Postgres | Family::Informix | Family::Db2),
+            database_grant: matches!(family, Family::Postgres | Family::SqlServer | Family::Informix | Family::Db2),
+            schema_grant: matches!(family, Family::MySql | Family::Postgres | Family::SqlServer | Family::Db2),
             // OceanBase 的 Oracle 租户没有数据文件和配额，只建用户
             user_storage: matches!(family, Family::Oracle | Family::Dameng)
                 && self.variant() != Variant::OceanBaseOracle,
@@ -388,6 +389,24 @@ impl Dialect {
                 &["CONNECT", "RESOURCE", "DBA"],
                 &[],
             ),
+            Family::Db2 => (
+                &["SELECT", "INSERT", "UPDATE", "DELETE", "ALTER", "INDEX", "REFERENCES", "CONTROL"],
+                &["CREATEIN", "ALTERIN", "DROPIN"],
+                &[
+                    "CONNECT",
+                    "CREATETAB",
+                    "BINDADD",
+                    "IMPLICIT_SCHEMA",
+                    "LOAD",
+                    "EXPLAIN",
+                    "SQLADM",
+                    "DATAACCESS",
+                    "ACCESSCTRL",
+                    "DBADM",
+                    "SECADM",
+                ],
+                &[],
+            ),
             Family::Sqlite | Family::Jdbc => (&[], &[], &[], &[]),
         };
         // 没有这一级授权的库不给选项
@@ -423,7 +442,11 @@ impl Dialect {
             PrivChange::SetPassword { principal, password } => self.set_password(principal, password),
             PrivChange::SetLocked { principal, locked } => self.set_locked(principal, *locked),
             PrivChange::Grant { grantee, scope, target, privilege, with_grant } => {
-                if *with_grant && self.family() == Family::Informix && *scope == GrantScope::Database {
+                // GBase 8s、Db2 的库级权限不能转授
+                if *with_grant
+                    && matches!(self.family(), Family::Informix | Family::Db2)
+                    && *scope == GrantScope::Database
+                {
                     return Err(unsupported());
                 }
                 let on = self.grant_clause(*scope, target, privilege_text(privilege)?, true)?;
@@ -493,6 +516,24 @@ impl Dialect {
             Family::Postgres | Family::SqlServer => self.quote_ident(&p.name),
             // 用户名区分大小写，也不一定是合法标识符
             Family::Informix => sql_string(Family::Informix, &p.name),
+            // 写明是用户、组还是角色：同名的用户和组同时存在时不写会有歧义
+            Family::Db2 => {
+                let word = match p.kind {
+                    PrincipalKind::Role => "ROLE ",
+                    PrincipalKind::Group => "GROUP ",
+                    PrincipalKind::User | PrincipalKind::Login => "USER ",
+                };
+                if p.name.eq_ignore_ascii_case("PUBLIC") {
+                    return "PUBLIC".into();
+                }
+                // 用户、组的授权名 Db2 一律按大写记；角色名照常按标识符写
+                let name = if p.kind == PrincipalKind::Role {
+                    self.ident(&p.name)
+                } else {
+                    self.ident(&p.name.to_uppercase())
+                };
+                format!("{word}{name}")
+            }
             _ => self.ident(&p.name),
         }
     }
@@ -512,6 +553,14 @@ impl Dialect {
         let caps = self.privilege_caps();
         if *options != UserOptions::default() && !caps.user_storage {
             return Err(unsupported());
+        }
+        // Db2 不能在库里建用户：只授连接权限，密码由操作系统或 LDAP 管
+        if self.family() == Family::Db2 {
+            if !password.expose().is_empty() {
+                return Err(Error::invalid(msg!("privilege.change.db2_os_accounts")));
+            }
+            let user = self.ident(&name.to_uppercase());
+            return Ok(vec![PrivStatement::plain(format!("GRANT CONNECT ON DATABASE TO USER {user}"))]);
         }
         if self.family() == Family::Informix {
             let grant = format!("GRANT CONNECT TO {}", sql_string(Family::Informix, name));
@@ -593,6 +642,10 @@ impl Dialect {
     fn drop_principal(&self, p: &PrincipalRef, cascade: bool) -> Result<Vec<PrivStatement>> {
         let name = required(&p.name)?;
         let role = p.kind == PrincipalKind::Role;
+        // Db2 的用户在库外：“删除”就是收回连接权限
+        if self.family() == Family::Db2 && !role {
+            return Ok(vec![PrivStatement::plain(format!("REVOKE CONNECT ON DATABASE FROM {}", self.grantee_name(p)))]);
+        }
         if self.family() == Family::Informix && !role {
             let revoke = format!("REVOKE CONNECT FROM {}", self.grantee_name(p));
             let mut out = vec![PrivStatement::plain(revoke)];
@@ -639,6 +692,9 @@ impl Dialect {
     }
 
     fn set_password(&self, p: &PrincipalRef, password: &Secret) -> Result<Vec<PrivStatement>> {
+        if self.family() == Family::Db2 {
+            return Err(Error::invalid(msg!("privilege.change.db2_os_accounts")));
+        }
         let lit = self.password_literal(password)?;
         if self.family() == Family::Informix {
             if p.kind != PrincipalKind::Login {
@@ -756,6 +812,21 @@ impl Dialect {
                     _ => format!("{privilege} ON {on}"),
                 }
             }
+            (Family::Db2, GrantScope::Database) => format!("{privilege} ON DATABASE"),
+            (Family::Db2, GrantScope::Schema) => format!("{privilege} ON SCHEMA {}", self.ident(&need(&t.schema)?)),
+            (Family::Db2, GrantScope::Object | GrantScope::Column) => {
+                let on = self.qualified(Some(&need(&t.schema)?), &need(&t.object)?);
+                match (scope, kind) {
+                    // 只有 UPDATE、REFERENCES 能按列授予，也不能按列回收：回收整张表的这项权限
+                    (GrantScope::Column, _) if granting => {
+                        format!("{privilege} ({}) ON TABLE {on}", self.ident(&need(&t.column)?))
+                    }
+                    (_, "sequence") => format!("{privilege} ON SEQUENCE {on}"),
+                    (_, "function") => format!("{privilege} ON FUNCTION {on}"),
+                    (_, "procedure") => format!("{privilege} ON PROCEDURE {on}"),
+                    _ => format!("{privilege} ON TABLE {on}"),
+                }
+            }
             (Family::SqlServer, GrantScope::Global | GrantScope::Database) => privilege.to_string(),
             (Family::SqlServer, GrantScope::Schema) => {
                 format!("{privilege} ON SCHEMA::{}", qi(&need(&t.schema)?))
@@ -788,6 +859,10 @@ impl Dialect {
             }
             Family::SqlServer => format!("ALTER ROLE {r} ADD MEMBER {m}"),
             Family::Informix if admin => format!("GRANT {r} TO {m} WITH GRANT OPTION"),
+            Family::Db2 => {
+                let option = if admin { " WITH ADMIN OPTION" } else { "" };
+                format!("GRANT ROLE {} TO {m}{option}", self.ident(&role.name))
+            }
             _ => {
                 let option = if admin { " WITH ADMIN OPTION" } else { "" };
                 format!("GRANT {r} TO {m}{option}")
@@ -804,6 +879,7 @@ impl Dialect {
                 format!("ALTER SERVER ROLE {r} DROP MEMBER {m}")
             }
             Family::SqlServer => format!("ALTER ROLE {r} DROP MEMBER {m}"),
+            Family::Db2 => format!("REVOKE ROLE {} FROM {m}", self.ident(&role.name)),
             _ => format!("REVOKE {r} FROM {m}"),
         };
         Ok(vec![PrivStatement::plain(sql)])
@@ -1164,6 +1240,55 @@ mod tests {
         };
         assert_eq!(sql(&plain), ["EXEC sp_addsrvrolemember N'u', N'r'"]);
         assert_eq!(sql(&rm), ["EXEC sp_droprolemember N'r', N'u'"]);
+    }
+
+    #[test]
+    fn db2_grants_and_roles() {
+        let v = Variant::Db2;
+        let new_user = |pw: &str| PrivChange::CreateUser {
+            name: "app".into(),
+            host: None,
+            password: Secret::new(pw),
+            options: UserOptions::default(),
+        };
+        assert_eq!(masked(v, &new_user("")), ["GRANT CONNECT ON DATABASE TO USER APP"]);
+        assert!(Dialect::new(v).privilege_statements(&new_user("x")).is_err());
+        let table = || GrantTarget { schema: Some("HR".into()), object: Some("EMP".into()), ..Default::default() };
+        let grant = |scope, target: GrantTarget, privilege: &str, with_grant| PrivChange::Grant {
+            grantee: user("app", None),
+            scope,
+            target,
+            privilege: privilege.into(),
+            with_grant,
+        };
+        assert_eq!(
+            masked(v, &grant(GrantScope::Object, table(), "SELECT", true)),
+            ["GRANT SELECT ON TABLE HR.EMP TO USER APP WITH GRANT OPTION"]
+        );
+        let col = GrantTarget { column: Some("SAL".into()), ..table() };
+        assert_eq!(
+            masked(v, &grant(GrantScope::Column, col, "UPDATE", false)),
+            ["GRANT UPDATE (SAL) ON TABLE HR.EMP TO USER APP"]
+        );
+        assert_eq!(
+            masked(v, &grant(GrantScope::Database, GrantTarget::default(), "CREATETAB", false)),
+            ["GRANT CREATETAB ON DATABASE TO USER APP"]
+        );
+        let d = Dialect::new(v);
+        assert!(d.privilege_statements(&grant(GrantScope::Database, GrantTarget::default(), "DBADM", true)).is_err());
+        let schema = GrantTarget { schema: Some("HR".into()), ..Default::default() };
+        assert_eq!(
+            masked(v, &grant(GrantScope::Schema, schema, "CREATEIN", false)),
+            ["GRANT CREATEIN ON SCHEMA HR TO USER APP"]
+        );
+        let add = PrivChange::AddRole { member: user("app", None), role: role("R1"), admin: true };
+        assert_eq!(masked(v, &add), ["GRANT ROLE R1 TO USER APP WITH ADMIN OPTION"]);
+        let rm = PrivChange::RemoveRole { member: user("app", None), role: role("R1") };
+        assert_eq!(masked(v, &rm), ["REVOKE ROLE R1 FROM USER APP"]);
+        let drop = PrivChange::Drop { principal: user("app", None), cascade: false };
+        assert_eq!(masked(v, &drop), ["REVOKE CONNECT ON DATABASE FROM USER APP"]);
+        let caps = d.privilege_caps();
+        assert!(caps.write && caps.os_accounts && caps.roles && !caps.lock && !caps.global_grant);
     }
 
     #[test]

@@ -96,6 +96,7 @@ impl Dialect {
             Family::Postgres => NamespaceCaps { schema: true, owner: true, ..none },
             Family::SqlServer => NamespaceCaps { database: true, schema: true, owner: true, ..none },
             Family::Dameng => NamespaceCaps { schema: true, owner: true, owner_required: true, ..none },
+            Family::Db2 => NamespaceCaps { schema: true, owner: true, ..none },
             Family::Oracle | Family::Sqlite | Family::Informix | Family::Jdbc => none,
         }
     }
@@ -147,6 +148,8 @@ impl Dialect {
                 // SQL Server 的架构不能连对象一起删，非空时由数据库报错
                 match self.family() {
                     Family::SqlServer => format!("DROP SCHEMA {q}"),
+                    // 只能删空模式，非空时由数据库报错
+                    Family::Db2 => format!("DROP SCHEMA {q} RESTRICT"),
                     _ => format!("DROP SCHEMA {q} CASCADE"),
                 }
             }

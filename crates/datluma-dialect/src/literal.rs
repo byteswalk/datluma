@@ -67,6 +67,8 @@ pub fn literal(family: Family, v: &Value) -> Result<String> {
             Family::Sqlite => format!("'{}'", dt.format("%Y-%m-%d %H:%M:%S%.f%:z")),
             // SQL 标准写法：TIMESTAMP 字面量带时区偏移
             Family::Jdbc => format!("TIMESTAMP '{}'", dt.format("%Y-%m-%d %H:%M:%S%.f%:z")),
+            // Db2 LUW 没有带时区的类型，和 MySQL 一样写本地时间
+            Family::Db2 => format!("TIMESTAMP '{}'", dt.naive_local().format("%Y-%m-%d %H:%M:%S%.f")),
             // 没有带时区的类型，和 MySQL 一样写本地时间
             Family::Informix => {
                 format!("DATETIME({}) YEAR TO FRACTION(5)", dt.naive_local().format("%Y-%m-%d %H:%M:%S%.5f"))
@@ -89,6 +91,7 @@ fn float_literal(family: Family, f: f64) -> Result<String> {
             | Family::Dameng
             | Family::SqlServer
             | Family::Informix
+            | Family::Db2
             | Family::Sqlite
             | Family::Jdbc => Err(Error::invalid(msg!("literal.nan"))),
         };
@@ -104,6 +107,7 @@ fn float_literal(family: Family, f: f64) -> Result<String> {
                 | Family::Dameng
                 | Family::SqlServer
                 | Family::Informix
+                | Family::Db2
                 | Family::Sqlite
                 | Family::Jdbc,
                 _,
@@ -149,6 +153,7 @@ fn is_decimal_text(s: &str) -> bool {
 
 /// Oracle 字符串字面量在 SQL 中的上限（字节）。
 const ORACLE_LITERAL_MAX: usize = 4000;
+const DB2_LITERAL_MAX: usize = 32000;
 
 /// 字符串字面量。MySQL 含反斜杠或 NUL 时用十六进制 + utf8mb4 形式，不受 sql_mode 影响；
 /// PostgreSQL 含反斜杠时用 E'' 形式；Oracle 超过 4000 字节时拆成 TO_CLOB 拼接；SQL Server 一律用 N''（Unicode）；
@@ -167,6 +172,15 @@ fn string_literal(family: Family, s: &str) -> Result<String> {
         }
         Family::Postgres => quoted(s),
         Family::SqlServer => format!("N{}", quoted(s)),
+        // 字符串常量最长 32672 字节，更长的拆开后转成 CLOB 拼接
+        Family::Db2 => {
+            let chunks = oracle_chunks(s, DB2_LITERAL_MAX);
+            if let [only] = chunks.as_slice() {
+                format!("'{only}'")
+            } else {
+                chunks.iter().map(|c| format!("CAST('{c}' AS CLOB(2G))")).collect::<Vec<_>>().join("||")
+            }
+        }
         Family::Oracle => {
             let chunks = oracle_chunks(s, ORACLE_LITERAL_MAX);
             if let [only] = chunks.as_slice() {
@@ -215,6 +229,11 @@ fn bytes_literal(family: Family, b: &[u8]) -> Result<String> {
     let hex = hex_upper(b);
     Ok(match family {
         Family::MySql | Family::Sqlite | Family::Jdbc => format!("X'{hex}'"),
+        // BX'' 是二进制串（VARBINARY、BLOB 都能赋值）；常量最长 32672 字节
+        Family::Db2 if b.len() > DB2_LITERAL_MAX / 2 => {
+            return Err(Error::invalid(msg!("literal.db2_too_long")));
+        }
+        Family::Db2 => format!("BX'{hex}'"),
         Family::Postgres => format!("decode('{hex}','hex')"),
         Family::Oracle => {
             if b.len() > ORACLE_RAW_MAX {
@@ -240,7 +259,7 @@ fn bytes_literal(family: Family, b: &[u8]) -> Result<String> {
 pub fn paginate(family: Family, sql: &str, offset: u64, limit: u64) -> String {
     let inner = sql.trim_start().trim_end_matches(|c: char| c == ';' || c.is_whitespace());
     match family {
-        Family::Oracle | Family::SqlServer => {
+        Family::Oracle | Family::SqlServer | Family::Db2 => {
             format!("{inner}\nOFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY")
         }
         Family::MySql | Family::Postgres | Family::Dameng | Family::Sqlite => {

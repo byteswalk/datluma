@@ -11,6 +11,8 @@ pub enum NativeLib {
     OracleClient,
     /// GBase 8s 的 JDBC 驱动。不是原生库，但同样由用户放置、在设置中确认目录。
     GbaseJdbc,
+    /// IBM Db2 的 JDBC 驱动，同上。
+    Db2Jdbc,
 }
 
 impl NativeLib {
@@ -27,6 +29,7 @@ impl NativeLib {
                 }
             }
             NativeLib::GbaseJdbc => "gbasedbtjdbc.jar",
+            NativeLib::Db2Jdbc => "db2jcc4.jar",
         }
     }
 
@@ -34,6 +37,7 @@ impl NativeLib {
         match self {
             NativeLib::OracleClient => msg!("native.oracle_client"),
             NativeLib::GbaseJdbc => msg!("native.gbase_jdbc"),
+            NativeLib::Db2Jdbc => msg!("native.db2_jdbc"),
         }
     }
 
@@ -41,6 +45,7 @@ impl NativeLib {
         match self {
             NativeLib::OracleClient => msg!("native.install.oracle_client"),
             NativeLib::GbaseJdbc => msg!("native.install.gbase_jdbc"),
+            NativeLib::Db2Jdbc => msg!("native.install.db2_jdbc"),
         }
     }
 
@@ -48,7 +53,7 @@ impl NativeLib {
     fn home_vars(self) -> &'static [(&'static str, &'static [&'static str])] {
         match self {
             NativeLib::OracleClient => &[("ORACLE_HOME", &["", "bin", "lib"])],
-            NativeLib::GbaseJdbc => &[],
+            NativeLib::GbaseJdbc | NativeLib::Db2Jdbc => &[],
         }
     }
 
@@ -74,7 +79,7 @@ impl NativeLib {
                     ]
                 }
             }
-            NativeLib::GbaseJdbc => &[],
+            NativeLib::GbaseJdbc | NativeLib::Db2Jdbc => &[],
         }
     }
 }

@@ -117,6 +117,12 @@ describe('GBase 8s', () => {
   })
 })
 
+describe('Db2', () => {
+  it('没有物化视图，别名列在同义词下', () => {
+    expect(categoriesFor('db2').map((c) => c.kind)).toEqual(['tables', 'views', 'routines', 'sequences', 'synonyms'])
+  })
+})
+
 describe('对象树过滤：连接下有没有匹配的对象', () => {
   const conn = encodeKey({ type: 'c', profileId: 'p' })
   const schema = encodeKey({ type: 's', profileId: 'p', schema: 'public' })

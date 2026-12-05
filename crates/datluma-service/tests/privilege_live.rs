@@ -890,3 +890,180 @@ async fn dameng() {
 async fn sqlserver() {
     flow("DATLUMA_TEST_SQLSERVER_URL", SQLSERVER).await;
 }
+
+/// Db2 的账号是操作系统或 LDAP 用户，库里只有授权记录：夹具只授权给名字，用户“新建”就是授 CONNECT。
+const DB2_CREATE: &[&str] = &[
+    "CREATE TABLE datluma_priv_t (id INT NOT NULL PRIMARY KEY)",
+    "CREATE ROLE datluma_priv_r2",
+    "CREATE ROLE datluma_priv_r1",
+    "GRANT SELECT ON TABLE datluma_priv_t TO ROLE datluma_priv_r2",
+    "GRANT UPDATE (id) ON TABLE datluma_priv_t TO ROLE datluma_priv_r2",
+    "GRANT ROLE datluma_priv_r2 TO ROLE datluma_priv_r1",
+    "GRANT CONNECT ON DATABASE TO USER datluma_priv_u",
+    "GRANT ROLE datluma_priv_r1 TO USER datluma_priv_u",
+    "GRANT INSERT ON TABLE datluma_priv_t TO USER datluma_priv_u WITH GRANT OPTION",
+];
+const DB2_DROP: &[&str] = &[
+    "REVOKE CONNECT ON DATABASE FROM USER datluma_priv_c",
+    "REVOKE CREATETAB ON DATABASE FROM USER datluma_priv_c",
+    "DROP ROLE datluma_priv_cr",
+    "REVOKE ROLE datluma_priv_r1 FROM USER datluma_priv_u",
+    "REVOKE CONNECT ON DATABASE FROM USER datluma_priv_u",
+    "DROP ROLE datluma_priv_r1",
+    "DROP ROLE datluma_priv_r2",
+    "DROP TABLE datluma_priv_t",
+];
+
+#[tokio::test]
+async fn db2() {
+    let Ok(url) = std::env::var("DATLUMA_TEST_DB2_URL") else { return };
+    let (driver, params) = ConnectParams::from_url(&url).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::open(dir.path()).unwrap());
+    let secrets = Arc::new(Secrets::with_backend(store.clone(), SecretBackend::Vault));
+    secrets.init_vault("测试主密码").unwrap();
+    let registry = Arc::new(DriverRegistry::new(store.clone()));
+    if let Some(lib) = params.options.get("jdbc_dir") {
+        registry.set_lib_dir(driver, Some(Path::new(lib))).unwrap();
+    }
+    let service = Service::with_parts(store, secrets, registry, Arc::new(DefaultPolicy));
+    let admin = profile(&service, driver, &params, &params.user, &params.password).await;
+    let owner = params.user.to_uppercase();
+    run(&service, &admin, DB2_DROP, true).await;
+    run(&service, &admin, DB2_CREATE, false).await;
+
+    let overview = service.privilege_overview(&admin, None).await.unwrap();
+    assert_eq!(overview.coverage, Coverage::Complete);
+    assert!(overview.caps.write && overview.caps.os_accounts && !overview.caps.lock);
+    let by = |n: &str| overview.principals.iter().find(|p| p.id == n).unwrap_or_else(|| panic!("{n}"));
+    assert_eq!(by("DATLUMA_PRIV_R1").kind, PrincipalKind::Role);
+    assert_eq!(by("DATLUMA_PRIV_U").kind, PrincipalKind::User);
+    assert!(by("PUBLIC").builtin);
+
+    let detail = service.principal_privileges(&admin, None, "DATLUMA_PRIV_U").await.unwrap();
+    assert_eq!(detail.coverage, Coverage::Complete);
+    let on_table = |g: &PrivilegeGrant| g.target.object.as_deref() == Some("DATLUMA_PRIV_T");
+    let select = detail.effective.iter().find(|e| e.grant.privilege == "SELECT" && on_table(&e.grant));
+    let select = select.unwrap_or_else(|| panic!("{:?}", detail.effective));
+    assert_eq!(select.via.len(), 3, "经两层角色：{:?}", select.via);
+    assert_eq!(select.state, EffectiveState::Allowed, "{:?}", select.notes);
+    let insert = detail.direct.iter().find(|g| g.privilege == "INSERT" && on_table(g)).unwrap();
+    assert!(insert.grantable, "WITH GRANT OPTION");
+    assert!(detail.direct.iter().any(|g| g.privilege == "CONNECT"), "{:?}", detail.direct);
+    assert!(
+        detail.effective.iter().any(|e| e.grant.scope == GrantScope::Column && e.grant.privilege == "UPDATE"),
+        "{:?}",
+        detail.effective
+    );
+
+    let report = service.object_access(&admin, None, &owner, "DATLUMA_PRIV_T").await.unwrap();
+    assert_eq!(report.coverage, Coverage::Complete);
+    assert!(
+        report
+            .access
+            .iter()
+            .any(|a| a.principal == "DATLUMA_PRIV_U" && a.privilege.grant.privilege == "SELECT"),
+        "{:?}",
+        report.access
+    );
+    assert!(report.access.iter().any(|a| a.privilege.grant.effect == GrantEffect::Implicit), "属主要列出");
+
+    db2_changes(&service, &admin, &owner).await;
+    run(&service, &admin, DB2_DROP, true).await;
+    let left = service.privilege_overview(&admin, None).await.unwrap();
+    assert!(!left.principals.iter().any(|p| p.id.starts_with("DATLUMA_PRIV")), "夹具没有清理干净");
+}
+
+/// 新建账号（授 CONNECT）、角色、各级授权到收回、删除走一遍；带密码新建和改密要被拒绝。
+async fn db2_changes(service: &Service, admin: &str, owner: &str) {
+    const USER: &str = "DATLUMA_PRIV_C";
+    const ROLE: &str = "DATLUMA_PRIV_CR";
+    let user = || PrincipalRef {
+        name: USER.into(),
+        host: None,
+        kind: PrincipalKind::User,
+        level: PrincipalLevel::Database,
+    };
+    let role = || PrincipalRef {
+        name: ROLE.into(),
+        host: None,
+        kind: PrincipalKind::Role,
+        level: PrincipalLevel::Database,
+    };
+    let table = || GrantTarget {
+        schema: Some(owner.into()),
+        object: Some("DATLUMA_PRIV_T".into()),
+        column: None,
+        ..Default::default()
+    };
+    let refused = |change: PrivChange| async move {
+        let r = service.privilege_apply(admin, None, &change, None).await;
+        assert!(r.is_err() || r.unwrap().error.is_some(), "应被拒绝：{change:?}");
+    };
+    let new_user = |pw: &str| PrivChange::CreateUser {
+        name: USER.into(),
+        host: None,
+        password: Secret::new(pw),
+        options: Default::default(),
+    };
+    refused(new_user(SENTINEL)).await;
+    apply(service, admin, new_user("")).await;
+    apply(service, admin, PrivChange::CreateRole { name: ROLE.into(), level: PrincipalLevel::Database, password: None })
+        .await;
+    apply(service, admin, PrivChange::AddRole { member: user(), role: role(), admin: true }).await;
+    let grants = [
+        (GrantScope::Object, table(), "SELECT", true),
+        (GrantScope::Column, GrantTarget { column: Some("ID".into()), ..table() }, "UPDATE", false),
+        (GrantScope::Schema, GrantTarget { schema: Some(owner.into()), ..Default::default() }, "CREATEIN", false),
+        (GrantScope::Database, GrantTarget::default(), "CREATETAB", false),
+    ];
+    for (scope, target, privilege, with_grant) in grants.clone() {
+        let change = PrivChange::Grant { grantee: user(), scope, target, privilege: privilege.into(), with_grant };
+        apply(service, admin, change).await;
+    }
+    refused(PrivChange::Grant {
+        grantee: user(),
+        scope: GrantScope::Database,
+        target: GrantTarget::default(),
+        privilege: "DBADM".into(),
+        with_grant: true,
+    })
+    .await;
+    refused(PrivChange::SetPassword { principal: user(), password: Secret::new(SENTINEL) }).await;
+
+    let overview = service.privilege_overview(admin, None).await.unwrap();
+    let found = overview.principals.iter().find(|p| p.id == USER).expect("新账号");
+    assert_eq!(found.kind, PrincipalKind::User);
+    assert_eq!(found.can_login, Some(true));
+    let m = overview.memberships.iter().find(|m| m.member == USER && m.role == ROLE).expect("角色成员");
+    assert!(m.admin_option);
+    let detail = service.principal_privileges(admin, None, USER).await.unwrap();
+    for (scope, _, privilege, with_grant) in &grants {
+        let g = detail.direct.iter().find(|g| g.scope == *scope && g.privilege == *privilege);
+        let g = g.unwrap_or_else(|| panic!("{privilege}: {:?}", detail.direct));
+        assert_eq!(g.grantable, *with_grant, "{privilege}");
+    }
+
+    for (scope, target, privilege, with_grant) in grants {
+        let change = PrivChange::Revoke {
+            grantee: user(),
+            scope,
+            target,
+            privilege: privilege.into(),
+            grantable: with_grant,
+            grantor: None,
+        };
+        apply(service, admin, change).await;
+    }
+    let detail = service.principal_privileges(admin, None, USER).await.unwrap();
+    assert!(
+        detail.direct.iter().all(|g| g.privilege == "CONNECT"),
+        "只剩连接权限：{:?}",
+        detail.direct
+    );
+    apply(service, admin, PrivChange::RemoveRole { member: user(), role: role() }).await;
+    apply(service, admin, PrivChange::Drop { principal: role(), cascade: false }).await;
+    apply(service, admin, PrivChange::Drop { principal: user(), cascade: false }).await;
+    let overview = service.privilege_overview(admin, None).await.unwrap();
+    assert!(!overview.principals.iter().any(|p| p.id == USER || p.id == ROLE), "清理干净");
+}

@@ -184,10 +184,10 @@ describe('连接表单', () => {
   })
 
   it('驱动名称、字段名、校验信息按调用时的界面语言翻译', async () => {
-    expect(DRIVER_IDS.map(driverLabel)).toEqual(['MySQL 系', 'PostgreSQL 系', 'Oracle', '达梦 DM', 'SQL Server', 'GBase 8s', 'SQLite', '通用 JDBC'])
+    expect(DRIVER_IDS.map(driverLabel)).toEqual(['MySQL 系', 'PostgreSQL 系', 'Oracle', '达梦 DM', 'SQL Server', 'GBase 8s', 'Db2', 'SQLite', '通用 JDBC'])
     try {
       await i18n.changeLanguage('en')
-      expect(DRIVER_IDS.map(driverLabel)).toEqual(['MySQL family', 'PostgreSQL family', 'Oracle', 'DM (Dameng)', 'SQL Server', 'GBase 8s', 'SQLite', 'Generic JDBC'])
+      expect(DRIVER_IDS.map(driverLabel)).toEqual(['MySQL family', 'PostgreSQL family', 'Oracle', 'DM (Dameng)', 'SQL Server', 'GBase 8s', 'Db2', 'SQLite', 'Generic JDBC'])
       expect(databaseLabel('oracle')).toBe('Service Name')
       expect(validate(emptyForm()).name).toBe('Enter a connection name')
       expect(validate({ ...emptyForm(), extra: 'bad' }).extra).toBe('Unrecognized line: bad (expected key=value)')
@@ -252,6 +252,22 @@ describe('GBase 8s', () => {
   it('必须填服务器名', () => {
     expect(validate({ ...gbase, serverName: '' }).serverName).toBeTruthy()
     expect(validate({ ...gbase, serverName: 'gbase01' }).serverName).toBeUndefined()
+  })
+})
+
+describe('Db2', () => {
+  const db2 = { ...switchProduct(emptyForm(), 'db2'), name: 'd', host: 'h', user: 'u', environment: 'dev' as const }
+
+  it('默认端口 50000，库名必填', () => {
+    expect([db2.driver, db2.port]).toEqual(['db2', 50000])
+    expect(validate(db2).database).toBeTruthy()
+    expect(validate({ ...db2, database: 'DATLUMA' })).toEqual({})
+  })
+
+  it('库名照填，不写多余的选项', () => {
+    const input = toProfileInput({ ...db2, database: ' DATLUMA ' })
+    expect([input.driver, input.port, input.database]).toEqual(['db2', 50000, 'DATLUMA'])
+    expect(input.options).toEqual({})
   })
 })
 

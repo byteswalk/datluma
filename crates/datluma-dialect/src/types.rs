@@ -270,6 +270,36 @@ pub fn logical_type(family: Family, native: &str) -> LogicalType {
             "INTERVAL" => L::Interval,
             _ => L::Other,
         },
+        Family::Db2 => match n {
+            "BOOLEAN" => L::Bool,
+            "SMALLINT" => L::Int { bits: 16 },
+            "INT" | "INTEGER" => L::Int { bits: 32 },
+            "BIGINT" => L::Int { bits: 64 },
+            "REAL" => L::Float { bits: 32 },
+            "FLOAT" => L::Float { bits: if len.is_some_and(|p| p <= 24) { 32 } else { 64 } },
+            "DOUBLE" | "DOUBLE PRECISION" => L::Float { bits: 64 },
+            "DECIMAL" | "DEC" | "NUMERIC" | "NUM" => decimal(),
+            // 十进制浮点：精度 16 或 34 位，没有固定小数位
+            "DECFLOAT" => L::Decimal { precision: None, scale: None },
+            // FOR BIT DATA 的字符类型存的是字节
+            "CHAR FOR BIT DATA" | "CHARACTER FOR BIT DATA" => L::Binary { len },
+            "VARCHAR FOR BIT DATA" | "CHARACTER VARYING FOR BIT DATA" | "LONG VARCHAR FOR BIT DATA" => {
+                L::VarBinary { len }
+            }
+            "CHAR" | "CHARACTER" | "GRAPHIC" | "NCHAR" => L::Char { len },
+            "VARCHAR" | "CHARACTER VARYING" | "VARGRAPHIC" | "NVARCHAR" | "LONG VARCHAR" | "LONG VARGRAPHIC" => {
+                L::VarChar { len }
+            }
+            "CLOB" | "DBCLOB" | "NCLOB" | "XML" => L::Text,
+            "BINARY" => L::Binary { len },
+            "VARBINARY" | "BINARY VARYING" => L::VarBinary { len },
+            "BLOB" => L::Blob,
+            "DATE" => L::Date,
+            // TIME 没有小数秒
+            "TIME" => L::Time { precision: Some(0) },
+            "TIMESTAMP" => L::Timestamp { tz: false, precision: prec(6) },
+            _ => L::Other,
+        },
         Family::Sqlite => sqlite_logical(n, len, precision, decimal()),
         // SQL Server 的 (MAX) 长度解析为 None
         Family::SqlServer => match n {
@@ -315,6 +345,7 @@ fn with_precision(family: Family, name: &str, p: Option<u8>) -> String {
     let max = match family {
         Family::Oracle => 9,
         Family::SqlServer => 7,
+        Family::Db2 => 12,
         _ => 6,
     };
     with_len(name, p.map(|v| u32::from(v.min(max))))
@@ -330,6 +361,8 @@ fn decimal_native(family: Family, precision: Option<u32>, scale: Option<i32>) ->
         // SQL Server 的 DECIMAL 不写参数是 (18,0)，无限定的源类型给 (38,10)
         Family::SqlServer => ("DECIMAL", "DECIMAL(38,10)", 38),
         Family::Informix => ("DECIMAL", "DECIMAL(32,10)", 32),
+        // DECIMAL 不写参数是 (5,0)；无限定的源类型用十进制浮点，不丢小数
+        Family::Db2 => ("DECIMAL", "DECFLOAT(34)", 31),
         Family::Sqlite => ("NUMERIC", "NUMERIC", 1000),
     };
     // 精度 0 在各库都无效，按无限定处理
@@ -365,6 +398,7 @@ fn decimal_native(family: Family, precision: Option<u32>, scale: Option<i32>) ->
             Family::Dameng => "DEC".into(),
             Family::SqlServer => "DECIMAL(38,10)".into(),
             Family::Informix => "DECIMAL(32,10)".into(),
+            Family::Db2 => "DECFLOAT(34)".into(),
             Family::Sqlite => "NUMERIC".into(),
         };
     }
@@ -395,6 +429,15 @@ fn oracle_varchar(n: u32) -> String {
 
 /// 达梦的 VARCHAR：默认按字节计长，所以显式写 `CHAR` 语义；上限 8188，超出改 TEXT。
 /// 注意：`VARCHAR(n CHAR)` 的写法尚未在真实 DM8 上验证。
+/// Db2 的 VARCHAR 按字符计长，上限 8168 个字符（32672 字节），超出改 CLOB。
+fn db2_varchar(n: u32) -> String {
+    if n > 8168 { "CLOB(2G)".into() } else { format!("VARCHAR({n} CODEUNITS32)") }
+}
+
+fn db2_varbinary(n: u32) -> String {
+    if n > 32672 { "BLOB(2G)".into() } else { format!("VARBINARY({n})") }
+}
+
 fn dameng_varchar(n: u32) -> String {
     if n <= 8188 { format!("VARCHAR({n} CHAR)") } else { "TEXT".into() }
 }
@@ -638,6 +681,42 @@ pub fn native_type(family: Family, logical: &LogicalType) -> String {
             L::Timestamp { precision, .. } => {
                 format!("DATETIME YEAR TO FRACTION({})", precision.unwrap_or(5).clamp(1, 5))
             }
+            L::Interval => "VARCHAR(100)".into(),
+            L::Uuid => "CHAR(36)".into(),
+        },
+        // 字符按字符计长（CODEUNITS32，每字符 4 字节）：CHAR 上限 254 字节即 63 个字符，VARCHAR 上限 32672 字节
+        Family::Db2 => match logical {
+            L::Bool => "BOOLEAN".into(),
+            L::Int { bits } => match bits {
+                0..=16 => "SMALLINT",
+                17..=32 => "INTEGER",
+                _ => "BIGINT",
+            }
+            .into(),
+            L::UInt { bits } => match bits {
+                0..=8 => "SMALLINT",
+                9..=16 => "INTEGER",
+                17..=32 => "BIGINT",
+                _ => "DECIMAL(20,0)",
+            }
+            .into(),
+            L::Float { bits } => if *bits <= 32 { "REAL" } else { "DOUBLE" }.into(),
+            L::Decimal { precision, scale } => decimal_native(family, *precision, *scale),
+            L::Char { len } => match len.unwrap_or(1) {
+                n if n > 63 => db2_varchar(n),
+                n => format!("CHAR({n} CODEUNITS32)"),
+            },
+            L::VarChar { len: Some(n) } => db2_varchar(*n),
+            L::VarChar { len: None } | L::Text | L::Json | L::Other => "CLOB(2G)".into(),
+            L::Binary { len } => match len.unwrap_or(1) {
+                n if n > 255 => db2_varbinary(n),
+                n => format!("BINARY({n})"),
+            },
+            L::VarBinary { len: Some(n) } => db2_varbinary(*n),
+            L::VarBinary { len: None } | L::Blob => "BLOB(2G)".into(),
+            L::Date => "DATE".into(),
+            L::Time { .. } => "TIME".into(),
+            L::Timestamp { precision, .. } => with_precision(family, "TIMESTAMP", *precision),
             L::Interval => "VARCHAR(100)".into(),
             L::Uuid => "CHAR(36)".into(),
         },

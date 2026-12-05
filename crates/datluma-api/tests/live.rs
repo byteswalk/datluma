@@ -68,6 +68,7 @@ async fn flow(env: &str, tls: bool) {
                 "/api/drivers/{}/lib-dir",
                 match driver {
                     DriverId::Oracle => "oracle",
+                    DriverId::Db2 => "db2",
                     _ => "informix",
                 }
             );
@@ -174,6 +175,9 @@ async fn flow(env: &str, tls: bool) {
         DriverId::Sqlite => {
             "WITH RECURSIVE t (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 900) SELECT n FROM t"
         }
+        DriverId::Db2 => {
+            "WITH t (n) AS (SELECT 1 FROM SYSIBM.SYSDUMMY1 UNION ALL SELECT n + 1 FROM t WHERE n < 900) SELECT n FROM t"
+        }
         DriverId::Informix => {
             "SELECT FIRST 900 ROW_NUMBER() OVER (ORDER BY a.tabid, b.tabid) AS n              FROM systables a, systables b ORDER BY n"
         }
@@ -214,6 +218,11 @@ async fn flow(env: &str, tls: bool) {
 #[tokio::test]
 async fn gbase8s() {
     flow("DATLUMA_TEST_GBASE_URL", false).await;
+}
+
+#[tokio::test]
+async fn db2_api() {
+    flow("DATLUMA_TEST_DB2_URL", false).await;
 }
 
 #[tokio::test]

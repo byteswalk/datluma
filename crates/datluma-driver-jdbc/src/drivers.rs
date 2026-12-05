@@ -68,6 +68,15 @@ pub(crate) fn goldendb_url(p: &ConnectParams) -> Result<String> {
     ))
 }
 
+/// IBM Db2 LUW 的官方驱动。让驱动向服务器取完整的错误信息（`SQL0104N …`），默认只有 SQLCODE 和记号。
+pub(crate) fn db2_url(p: &ConnectParams) -> Result<String> {
+    let db = plain(p.database.as_deref().unwrap_or(""), "database")?;
+    Ok(format!(
+        "jdbc:db2://{}:{}/{db}:retrieveMessagesFromServerOnGetMessage=true;progressiveStreaming=2;",
+        p.host, p.port
+    ))
+}
+
 /// 程序自带的目录：Windows 和压缩包在程序旁边，deb 在 `../lib/<产品>/`，macOS 的 app 在 `../Resources/`。
 fn bundled() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -200,6 +209,40 @@ impl Driver for GbaseDriver {
                 jar_prefix: "gbasedbtjdbc",
                 flavor: Flavor::Gbase,
                 url: jdbc_url(p)?,
+            };
+            connect_blocking(p, spec)
+        })
+        .await
+    }
+}
+
+pub struct Db2Driver;
+
+#[async_trait]
+impl Driver for Db2Driver {
+    fn id(&self) -> DriverId {
+        DriverId::Db2
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            catalogs: false,
+            schemas: true,
+            transactional_ddl: true,
+            cancel: true,
+            explain: true,
+            multiple_result_sets: false,
+        }
+    }
+
+    async fn connect(&self, p: &ConnectParams) -> Result<Box<dyn Connection>> {
+        connect_async(p, |p| {
+            p.reject_tls("Db2")?;
+            let spec = Spec {
+                class: "com.ibm.db2.jcc.DB2Driver".into(),
+                jar_prefix: "db2jcc",
+                flavor: Flavor::Db2,
+                url: db2_url(p)?,
             };
             connect_blocking(p, spec)
         })
@@ -444,6 +487,16 @@ mod tests {
         assert_eq!(oracle_url(&p).unwrap(), "jdbc:oracle:thin:@//h:9088/FREEPDB1");
         let sid = params(&[("sid", "ORCL")]);
         assert_eq!(oracle_url(&sid).unwrap(), "jdbc:oracle:thin:@h:9088:ORCL");
+    }
+
+    #[test]
+    fn db2_url_names_the_database_and_asks_for_full_messages() {
+        let url = db2_url(&params(&[])).unwrap();
+        assert_eq!(url, "jdbc:db2://h:9088/db:retrieveMessagesFromServerOnGetMessage=true;progressiveStreaming=2;");
+        let mut p = params(&[]);
+        p.database = Some("a;b=c".into());
+        assert!(db2_url(&p).is_err());
+        assert!(matches!(Flavor::Db2.login_error(-30082, "x".into()), Error::Auth { .. }));
     }
 
     #[test]

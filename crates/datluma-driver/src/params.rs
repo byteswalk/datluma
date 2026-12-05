@@ -17,6 +17,8 @@ pub enum DriverId {
     #[serde(rename = "sqlserver")]
     SqlServer,
     Informix,
+    /// IBM Db2 LUW，经官方 JDBC 驱动（db2jcc4.jar）连接。
+    Db2,
     Sqlite,
     /// 用户自带驱动的 JDBC 连接：只能查询、浏览、导出。
     Jdbc,
@@ -55,7 +57,8 @@ impl ConnectParams {
     pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
     /// 解析 `scheme://user:pass@host:port/database?k=v`。主要用于测试和命令行。
-    /// 支持的 scheme：mysql、mariadb、postgres、postgresql、oracle、dm、dameng、sqlserver、mssql、gbase、informix、sqlite。
+    /// 支持的 scheme：mysql、mariadb、postgres、postgresql、oracle、dm、dameng、sqlserver、mssql、gbase、informix、db2、sqlite，
+    /// 以及用户自带驱动的 jdbc（选项 `jdbc_url`、`driver_class`、`jdbc_dir`，主机和端口只作显示）。
     /// 选项 `connect_timeout` 的单位为秒。
     pub fn from_url(s: &str) -> Result<(DriverId, ConnectParams)> {
         let u = url::Url::parse(s).map_err(|e| Error::connect(msg!("params.invalid_url", error = e)))?;
@@ -69,6 +72,8 @@ impl ConnectParams {
             "dm" | "dameng" => (DriverId::Dameng, 5236),
             "sqlserver" | "mssql" => (DriverId::SqlServer, 1433),
             "gbase" | "informix" => (DriverId::Informix, 9088),
+            "db2" => (DriverId::Db2, 50000),
+            "jdbc" => (DriverId::Jdbc, 0),
             other => return Err(Error::connect(msg!("params.unsupported_scheme", scheme = other))),
         };
         let decode = |v: &str| percent_decode_str(v).decode_utf8_lossy().into_owned();

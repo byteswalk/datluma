@@ -23,6 +23,8 @@
 //! - 达梦是否支持 `q''` 字符串尚未验证。
 //! - 分块喂入时，跨越多块的单个字符串、注释或 `$$` 函数体，每来一块都从它的开头重新查找结尾。
 //! - SQL Server 不识别 sqlcmd 的其他命令（`:setvar`、`:r` 等），按 SQL 原样发给服务器。
+//! - Db2 的过程、函数、触发器和复合语句数 `BEGIN`/`CASE` 与 `END`（`END IF`、`END WHILE` 等不算），配齐了才按 `;` 结束；
+//!   也认 CLP 脚本的 `--#SET TERMINATOR x` 改结束符。
 
 use crate::Family;
 
@@ -62,6 +64,8 @@ pub struct StreamSplitter {
     routine: Option<&'static str>,
     /// SQLite：当前语句是 `CREATE TRIGGER`，触发器体 `BEGIN … END` 里的 `;` 不拆分。
     trigger: bool,
+    /// Db2：当前语句是过程、函数、触发器或复合语句，`BEGIN … END` 里的 `;` 不拆分。
+    db2_body: bool,
     /// 尚未拆完的文本，从全文的 `base` 处开始：比当前语句的开头多留几个字节，供向前查看（标识符、行首）。
     buf: String,
     base: usize,
@@ -102,6 +106,7 @@ impl StreamSplitter {
             oracle_blocks: false,
             routine: None,
             trigger: false,
+            db2_body: false,
             buf: String::new(),
             base: 0,
             i: 0,
@@ -188,6 +193,50 @@ impl StreamSplitter {
         w(0) == "CREATE" && (w(1) == "TRIGGER" || (matches!(w(1), "TEMP" | "TEMPORARY") && w(2) == "TRIGGER"))
     }
 
+    /// Db2 的程序体还没结束：有 `BEGIN`，且 `END` 的个数少于 `BEGIN` 与 `CASE` 之和。
+    /// `END IF`、`END WHILE`、`END LOOP`、`END FOR`、`END REPEAT` 收的是没计数的结构，不算。
+    fn in_db2_body(&self) -> bool {
+        if !self.db2_body {
+            return false;
+        }
+        let words = code_words(&self.buf.as_bytes()[self.stmt_start..self.i]);
+        let (mut open, mut begin, mut end) = (0usize, false, 0usize);
+        let mut k = 0;
+        while k < words.len() {
+            let w = words[k];
+            if w.eq_ignore_ascii_case(b"BEGIN") {
+                open += 1;
+                begin = true;
+            } else if w.eq_ignore_ascii_case(b"CASE") {
+                open += 1;
+            } else if w.eq_ignore_ascii_case(b"END") {
+                let next = words.get(k + 1).copied().unwrap_or_default();
+                if [&b"IF"[..], b"WHILE", b"LOOP", b"FOR", b"REPEAT"].iter().any(|x| next.eq_ignore_ascii_case(x)) {
+                    k += 1;
+                } else {
+                    end += 1;
+                    // END CASE 的 CASE 不是新的开头
+                    if next.eq_ignore_ascii_case(b"CASE") {
+                        k += 1;
+                    }
+                }
+            }
+            k += 1;
+        }
+        begin && end < open
+    }
+
+    /// 语句是否以 `BEGIN` 或 `CREATE [OR REPLACE] PROCEDURE|FUNCTION|TRIGGER` 开头（Db2）。
+    fn db2_body_at(&self) -> bool {
+        if self.family != Family::Db2 {
+            return false;
+        }
+        let (words, _) = leading_words(&self.buf.as_bytes()[self.i..], 4);
+        let w = |k: usize| words.get(k).map(String::as_str).unwrap_or("");
+        let k = if w(1) == "OR" && w(2) == "REPLACE" { 3 } else { 1 };
+        w(0) == "BEGIN" || (w(0) == "CREATE" && matches!(w(k), "PROCEDURE" | "FUNCTION" | "TRIGGER"))
+    }
+
     fn plsql(&self) -> bool {
         matches!(self.family, Family::Oracle | Family::Dameng) || self.oracle_blocks
     }
@@ -238,7 +287,7 @@ impl StreamSplitter {
                 && !self.in_informix_routine()
                 && !self.in_sqlite_trigger()
             {
-                if rest.starts_with(&self.delimiter) {
+                if rest.starts_with(&self.delimiter) && !self.in_db2_body() {
                     let end = self.i;
                     self.i += self.delimiter.len();
                     self.finish_stmt(end);
@@ -252,7 +301,8 @@ impl StreamSplitter {
             let c = self.char_here();
             if !is_blank(c) {
                 // 判断 PL/SQL 块要看开头的几个关键字
-                let needs_words = self.plsql() || matches!(self.family, Family::Informix | Family::Sqlite);
+                let needs_words =
+                    self.plsql() || matches!(self.family, Family::Informix | Family::Sqlite | Family::Db2);
                 if !self.has_code && !eof && needs_words && !words_complete(rest, 6) {
                     return;
                 }
@@ -274,6 +324,7 @@ impl StreamSplitter {
             self.block = self.plsql() && starts_plsql(&self.buf.as_bytes()[self.i..]);
             self.routine = self.informix_routine_at();
             self.trigger = self.sqlite_trigger_at();
+            self.db2_body = self.db2_body_at();
         }
     }
 
@@ -300,6 +351,7 @@ impl StreamSplitter {
         self.has_code = false;
         self.block = false;
         self.trigger = false;
+        self.db2_body = false;
     }
 
     /// 行首命令：MySQL 的 `DELIMITER xx`，Oracle/达梦单独一行的 `/`，SQL Server 单独一行的 `GO [n]`。
@@ -357,6 +409,28 @@ impl StreamSplitter {
                 self.i = next_line;
                 self.stmt_start = next_line;
                 Step::Done
+            }
+            // Db2 CLP 脚本的 `--#SET TERMINATOR @`：只在语句开头识别
+            Family::Db2 if !self.has_code => {
+                const SET: &[u8] = b"--#SET TERMINATOR";
+                if !complete {
+                    let n = head.len().min(SET.len());
+                    return if head[..n].eq_ignore_ascii_case(&SET[..n]) { Step::Wait } else { Step::No };
+                }
+                if line.len() > SET.len()
+                    && line[..SET.len()].eq_ignore_ascii_case(SET)
+                    && line[SET.len()].is_ascii_whitespace()
+                {
+                    let delimiter = line[SET.len()..].trim_ascii().to_vec();
+                    if !delimiter.is_empty() {
+                        self.finish_stmt(self.i);
+                        self.delimiter = delimiter;
+                        self.i = next_line;
+                        self.stmt_start = next_line;
+                        return Step::Done;
+                    }
+                }
+                Step::No
             }
             _ if self.plsql() => {
                 if !complete {
@@ -687,6 +761,48 @@ fn leading_words(s: &[u8], n: usize) -> (Vec<String>, usize) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn db2_bodies_keep_their_semicolons() {
+        let sql = "CREATE TABLE t (a INT);
+                   CREATE OR REPLACE PROCEDURE p (IN n INT)
+BEGIN
+  DECLARE i INT DEFAULT 0;
+                     WHILE i < n DO
+    IF MOD(i, 2) = 0 THEN INSERT INTO t VALUES (i); END IF;
+    SET i = i + 1;
+                     END WHILE;
+  CASE n WHEN 0 THEN SET i = 0; ELSE SET i = 1; END CASE;
+END;
+                   CALL p(3);
+                   CREATE FUNCTION f() RETURNS INT RETURN 1;
+                   BEGIN
+  DECLARE x INT;
+  SET x = (SELECT CASE WHEN 1 = 1 THEN 1 END FROM SYSIBM.SYSDUMMY1);
+END;
+                   SELECT 1 FROM SYSIBM.SYSDUMMY1";
+        let out = texts(sql, Family::Db2);
+        assert_eq!(out.len(), 6, "{out:#?}");
+        assert!(out[1].starts_with("CREATE OR REPLACE PROCEDURE") && out[1].ends_with("END"), "{}", out[1]);
+        assert_eq!(out[2], "CALL p(3)");
+        assert_eq!(out[3], "CREATE FUNCTION f() RETURNS INT RETURN 1");
+        assert!(out[4].starts_with("BEGIN") && out[4].ends_with("END"), "{}", out[4]);
+    }
+
+    #[test]
+    fn db2_set_terminator() {
+        let sql = "--#SET TERMINATOR @
+CREATE TRIGGER tr AFTER INSERT ON t FOR EACH ROW BEGIN ATOMIC
+                     INSERT INTO l VALUES (1);
+END@
+SELECT 1 FROM SYSIBM.SYSDUMMY1@
+--#SET TERMINATOR ;
+SELECT 2 FROM SYSIBM.SYSDUMMY1;";
+        let out = texts(sql, Family::Db2);
+        assert_eq!(out.len(), 3, "{out:#?}");
+        assert!(out[0].ends_with("END"), "{}", out[0]);
+        assert_eq!(out[2], "SELECT 2 FROM SYSIBM.SYSDUMMY1");
+    }
+
     /// 拆分并校验偏移量与文本一致，返回各语句文本。
     fn texts(sql: &str, family: Family) -> Vec<String> {
         let out = split_statements(sql, family);
@@ -950,12 +1066,19 @@ mod tests {
         out
     }
 
-    const FAMILIES: [Family; 5] =
-        [Family::MySql, Family::Postgres, Family::Oracle, Family::Dameng, Family::SqlServer];
+    const FAMILIES: [Family; 6] =
+        [Family::MySql, Family::Postgres, Family::Oracle, Family::Dameng, Family::SqlServer, Family::Db2];
 
     /// 上面各测试用过的文本，加上结构可能恰好被切开的例子。
     const SAMPLES: &[&str] = &[
         "SELECT 1; SELECT 2",
+        "--#SET TERMINATOR @
+CREATE PROCEDURE p BEGIN IF 1 = 1 THEN SET x = 1; END IF; END@
+CALL p@
+--#SET TERMINATOR ;
+SELECT 2;",
+        "CREATE OR REPLACE PROCEDURE p BEGIN CASE x WHEN 1 THEN SET y = 1; END CASE; END;
+CALL p;",
         "  SELECT 1 ;\n\n",
         ";;; \n ;",
         "-- 只有注释\n/* 还有 */",

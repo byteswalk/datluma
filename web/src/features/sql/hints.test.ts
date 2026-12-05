@@ -39,6 +39,7 @@ describe('方言差异提示', () => {
   it('引号里的大小写和不带引号时相反', () => {
     expect(found('select "Name", "id" from "Users"', { driver: 'postgres' })).toEqual(['quotedUpper:"Name"', 'quotedUpper:"Users"'])
     expect(found('select "Name", "ID" from t', { driver: 'dameng' })).toEqual(['quotedLower:"Name"'])
+    expect(found('select "Name", "ID" from t', { driver: 'db2' })).toEqual(['quotedLower:"Name"'])
     expect(found('select "Name" from t', { driver: 'mysql' })).toEqual([])
   })
 })

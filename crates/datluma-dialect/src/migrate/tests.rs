@@ -197,6 +197,7 @@ fn pg_to_each_family() {
         (Variant::Dameng, "pg_to_dameng"),
         (Variant::OpenGauss, "pg_to_opengauss"),
         (Variant::SqlServer, "pg_to_sqlserver"),
+        (Variant::Db2, "pg_to_db2"),
     ] {
         let draft = migrate(&input(Variant::Postgres, tgt, &tables, &sequences), &settings);
         assert!(!draft.blocked(), "{name}");

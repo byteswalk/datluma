@@ -85,7 +85,7 @@ export function usesJdbc(f: { driver: DriverId; client: ClientKind; product?: Pr
   )
 }
 
-export const DRIVER_IDS: DriverId[] = ['mysql', 'postgres', 'oracle', 'dameng', 'sqlserver', 'informix', 'sqlite', 'jdbc']
+export const DRIVER_IDS: DriverId[] = ['mysql', 'postgres', 'oracle', 'dameng', 'sqlserver', 'informix', 'db2', 'sqlite', 'jdbc']
 
 /** 驱动的显示名称（如「MySQL 系」）。 */
 export function driverLabel(driver: DriverId): string {
@@ -97,7 +97,7 @@ export function driverNote(driver: DriverId): string {
   return t(`connections.driver.${driver}.note`)
 }
 
-export const DEFAULT_PORTS: Record<DriverId, number> = { mysql: 3306, postgres: 5432, oracle: 1521, dameng: 5236, sqlserver: 1433, informix: 9088, sqlite: 0, jdbc: 0 }
+export const DEFAULT_PORTS: Record<DriverId, number> = { mysql: 3306, postgres: 5432, oracle: 1521, dameng: 5236, sqlserver: 1433, informix: 9088, db2: 50000, sqlite: 0, jdbc: 0 }
 
 /** 「数据库」一栏在各驱动下的含义。 */
 export function databaseLabel(driver: DriverId): string {
@@ -393,6 +393,8 @@ export function validate(f: ConnectionForm): Partial<Record<keyof ConnectionForm
     if (!Number.isInteger(f.proxyPort) || f.proxyPort < 1 || f.proxyPort > 65535) e.proxyPort = t('connections.validate.portRange')
   }
   if (f.driver === 'informix' && !f.serverName.trim()) e.serverName = t('connections.validate.serverNameRequired')
+  // Db2 的 JDBC URL 里库名必填（jdbc:db2://主机:端口/库名）
+  if (f.driver === 'db2' && !f.database.trim()) e.database = t('connections.validate.databaseRequired')
   if (f.driver === 'oracle' && f.product !== 'oceanbase_oracle' && !f.database.trim() && !f.oracleSid.trim()) {
     e.database = t('connections.validate.serviceOrSidRequired')
   }

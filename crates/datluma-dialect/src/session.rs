@@ -20,11 +20,34 @@ pub fn explain(family: Family, sql: &str) -> Vec<String> {
         Family::Dameng => vec![format!("EXPLAIN FOR {sql}")],
         Family::MySql | Family::Postgres => vec![format!("EXPLAIN {sql}")],
         Family::Sqlite => vec![format!("EXPLAIN QUERY PLAN {sql}")],
+        // 计划写进执行计划表（EXPLAIN_INSTANCE 等），再读回最近一次的算子
+        Family::Db2 => vec![format!("EXPLAIN PLAN FOR {sql}"), DB2_EXPLAIN_READ.to_string()],
         Family::SqlServer => vec!["SET SHOWPLAN_ALL ON".to_string(), sql.to_string()],
         // SET EXPLAIN 写到服务器文件，读不回来；能力声明为不支持，界面不会发起。JDBC 没有通用写法
         Family::Informix | Family::Jdbc => vec![],
     }
 }
+
+/// Db2 最近一次 EXPLAIN 的算子，按树的顺序缩进。执行计划表不加模式名：按当前模式找，
+/// 和 Db2 写入时按授权 ID 找的默认情况一致。递归部分不能写显式 JOIN … ON（SQL0345N），用逗号连接。
+const DB2_EXPLAIN_READ: &str = "WITH i AS (SELECT EXPLAIN_REQUESTER, EXPLAIN_TIME, SOURCE_NAME, SOURCE_SCHEMA, SOURCE_VERSION \
+ FROM EXPLAIN_INSTANCE ORDER BY EXPLAIN_TIME DESC FETCH FIRST 1 ROW ONLY), \
+ o AS (SELECT o.* FROM EXPLAIN_OPERATOR o JOIN i ON o.EXPLAIN_REQUESTER = i.EXPLAIN_REQUESTER \
+ AND o.EXPLAIN_TIME = i.EXPLAIN_TIME AND o.SOURCE_NAME = i.SOURCE_NAME AND o.SOURCE_SCHEMA = i.SOURCE_SCHEMA \
+ AND o.SOURCE_VERSION = i.SOURCE_VERSION), \
+ s AS (SELECT s.* FROM EXPLAIN_STREAM s JOIN i ON s.EXPLAIN_REQUESTER = i.EXPLAIN_REQUESTER \
+ AND s.EXPLAIN_TIME = i.EXPLAIN_TIME AND s.SOURCE_NAME = i.SOURCE_NAME AND s.SOURCE_SCHEMA = i.SOURCE_SCHEMA \
+ AND s.SOURCE_VERSION = i.SOURCE_VERSION), \
+ t (id, lvl, path) AS (SELECT o.OPERATOR_ID, 0, CAST(RIGHT('00000' || VARCHAR(o.OPERATOR_ID), 5) AS VARCHAR(2000)) \
+ FROM o WHERE o.OPERATOR_TYPE = 'RETURN' \
+ UNION ALL SELECT s.SOURCE_ID, t.lvl + 1, t.path || '.' || RIGHT('00000' || VARCHAR(s.SOURCE_ID), 5) \
+ FROM t, s WHERE s.TARGET_ID = t.id AND s.SOURCE_TYPE = 'O' AND t.lvl < 100) \
+ SELECT REPEAT('  ', t.lvl) || TRIM(o.OPERATOR_TYPE) AS OPERATION, \
+ (SELECT MAX(TRIM(s.OBJECT_SCHEMA) || '.' || TRIM(s.OBJECT_NAME)) FROM s WHERE s.TARGET_ID = o.OPERATOR_ID \
+ AND s.SOURCE_TYPE = 'D') AS OBJECT, \
+ o.OPERATOR_ID AS ID, DECIMAL(o.TOTAL_COST, 31, 2) AS TOTAL_COST, DECIMAL(o.IO_COST, 31, 2) AS IO_COST, \
+ (SELECT MAX(s.STREAM_COUNT) FROM s WHERE s.SOURCE_ID = o.OPERATOR_ID AND s.SOURCE_TYPE = 'O') AS ROWS \
+ FROM t JOIN o ON o.OPERATOR_ID = t.id ORDER BY t.path";
 
 /// 生成执行计划之后无论成败都要执行的语句。
 pub fn explain_cleanup(family: Family) -> Option<&'static str> {
@@ -39,6 +62,8 @@ pub fn current_schema(family: Family) -> &'static str {
         Family::Oracle | Family::Dameng => "SELECT SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') FROM DUAL",
         Family::SqlServer => "SELECT DB_NAME()",
         Family::Informix => "SELECT TRIM(DBINFO('dbname')) FROM sysmaster:sysdual",
+        // CURRENT SCHEMA 是定长字符，带尾随空格
+        Family::Db2 => "SELECT TRIM(CURRENT SCHEMA) FROM SYSIBM.SYSDUMMY1",
         // 没有“当前库”：不带前缀的名字先找 temp，再找 main 和 ATTACH 的库
         Family::Sqlite => "SELECT 'main'",
         // 桥接进程用 Connection.getSchema() 回答
@@ -53,6 +78,7 @@ pub fn set_schema(family: Family, schema: &str) -> String {
         Family::MySql | Family::SqlServer => format!("USE {name}"),
         Family::Postgres => format!("SET search_path TO {name}"),
         Family::Oracle | Family::Dameng => format!("ALTER SESSION SET CURRENT_SCHEMA = {name}"),
+        Family::Db2 => format!("SET SCHEMA {name}"),
         // 和 SQL Server 一样，会话的"当前 schema"是当前数据库
         Family::Informix => format!("DATABASE {name}"),
         // 不能切换；界面不会对 SQLite 发起切换（schema 选择器只用于补全和对象树定位）

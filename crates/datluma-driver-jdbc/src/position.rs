@@ -50,6 +50,44 @@ pub(crate) fn with_position(e: Error, sql: &str) -> Error {
     }
 }
 
+/// Db2 的语法错误（SQL0104N 等）只给出错的记号和它前面的一段原文：
+/// `An unexpected token "T" was found following "F"`。在 SQL 里找到这段原文，位置是它后面第一个非空白字符；
+/// 原文找不到时（Db2 会把连续空白压成一个）不给位置。
+fn locate_db2(sql: &str, message: &str) -> Option<usize> {
+    let quoted = |s: &str| -> Option<String> {
+        let rest = s.strip_prefix('"')?;
+        rest.find('"').map(|end| rest[..end].to_string())
+    };
+    let rest = &message[message.find("token ")? + 6..];
+    let token = quoted(rest)?;
+    let after = &rest[rest.find(" following ")? + 11..];
+    let before = quoted(after)?;
+    let mut candidates: Vec<usize> = if before.is_empty() {
+        vec![0]
+    } else {
+        sql.match_indices(&before).map(|(at, _)| at + before.len()).collect()
+    };
+    // 多处时取后面紧跟着出错记号的那一处
+    let skip_ws = |at: usize| at + (sql[at..].len() - sql[at..].trim_start().len());
+    candidates = candidates.into_iter().map(skip_ws).collect();
+    let upper = token.to_uppercase();
+    candidates
+        .iter()
+        .copied()
+        .find(|&at| sql[at..].to_uppercase().starts_with(&upper))
+        .or_else(|| candidates.first().copied())
+}
+
+pub(crate) fn with_db2_position(e: Error, sql: &str) -> Error {
+    match e {
+        Error::Sql { code, message, position: None } => {
+            let position = locate_db2(sql, &message).map(|b| char_position(sql, b));
+            Error::Sql { code, message, position }
+        }
+        other => other,
+    }
+}
+
 /// MySQL 协议的语法错误，写法见 `mysql_error_offset`。
 pub(crate) fn with_mysql_position(e: Error, sql: &str) -> Error {
     match e {
@@ -85,6 +123,21 @@ mod tests {
         assert_eq!(at("SELECT x FROM DUAL", "第1 行附近出现错误:\n无效的列名[X]"), None);
         assert_eq!(at("SELECT 1", &msg(3, 1, "X")), None);
         assert_eq!(at("SELECT 1", &msg(1, 1, "WHERE")), None);
+    }
+
+    /// 信息取自 Db2 12.1 的实测。
+    #[test]
+    fn locates_db2_tokens() {
+        let at = |sql: &str, m: &str| locate_db2(sql, m).map(|b| sql[b..].to_string());
+        let sql = "SELECT '数览', FROM SYSIBM.SYSDUMMY1";
+        let m = r#"SQL0104N  An unexpected token "." was found following "数览', FROM SYSIBM".  Expected tokens may include:  "FROM".  SQLSTATE=42601"#;
+        assert_eq!(at(sql, m).as_deref(), Some(".SYSDUMMY1"));
+        let m = r#"SQL0104N  An unexpected token "END-OF-STATEMENT" was found following "FROM t WHERE".  SQLSTATE=42601"#;
+        assert_eq!(at("SELECT a FROM t WHERE", m).as_deref(), Some(""));
+        let m = r#"SQL0104N  An unexpected token "x" was found following "".  SQLSTATE=42601"#;
+        assert_eq!(at("x y", m).as_deref(), Some("x y"));
+        let m = r#"SQL0204N  "DB2INST1.T" is an undefined name.  SQLSTATE=42704"#;
+        assert_eq!(at("SELECT * FROM t", m), None);
     }
 
     #[test]

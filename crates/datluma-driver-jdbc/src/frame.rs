@@ -118,7 +118,8 @@ fn put_value(out: &mut Vec<u8>, v: &Value) -> Result<()> {
         }
         Value::DateTime(t) => {
             out.push(9);
-            put_str(out, &t.format("%Y-%m-%dT%H:%M:%S%.6f").to_string());
+            // 秒以下按需要的位数输出（最多纳秒），TIMESTAMP(7..9) 不丢位
+            put_str(out, &t.format("%Y-%m-%dT%H:%M:%S%.f").to_string());
         }
         other => return Err(Error::invalid(msg!("jdbc.unsupported_param", value = format!("{other:?}")))),
     }

@@ -15,6 +15,8 @@ export function namespaceCaps(driver: DriverId | undefined, variant: string | nu
       return { ...none, database: true, schema: true, owner: true }
     case 'dameng':
       return { ...none, schema: true, owner: true, owner_required: true }
+    case 'db2':
+      return { ...none, schema: true, owner: true }
     default:
       return none
   }
@@ -25,9 +27,9 @@ export function hasServerObjects(driver: DriverId | undefined): boolean {
   return driver !== undefined && driver !== 'sqlite' && driver !== 'jdbc'
 }
 
-/** 有没有表空间：Oracle、达梦、PG 系有；OceanBase 的 Oracle 租户只列名字，也算。 */
+/** 有没有表空间：Oracle、达梦、PG 系、Db2 有；OceanBase 的 Oracle 租户只列名字，也算。 */
 export function hasTablespaces(driver: DriverId | undefined): boolean {
-  return driver === 'oracle' || driver === 'dameng' || driver === 'postgres'
+  return driver === 'oracle' || driver === 'dameng' || driver === 'postgres' || driver === 'db2'
 }
 
 /** 字节数写成 KB、MB、GB。 */

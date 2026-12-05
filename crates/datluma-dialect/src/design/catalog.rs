@@ -114,6 +114,31 @@ const GBASE8A_TYPES: &[TypeEntry] = &[
     t("YEAR", N),
 ];
 
+/// Db2：字符长度按字节计（库默认的字符串单位）；读回的列可能写成 `VARCHAR(10 CODEUNITS32)`，不改类型时原样保留。
+const DB2_TYPES: &[TypeEntry] = &[
+    t("SMALLINT", N),
+    t("INTEGER", N),
+    t("BIGINT", N),
+    t("DECIMAL", P),
+    t("DECFLOAT", L),
+    t("REAL", N),
+    t("DOUBLE", N),
+    t("BOOLEAN", N),
+    t("CHAR", L),
+    t("VARCHAR", L),
+    t("CLOB", L),
+    t("GRAPHIC", L),
+    t("VARGRAPHIC", L),
+    t("DBCLOB", L),
+    t("BINARY", L),
+    t("VARBINARY", L),
+    t("BLOB", L),
+    t("DATE", N),
+    t("TIME", N),
+    t("TIMESTAMP", L),
+    t("XML", N),
+];
+
 const POSTGRES_TYPES: &[TypeEntry] = &[
     t("smallint", N),
     t("integer", N),
@@ -380,6 +405,19 @@ impl Dialect {
                 index_methods: vec!["NORMAL"],
                 types: GBASE_TYPES.to_vec(),
             },
+            // ON UPDATE 只有 RESTRICT、NO ACTION；不能调整列的顺序
+            Family::Db2 => DesignCaps {
+                reorder: false,
+                auto_increment: true,
+                checks: true,
+                comments: true,
+                generated: true,
+                descending_index: true,
+                on_delete: vec!["NO ACTION", "RESTRICT", "CASCADE", "SET NULL"],
+                on_update: vec!["NO ACTION", "RESTRICT"],
+                index_methods: vec!["NORMAL", "CLUSTER", "EXCLUDE NULL KEYS"],
+                types: DB2_TYPES.to_vec(),
+            },
             // 表设计器在 M10b 实现；多数改动要重建表。JDBC 连接没有表设计器，给出同样的能力也不会用到
             Family::Sqlite | Family::Jdbc => DesignCaps {
                 reorder: false,
@@ -442,7 +480,7 @@ mod tests {
     #[test]
     fn every_catalog_type_parses_to_a_known_logical_type() {
         use datluma_core::LogicalType;
-        for v in [Variant::MySql, Variant::Postgres, Variant::Oracle, Variant::Dameng] {
+        for v in [Variant::MySql, Variant::Postgres, Variant::Oracle, Variant::Dameng, Variant::Db2] {
             let d = Dialect::new(v);
             for t in d.design_caps().types {
                 let native = match t.params {

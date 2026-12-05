@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use datluma_core::{Error, Msg, Result, Row, Value, msg};
-use datluma_dialect::{ChangeStatement, Compat, Dialect, SqlStatement, Variant, may_change_schema};
+use datluma_dialect::{ChangeStatement, Compat, Dialect, Family, SqlStatement, Variant, may_change_schema};
 use datluma_driver::{CancelHandle, ColumnMeta, Connection, ExecEvent};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
@@ -136,7 +136,11 @@ fn plan(dialect: &Dialect, req: &ExecRequest) -> Result<Vec<Step>> {
         let [st] = statements.as_slice() else {
             return Err(Error::invalid(msg!("session.explain_single")));
         };
-        return Ok(vec![Step { index: 0, start: st.start, end: st.end, texts: dialect.explain(&st.text) }]);
+        let texts = dialect.explain(&st.text);
+        if texts.is_empty() {
+            return Err(Error::invalid(msg!("session.explain_unsupported")));
+        }
+        return Ok(vec![Step { index: 0, start: st.start, end: st.end, texts }]);
     }
     Ok(statements
         .into_iter()
@@ -173,6 +177,17 @@ fn recyclebin_hint(dialect: &Dialect, keyword: &str, error: Option<&Error>) -> O
         ("TRUNCATE", None) => Some(msg!("session.truncate_renames_checks").current()),
         _ => None,
     }
+}
+
+/// Db2 的执行计划表默认没有建（SQL0219N：要求的解释表不存在）。建表要用户自己决定，这里只说明怎么建。
+fn missing_db2_explain_tables(dialect: &Dialect, error: &Error) -> bool {
+    dialect.family() == Family::Db2 && matches!(error, Error::Sql { code, .. } if code == "-219")
+}
+
+/// Db2 删列、改类型后表待重组（SQL0668N 原因码 7）：能读不能写，说明怎么重组。
+fn db2_reorg_pending(dialect: &Dialect, error: &Error) -> bool {
+    dialect.family() == Family::Db2
+        && matches!(error, Error::Sql { code, message, .. } if code == "-668" && message.contains("\"7\""))
 }
 
 async fn query_schema(conn: &mut Box<dyn Connection>, dialect: &Dialect) -> Result<Option<String>> {
@@ -1044,6 +1059,12 @@ impl Actor {
                     let offset = error_offset(&error, &step, ctx.dialect.error_position_in_bytes());
                     if let Some(hint) = recyclebin_hint(&ctx.dialect, &stmt.keyword, Some(&error)) {
                         queue.push_back(SessionEvent::Message { text: hint });
+                    }
+                    if req.explain && missing_db2_explain_tables(&ctx.dialect, &error) {
+                        queue.push_back(SessionEvent::Message { text: msg!("session.db2_explain_tables").current() });
+                    }
+                    if db2_reorg_pending(&ctx.dialect, &error) {
+                        queue.push_back(SessionEvent::Message { text: msg!("session.db2_reorg_pending").current() });
                     }
                     queue.push_back(SessionEvent::Failed { index, error, offset });
                     if stop {

@@ -28,6 +28,10 @@
       "label": "GBase 8s",
       "note": "通过 JDBC 驱动连接，需要 gbasedbtjdbc.jar；连接后按库浏览"
     },
+    "db2": {
+      "label": "Db2",
+      "note": "IBM Db2 LUW，经官方 JDBC 驱动连接，需要 db2jcc4.jar；连接后按模式浏览"
+    },
     "sqlite": {
       "label": "SQLite",
       "note": "本机的数据库文件，用程序自带的 SQLite 打开。"
@@ -98,6 +102,10 @@
       "label": "SQL Server",
       "note": "默认端口 1433；命名实例在「高级」中填写，此时经 SQL Browser 查端口"
     },
+    "db2": {
+      "label": "Db2",
+      "note": "IBM Db2 LUW，默认端口 50000，数据库填库名（如 SAMPLE）；经官方 JDBC 驱动连接，db2jcc4.jar 要自己放到一个目录，缺驱动时在这里确认该目录"
+    },
     "gbase8s": {
       "label": "GBase 8s",
       "note": "默认端口 9088；服务器名是实例的 GBASEDBTSERVER"
@@ -118,6 +126,7 @@
     "dameng": "模式",
     "sqlserver": "默认库",
     "informix": "数据库",
+    "db2": "数据库",
     "sqlite": "数据库文件",
     "jdbc": "JDBC URL"
   },
@@ -131,6 +140,7 @@
     "timeoutRange": "超时在 1–600 秒之间",
     "extraBadLine": "无法识别的一行：{{line}}（格式为 键=值）",
     "serverNameRequired": "请填写服务器名",
+    "databaseRequired": "请填写数据库名",
     "fileRequired": "请选择数据库文件",
     "sshHostRequired": "填写 SSH 主机",
     "sshUserRequired": "填写 SSH 用户名",

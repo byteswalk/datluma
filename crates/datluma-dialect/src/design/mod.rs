@@ -2,6 +2,7 @@
 //! 再按方言生成 DDL；库不支持的改动改用重建表的脚本。不做任何 IO。
 
 mod catalog;
+mod db2;
 pub(crate) mod diff;
 mod informix;
 mod mysql;
@@ -26,6 +27,9 @@ pub use rebuild::{Rebuild, RebuildContext, RebuildOutcome, RebuildStep};
 pub use sql::DesignStatement;
 #[cfg(test)]
 pub(crate) use sql::fixtures;
+
+/// Db2 唯一索引的“排除空键”（`EXCLUDE NULL KEYS`）记在索引的 method 上：可空列也能唯一、允许多个 NULL。
+pub(crate) const DB2_EXCLUDE_NULL_KEYS: &str = "EXCLUDE NULL KEYS";
 
 /// 草稿中改了名的项：新名 → 原名。前端用每一项的 `origin` 跟踪原来的名字，发送时整理成这个映射。
 /// 约束改名一律先删后建，不需要映射。

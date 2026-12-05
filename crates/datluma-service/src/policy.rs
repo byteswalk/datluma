@@ -297,6 +297,14 @@ pub fn referenced_tables(dialect: &Dialect, sql: &str) -> Option<Vec<ObjectRef>>
             }
             stmts
         }
+        // Db2 没有专门的解析方言，通用方言能解析的普通语句才采信；复合语句、过程调用判不清
+        Family::Db2 => {
+            let stmts = Parser::parse_sql(&GenericDialect {}, sql).ok()?;
+            if !stmts.iter().all(plain) {
+                return None;
+            }
+            stmts
+        }
         Family::Informix | Family::Jdbc => return None,
     };
     let mut out = Vec::new();
@@ -316,7 +324,7 @@ pub fn classify(dialect: &Dialect, sql: &str) -> StatementInfo {
     }
     let keyword = first_keyword(sql);
     // PL/SQL 匿名块
-    let kind = if keyword == "BEGIN" && matches!(dialect.family(), Family::Oracle | Family::Dameng) {
+    let kind = if keyword == "BEGIN" && matches!(dialect.family(), Family::Oracle | Family::Dameng | Family::Db2) {
         StatementKind::Block
     } else {
         kind_of_keyword(&keyword)
@@ -327,6 +335,8 @@ pub fn classify(dialect: &Dialect, sql: &str) -> StatementInfo {
         Family::Sqlite => Parser::parse_sql(&SQLiteDialect {}, sql).ok(),
         // 用户自带驱动的库：只按通用 SQL 解析
         Family::Jdbc => Parser::parse_sql(&GenericDialect {}, sql).ok(),
+        // Db2 复合语句（BEGIN … END）不解析
+        Family::Db2 if kind != StatementKind::Block => Parser::parse_sql(&GenericDialect {}, sql).ok(),
         Family::Oracle | Family::Dameng if kind != StatementKind::Block => Parser::parse_sql(&OracleDialect {}, sql).ok(),
         Family::Informix => {
             let where_only = match Parser::parse_sql(&GenericDialect {}, sql).ok().as_deref() {
@@ -335,7 +345,7 @@ pub fn classify(dialect: &Dialect, sql: &str) -> StatementInfo {
             };
             return StatementInfo { kind, keyword: account_keyword(sql, keyword), has_where: where_only, objects: vec![] };
         }
-        Family::Oracle | Family::Dameng | Family::SqlServer => None,
+        Family::Oracle | Family::Dameng | Family::SqlServer | Family::Db2 => None,
     };
     let (has_where, objects) = match parsed.as_deref() {
         Some([stmt]) => from_ast(stmt),

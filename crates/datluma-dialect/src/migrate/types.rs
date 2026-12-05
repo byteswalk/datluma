@@ -153,6 +153,9 @@ pub(super) fn fk_action_supported(tgt: &Dialect, what: &str, action: &str) -> bo
     match tgt.family() {
         Family::Oracle | Family::Dameng => what == "DELETE" && (action == "CASCADE" || action == "SET NULL"),
         Family::Informix => what == "DELETE" && action == "CASCADE",
+        // ON UPDATE 只有 RESTRICT、NO ACTION
+        Family::Db2 if what == "DELETE" => action != "SET DEFAULT",
+        Family::Db2 => matches!(action, "RESTRICT" | "NO ACTION"),
         Family::MySql => action != "SET DEFAULT",
         Family::SqlServer => action != "RESTRICT",
         Family::Postgres | Family::Sqlite | Family::Jdbc => true,

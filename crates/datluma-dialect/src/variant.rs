@@ -19,6 +19,9 @@ pub enum Family {
     SqlServer,
     #[serde(rename = "informix")]
     Informix,
+    /// IBM Db2 LUW。
+    #[serde(rename = "db2")]
+    Db2,
     #[serde(rename = "sqlite")]
     Sqlite,
     /// 用户自带 JDBC 驱动的数据库：只知道标准 SQL 和 JDBC 元数据。
@@ -123,6 +126,8 @@ pub enum Variant {
     SqlServer,
     #[serde(rename = "gbase8s")]
     Gbase8s,
+    #[serde(rename = "db2")]
+    Db2,
     #[serde(rename = "sqlite")]
     Sqlite,
     #[serde(rename = "jdbc")]
@@ -148,6 +153,7 @@ impl Variant {
             Variant::Dameng => Family::Dameng,
             Variant::SqlServer => Family::SqlServer,
             Variant::Gbase8s => Family::Informix,
+            Variant::Db2 => Family::Db2,
             Variant::Sqlite => Family::Sqlite,
             Variant::Jdbc => Family::Jdbc,
         }
@@ -173,6 +179,7 @@ impl Variant {
             Variant::Dameng => msg!("variant.dameng"),
             Variant::SqlServer => Msg::raw("SQL Server"),
             Variant::Gbase8s => msg!("variant.gbase8s"),
+            Variant::Db2 => Msg::raw("Db2"),
             Variant::Sqlite => Msg::raw("SQLite"),
             Variant::Jdbc => Msg::raw("JDBC"),
         }
@@ -187,6 +194,7 @@ impl Variant {
             DriverId::Dameng => Variant::Dameng,
             DriverId::SqlServer => Variant::SqlServer,
             DriverId::Informix => Variant::Gbase8s,
+            DriverId::Db2 => Variant::Db2,
             DriverId::Sqlite => Variant::Sqlite,
             DriverId::Jdbc => Variant::Jdbc,
         }

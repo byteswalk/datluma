@@ -174,7 +174,7 @@ fn parse(dialect: &Dialect, sql: &str) -> Option<Vec<Statement>> {
         Family::Sqlite => Parser::parse_sql(&SQLiteDialect {}, sql),
         Family::SqlServer => Parser::parse_sql(&MsSqlDialect {}, sql),
         Family::Oracle | Family::Dameng => Parser::parse_sql(&OracleDialect {}, sql),
-        Family::Jdbc | Family::Informix => Parser::parse_sql(&GenericDialect {}, sql),
+        Family::Jdbc | Family::Informix | Family::Db2 => Parser::parse_sql(&GenericDialect {}, sql),
     };
     parsed.or_else(|_| Parser::parse_sql(&GenericDialect {}, sql)).ok()
 }

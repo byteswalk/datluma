@@ -18,6 +18,7 @@ export type ProductId =
   | 'oracle'
   | 'dameng'
   | 'sqlserver'
+  | 'db2'
   | 'gbase8s'
   | 'gbase8a'
   | 'gbase8c'
@@ -44,6 +45,8 @@ export const PRODUCTS: Product[] = [
   { id: 'oracle', driver: 'oracle', port: 1521 },
   { id: 'dameng', driver: 'dameng', port: 5236 },
   { id: 'sqlserver', driver: 'sqlserver', port: 1433 },
+  // IBM Db2 LUW，经官方 JDBC 驱动（db2jcc4.jar）连接
+  { id: 'db2', driver: 'db2', port: 50000 },
   { id: 'gbase8s', driver: 'informix', port: 9088 },
   { id: 'gbase8a', driver: 'mysql', port: 5258 },
   // 内核是 openGauss，连上后按 openGauss 识别
@@ -60,7 +63,7 @@ export const PRODUCTS: Product[] = [
  */
 export const PRODUCT_GROUPS: { key: 'domestic' | 'other'; products: ProductId[] }[] = [
   { key: 'domestic', products: ['dameng', 'kingbase', 'gaussdb', 'opengauss', 'oceanbase', 'goldendb', 'tidb', 'gbase8s'] },
-  { key: 'other', products: ['mysql', 'mariadb', 'postgres', 'oracle', 'sqlserver', 'sqlite', 'jdbc'] },
+  { key: 'other', products: ['mysql', 'mariadb', 'postgres', 'oracle', 'sqlserver', 'db2', 'sqlite', 'jdbc'] },
 ]
 
 /** 产品连上后识别出的变体：GBase 8c 是 openGauss，其他产品与变体同名。 */

@@ -63,7 +63,9 @@ export function metaReader(
 ): MetaReader {
   const get = <T>(key: unknown[], fn: () => Promise<T>, fallback: T) =>
     within(qc.fetchQuery({ queryKey: key, queryFn: fn, staleTime: Infinity }), waitMs, fallback)
-  const withSynonyms = driver === 'oracle' || driver === 'dameng' || driver === 'sqlserver' || driver === 'informix'
+  // Db2 的别名（ALIAS）按同义词列出
+  const withSynonyms =
+    driver === 'oracle' || driver === 'dameng' || driver === 'sqlserver' || driver === 'informix' || driver === 'db2'
   const inner = { schemas: () => get([...metaKey(profileId), '#schemas', catalog ?? ''], async () => (await api.schemas(profileId, undefined, catalog ?? undefined)).map((s) => s.name), []),
     objects: (schema: string) =>
       get(
@@ -120,7 +122,7 @@ export function findName<T extends { name: string } | string>(items: T[], name: 
 }
 
 /**
- * 补全用的当前 schema：MySQL 系是连接配置里的库，PG 系是 public，Oracle 和达梦是用户名（大写），
+ * 补全用的当前 schema：MySQL 系是连接配置里的库，PG 系是 public，Oracle、达梦和 Db2 是用户名（大写），
  * SQL Server 是 dbo（会话的当前库另作 `metaReader` 的 catalog）。
  */
 export function defaultSchema(driver: DriverId, user: string, database?: string | null): string | null {
@@ -131,6 +133,7 @@ export function defaultSchema(driver: DriverId, user: string, database?: string 
       return 'public'
     case 'oracle':
     case 'dameng':
+    case 'db2':
       return user.toUpperCase()
     case 'sqlserver':
       return 'dbo'

@@ -110,13 +110,16 @@ final class Meta {
 
     private Table currentSchema() throws SQLException {
         Table t = new Table("schema");
-        t.add(schemaless(md) ? conn.getCatalog() : conn.getSchema());
+        // Db2 的 CURRENT SCHEMA 是定长 CHAR，带尾随空格。
+        String s = schemaless(md) ? conn.getCatalog() : conn.getSchema();
+        t.add(s == null ? null : s.trim());
         return t;
     }
 
     private static final Set<String> SYSTEM = new HashSet<>(Arrays.asList(
         "INFORMATION_SCHEMA", "PG_CATALOG", "SYS", "SYSTEM", "SYSIBM", "SYSCAT", "SYSFUN", "SYSPROC", "SYSSTAT",
-        "SYSTOOLS", "SYSCS_UTIL", "SYSCS_DIAG", "MYSQL", "PERFORMANCE_SCHEMA"));
+        "SYSTOOLS", "SYSCS_UTIL", "SYSCS_DIAG", "MYSQL", "PERFORMANCE_SCHEMA",
+        "NULLID", "SQLJ", "SYSIBMADM", "SYSIBMINTERNAL", "SYSIBMTS", "SYSPUBLIC"));
 
     private Table schemas() throws SQLException {
         Table t = new Table("name", "is_system:BOOLEAN");

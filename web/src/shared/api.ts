@@ -6,7 +6,7 @@ import type { ClientError } from './crash'
 import type { CellValue } from './exec'
 import { currentLang, t } from './i18n'
 
-export type DriverId = 'mysql' | 'postgres' | 'oracle' | 'dameng' | 'sqlserver' | 'informix' | 'sqlite' | 'jdbc'
+export type DriverId = 'mysql' | 'postgres' | 'oracle' | 'dameng' | 'sqlserver' | 'informix' | 'db2' | 'sqlite' | 'jdbc'
 export type Environment = 'none' | 'dev' | 'test' | 'prod'
 
 /**

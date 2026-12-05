@@ -200,6 +200,10 @@
     "zh-CN": "这里可能读不到触发器：表上如果有触发器，重建后会丢失，要先确认并自己重建。",
     "en": "Triggers may not be listed here: any trigger on this table is lost by the rebuild, so check first and recreate it yourself."
   },
+  "design.rebuild.views_revalidated_on_use": {
+    "zh-CN": "依赖这张表的视图（%{views}）会暂时失效，下次使用时由数据库自动重新验证",
+    "en": "Views depending on this table (%{views}) become invalid for a while and are revalidated by the database on next use"
+  },
   "design.rebuild.views_recompiled": {
     "zh-CN": "依赖这张表的视图（%{views}）会暂时失效，最后重新编译",
     "en": "Views depending on this table (%{views}) become invalid for a while and are recompiled at the end"
@@ -271,6 +275,10 @@
   "design.gbase_key_modify": {
     "zh-CN": "修改 %{column} 时，GBase 8s 会删除其他表引用这一列的外键，脚本最后会重建。类型改变时重建可能失败，要先改外键列",
     "en": "Changing %{column} makes GBase 8s drop foreign keys in other tables that reference it; the script recreates them last. If the type changes that can fail, so change the referencing columns first"
+  },
+  "db2.design.key_nullable": {
+    "zh-CN": "Db2 的主键、唯一约束列必须非空：%{column} 请设为非空；可空列要唯一请改建唯一索引并选“EXCLUDE NULL KEYS”",
+    "en": "Db2 primary key and unique constraint columns must be NOT NULL: make %{column} not null, or use a unique index with EXCLUDE NULL KEYS for nullable columns"
   },
   "design.auto_increment_unsupported": {
     "zh-CN": "该库版本不支持自增列（Oracle 12c 起才有），%{column} 请改用序列",
@@ -1260,6 +1268,10 @@
     "zh-CN": "字符串含 NUL 字符，无法生成该方言的字面量",
     "en": "The string contains a NUL character and cannot be written as a literal in this dialect"
   },
+  "literal.db2_too_long": {
+    "zh-CN": "超过 Db2 二进制常量的长度上限（16000 字节），请改用参数绑定",
+    "en": "Longer than the Db2 binary constant limit (16000 bytes); use a bound parameter instead"
+  },
   "literal.oracle_too_long": {
     "zh-CN": "超过 Oracle 字面量长度上限（2000 字节），请改用参数绑定",
     "en": "Longer than the Oracle literal limit (2000 bytes); use a bound parameter instead"
@@ -1704,6 +1716,14 @@
     "zh-CN": "请从 https://www.gbase.cn/download/gbase-8s-1?category=DRIVER_PACKAGE 下载 gbasedbtjdbc，改名为 gbasedbtjdbc.jar 后放到一个目录，再在设置中选择该目录",
     "en": "Download gbasedbtjdbc from https://www.gbase.cn/download/gbase-8s-1?category=DRIVER_PACKAGE, rename it to gbasedbtjdbc.jar, put it in a folder and choose that folder in Settings"
   },
+  "native.db2_jdbc": {
+    "zh-CN": "Db2 JDBC 驱动",
+    "en": "Db2 JDBC driver"
+  },
+  "native.install.db2_jdbc": {
+    "zh-CN": "请从 IBM 下载 Db2 的 JDBC 驱动（IBM Data Server Driver for JDBC and SQLJ），把 db2jcc4.jar 放到一个目录，再在设置中选择该目录；装有 Db2 客户端或服务器时也可以在 sqllib/java 下找到",
+    "en": "Download the Db2 JDBC driver (IBM Data Server Driver for JDBC and SQLJ) from IBM, put db2jcc4.jar in a folder and choose that folder in Settings; it is also under sqllib/java where a Db2 client or server is installed"
+  },
   "oracle.linux_library_path": {
     "zh-CN": "%{error}（Linux 上只在连接设置里指定 Instant Client 目录还不够：请把该目录加入 LD_LIBRARY_PATH 或用 ldconfig 注册，再重新启动 DATLUMA）",
     "en": "%{error} (On Linux, setting the Instant Client directory in the connection is not enough: add it to LD_LIBRARY_PATH or register it with ldconfig, then restart DATLUMA)"
@@ -1843,6 +1863,10 @@
   "privilege.change.password_quote": {
     "zh-CN": "这个数据库的密码不能包含双引号",
     "en": "Passwords on this database cannot contain double quotes"
+  },
+  "privilege.change.db2_os_accounts": {
+    "zh-CN": "Db2 的账号和密码由操作系统或 LDAP 管理，库里只能授权；新建账号请留空密码（只授连接权限）",
+    "en": "Db2 accounts and passwords live in the operating system or LDAP; the database only holds grants. Leave the password empty to grant CONNECT"
   },
   "privilege.change.password_required": {
     "zh-CN": "请填写密码",
@@ -2055,6 +2079,18 @@
   "session.disconnected": {
     "zh-CN": "连接已断开",
     "en": "The connection is closed"
+  },
+  "session.db2_explain_tables": {
+    "zh-CN": "当前模式下还没有执行计划表（EXPLAIN_INSTANCE 等）。确认可以在这个模式里建表后，执行 CALL SYSPROC.SYSINSTALLOBJECTS('EXPLAIN', 'C', NULL, CURRENT SCHEMA) 建好再看执行计划。",
+    "en": "The current schema has no explain tables (EXPLAIN_INSTANCE etc.). If tables may be created in this schema, run CALL SYSPROC.SYSINSTALLOBJECTS('EXPLAIN', 'C', NULL, CURRENT SCHEMA) and try again."
+  },
+  "session.db2_reorg_pending": {
+    "zh-CN": "表处于待重组状态（删列、改类型之后），只能读不能写。执行 CALL SYSPROC.ADMIN_CMD('REORG TABLE 模式.表名') 重组后即可写入。",
+    "en": "The table is in reorg-pending state (after dropping or retyping a column) and is read-only. Run CALL SYSPROC.ADMIN_CMD('REORG TABLE schema.table') to make it writable."
+  },
+  "session.explain_unsupported": {
+    "zh-CN": "这种连接不支持执行计划",
+    "en": "Execution plans are not supported for this connection"
   },
   "session.explain_single": {
     "zh-CN": "执行计划只能针对一条语句",

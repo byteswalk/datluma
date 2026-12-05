@@ -31,6 +31,9 @@ export function sqlDialect(driver: DriverId, variant?: string | null, compat?: C
       return { dialect: 'plsql', strict, grammar: 'Oracle' }
     case 'sqlserver':
       return { dialect: 'tsql', strict, grammar: 'T-SQL' }
+    // Db2 没有自己的解析器：不带引号的名字转大写、FETCH FIRST、BEGIN … END 块都和 Oracle 接近，按 PL/SQL 宽松检查
+    case 'db2':
+      return { dialect: 'plsql', strict: false, grammar: 'Oracle' }
     case 'informix':
     // SQLite 的写法（双引号名字、LIMIT、||）与 PG 接近
     case 'sqlite':
@@ -38,4 +41,15 @@ export function sqlDialect(driver: DriverId, variant?: string | null, compat?: C
     case 'jdbc':
       return { dialect: 'postgres', strict: false, grammar: 'PostgreSQL' }
   }
+}
+
+/**
+ * Db2 的特殊寄存器写成两个词（CURRENT TIMESTAMP、CURRENT SCHEMA…），PL/SQL 语法不认：检查前把中间的空白换成下划线。
+ * 长度不变，报错位置不受影响。
+ */
+export function maskDb2Registers(sql: string): string {
+  return sql.replace(
+    /\bCURRENT\s(TIMESTAMP|DATE|TIME|SCHEMA|SQLID|USER|SERVER|PATH|TIMEZONE|DEGREE|ISOLATION|MEMBER)\b/gi,
+    (m) => m.replace(/\s/, '_'),
+  )
 }

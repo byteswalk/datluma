@@ -290,3 +290,15 @@ async fn gbase8s() {
     let create = NamespaceChange::CreateSchema { name: "datluma_ns_s".into(), owner: None };
     assert!(service.namespace_preview(&id, &req(None, create)).await.is_err());
 }
+
+#[tokio::test]
+async fn db2() {
+    let Some((_d, service, id, driver)) = setup("DATLUMA_TEST_DB2_URL").await else { return };
+    assert_eq!(driver, DriverId::Db2);
+    let caps = service.namespace_caps(&id).await.unwrap();
+    assert!(!caps.database && caps.schema, "Db2 只提供建模式");
+    let owner = service.profile(&id).unwrap().input.user.to_uppercase();
+    schema_round_trip("db2", &service, &id, None, "DATLUMA_NS_S", Some(&owner), "SYSCAT").await;
+    let spaces = service.tablespaces(&id).await.unwrap();
+    assert!(spaces.iter().any(|s| s.name == "USERSPACE1"), "{spaces:?}");
+}

@@ -11,10 +11,13 @@ mod types;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use datluma_core::schema::{CheckConstraint, Column, ForeignKey, Index, Sequence, Table, UniqueConstraint};
+use datluma_core::schema::{
+    CheckConstraint, Column, ForeignKey, Index, IndexColumn, Sequence, Table, UniqueConstraint,
+};
 use datluma_core::{ColumnType, LogicalType, Msg, msg};
 use serde::{Deserialize, Serialize};
 
+use crate::design::DB2_EXCLUDE_NULL_KEYS;
 use crate::design::diff::{is_expression, text};
 use crate::{Dialect, Family, Variant};
 
@@ -327,6 +330,7 @@ impl Context<'_> {
             Family::MySql => n.eq_ignore_ascii_case("PRIMARY"),
             Family::Oracle => digits("SYS_C"),
             Family::Dameng => digits("CONS"),
+            Family::Db2 => digits("SQL"),
             Family::SqlServer => ["PK__", "UQ__", "FK__", "CK__", "DF__"].iter().any(|p| n.starts_with(p)),
             Family::Postgres | Family::Informix | Family::Jdbc => false,
             Family::Sqlite => n.starts_with("sqlite_autoindex_"),
@@ -402,6 +406,16 @@ impl Context<'_> {
                 Some(columns) if columns.iter().any(|c| lob(c)) => {
                     n.push(None, Some(&item), NoteLevel::Lossy, msg!("migrate.lob_index"))
                 }
+                // Db2 的唯一约束要求列非空（SQL0542N）：可空列改建排除空键的唯一索引，多个 NULL 照样能存
+                Some(columns) if self.tgt.family() == Family::Db2 && columns.iter().any(|c| nullable(&target, c)) => {
+                    let name = self.constraint(&u.name).unwrap_or_else(|| format!("{}_{}_UK", target.name, columns.join("_")));
+                    target.indexes.push(Index {
+                        name,
+                        columns: columns.into_iter().map(|name| IndexColumn { name, descending: false }).collect(),
+                        unique: true,
+                        method: Some(DB2_EXCLUDE_NULL_KEYS.into()),
+                    });
+                }
                 Some(columns) => {
                     target.uniques.push(UniqueConstraint { name: self.constraint(&u.name), columns })
                 }
@@ -418,7 +432,12 @@ impl Context<'_> {
                 n.push(None, Some(&x.name), NoteLevel::Lossy, why);
                 continue;
             }
-            if let Some(i) = self.index(x, &cols, &lob, n) {
+            if let Some(mut i) = self.index(x, &cols, &lob, n) {
+                // Db2 的普通唯一索引把 NULL 当相等值，只能有一个；源库允许多个 NULL，排除空键
+                let db2 = self.tgt.family() == Family::Db2;
+                if db2 && i.unique && i.method.is_none() && i.columns.iter().any(|c| nullable(&target, &c.name)) {
+                    i.method = Some(DB2_EXCLUDE_NULL_KEYS.into());
+                }
                 target.indexes.push(i);
             }
         }
@@ -779,6 +798,11 @@ fn kingbase_number_casts(e: &str) -> String {
 /// `DATETIME(6)` → `DATETIME`：去掉类型名后的括号部分。
 fn strip_precision(native: &str) -> String {
     native.split('(').next().unwrap_or(native).trim().to_string()
+}
+
+/// 目标表里这一列可空（找不到时按可空算）。
+fn nullable(t: &Table, column: &str) -> bool {
+    t.columns.iter().find(|c| c.name == column).is_none_or(|c| c.nullable)
 }
 
 fn item_name(name: &Option<String>, columns: &[String]) -> String {

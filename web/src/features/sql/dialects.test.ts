@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { sqlDialect } from './dialects'
+import { maskDb2Registers, sqlDialect } from './dialects'
 
 describe('sqlDialect', () => {
   it.each([
@@ -35,8 +35,21 @@ describe('sqlDialect', () => {
     expect(sqlDialect('sqlserver', 'sqlserver')).toEqual({ dialect: 'tsql', strict: true, grammar: 'T-SQL' })
   })
 
+  it('Db2 按 PL/SQL 宽松检查：名字转大写，补全时同样按大写决定要不要加引号', () => {
+    expect(sqlDialect('db2', 'db2')).toEqual({ dialect: 'plsql', strict: false, grammar: 'Oracle' })
+  })
+
   it('变体未知时按驱动选解析器，按兼容档处理', () => {
     expect(sqlDialect('oracle', null)).toEqual({ dialect: 'plsql', strict: false, grammar: 'Oracle' })
     expect(sqlDialect('mysql')).toEqual({ dialect: 'mysql', strict: false, grammar: 'MySQL' })
+  })
+})
+
+describe('maskDb2Registers', () => {
+  it('joins two-word special registers without changing length', () => {
+    const sql = 'SELECT CURRENT TIMESTAMP, current date, CURRENT  SCHEMA FROM T'
+    const out = maskDb2Registers(sql)
+    expect(out).toBe('SELECT CURRENT_TIMESTAMP, current_date, CURRENT  SCHEMA FROM T')
+    expect(out.length).toBe(sql.length)
   })
 })
