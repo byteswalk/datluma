@@ -42,6 +42,8 @@ struct Live {
     version: Option<u32>,
     /// 经 JDBC 桥接连接。
     jdbc: bool,
+    /// 服务器报告的版本文本（TiDB 的产品版本在 `TiDB-v` 之后）。
+    version_text: String,
     /// 测试表所在的 schema。
     schema: String,
     /// 连接的库（SQL Server 的会话"当前 schema"是库）。
@@ -83,7 +85,9 @@ async fn setup(env: &str) -> Option<Live> {
     let schema = match driver {
         DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Mysql => params.database.clone().unwrap(),
-        DriverId::Postgres => "public".to_string(),
+        // 人大金仓 V9R4 的 SQL Server 模式不让在 public 里建表，测试库用 `<前缀>_SCHEMA` 指定模式
+        DriverId::Postgres => std::env::var(format!("{}SCHEMA", env.trim_end_matches("URL")))
+            .unwrap_or_else(|_| "public".to_string()),
         // OceanBase 的用户名带 `@租户`
         DriverId::Oracle | DriverId::Dameng => {
             params.user.split('@').next().unwrap_or_default().to_uppercase()
@@ -120,6 +124,7 @@ async fn setup(env: &str) -> Option<Live> {
         compat,
         version,
         jdbc,
+        version_text: summary.version.clone(),
         schema,
         database,
     })
@@ -145,6 +150,12 @@ impl Live {
     }
 
     /// 设计器对这个库开放的功能（检查约束、降序索引等）。
+    /// 读不回检查约束：TiDB 8.0 以前没有带表名的 CHECK 视图。
+    fn checks_unreadable(&self) -> bool {
+        let info = datluma_driver::ServerInfo { product: "MySQL".into(), version: self.version_text.clone() };
+        self.variant == Variant::TiDb && !Dialect::detect(self.driver, &info).has_meta(MetaKey::Checks)
+    }
+
     fn caps(&self) -> datluma_dialect::design::DesignCaps {
         Dialect::new(self.variant).with_compat(self.compat).with_version(self.version).design_caps()
     }
@@ -1809,8 +1820,8 @@ async fn design_flow(env: &str) {
         }],
         ..Default::default()
     };
-    // MySQL 8.0.16 以前只解析不保存检查约束（设计器提示不生效），读不回，不测
-    if !live.caps().checks && live.variant == Variant::MySql {
+    // MySQL 8.0.16 以前只解析不保存检查约束（设计器提示不生效），TiDB 8.0 以前读不回，都不测
+    if (!live.caps().checks && live.variant == Variant::MySql) || live.checks_unreadable() {
         draft.checks.clear();
     }
     let request =
@@ -1977,6 +1988,8 @@ async fn design_flow(env: &str) {
 
     // 4. 重建：amount 挪到最前、extra 改成数值类型；PG 有依赖视图时拒绝
     live.run(id, "UPDATE m3_t SET extra = '10'").await;
+    // 人大金仓 V9R4 的 SQL Server 模式改列后依赖的视图先失效（查不到依赖），下次查询时自动重新编译
+    live.run(id, "SELECT COUNT(*) FROM m3_v").await;
     if !matches!(live.driver, DriverId::Mysql | DriverId::Sqlite) {
         live.run(id, "GRANT SELECT ON m3_t TO PUBLIC").await;
     }
@@ -2096,7 +2109,7 @@ async fn design_flow(env: &str) {
         s.design_table(&live.profile_id, live.catalog().as_deref(), &live.schema, &n("m3_t")).await.unwrap();
     let mut d = t.table.clone();
     d.columns.push(col("z", types[1]));
-    if live.caps().checks || live.variant != Variant::MySql {
+    if (live.caps().checks || live.variant != Variant::MySql) && !live.checks_unreadable() {
         d.checks
             .push(CheckConstraint { name: Some(n("ck_m3_bad")), expression: "no_such_column > 0".into() });
     } else {

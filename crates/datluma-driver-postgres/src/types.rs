@@ -175,7 +175,25 @@ impl<'a> FromSql<'a> for PgInterval {
 /// 名字和 MySQL 模式的同名类型（按微秒）相同，只能按 OID 区分，由连接按发送函数名查出。这里判断值得去查的类型。
 pub(crate) fn is_tick_candidate(ty: &Type) -> bool {
     Type::from_oid(ty.oid()).is_none()
-        && matches!(ty.name(), "time" | "datetime2" | "tinyint" | "bit" | "money")
+        && matches!(
+            ty.name(),
+            "time"
+                | "datetime2"
+                | "tinyint"
+                | "bit"
+                | "money"
+                | "smallmoney"
+                | "int"
+                | "smallint"
+                | "bigint"
+                | "numeric"
+                | "float"
+                | "real"
+                | "image"
+                | "ntext"
+                | "text"
+                | "sysname"
+        )
 }
 
 /// 人大金仓 SQL Server 模式里按自己的二进制格式收发的类型（按发送函数名区分）。
@@ -189,6 +207,10 @@ pub(crate) enum SpecialKind {
     Bit,
     /// money：8 字节整数，4 位小数
     Money,
+    /// smallmoney：4 字节整数，4 位小数（V9R4 起）
+    SmallMoney,
+    /// V9R4 起 int、numeric、float 等成了 sys 下自己的类型，二进制格式与这个 OID 的标准类型相同
+    Std(u32),
 }
 
 /// 连接上查出的 SQL Server 模式特有类型的 OID。
@@ -197,7 +219,9 @@ pub(crate) struct SpecialTypes(Vec<(u32, SpecialKind)>);
 
 impl SpecialTypes {
     pub(crate) const SEND_FUNCTIONS: &'static str = "'sqlserver_time_send', 'sqlserver_datetime2_send', \
-         'sqlserver_tinyint_send', 'sqlserver_bit_send', 'sqlserver_money_send'";
+         'sqlserver_tinyint_send', 'sqlserver_bit_send', 'sqlserver_money_send', 'sqlserver_smallmoney_send', \
+         'sqlserver_int2_send', 'sqlserver_int4_send', 'sqlserver_int8_send', 'sqlserver_numeric_send', \
+         'float_send', 'real_send', 'sqlserver_varbinarysend', 'nvarchar_send', 'varcharbytesend'";
 
     pub(crate) fn from_rows(rows: impl IntoIterator<Item = (u32, String)>) -> Self {
         Self(
@@ -208,6 +232,16 @@ impl SpecialTypes {
                         "sqlserver_tinyint_send" => SpecialKind::Tinyint,
                         "sqlserver_bit_send" => SpecialKind::Bit,
                         "sqlserver_money_send" => SpecialKind::Money,
+                        "sqlserver_smallmoney_send" => SpecialKind::SmallMoney,
+                        "sqlserver_int2_send" => SpecialKind::Std(Type::INT2.oid()),
+                        "sqlserver_int4_send" => SpecialKind::Std(Type::INT4.oid()),
+                        "sqlserver_int8_send" => SpecialKind::Std(Type::INT8.oid()),
+                        "sqlserver_numeric_send" => SpecialKind::Std(Type::NUMERIC.oid()),
+                        "float_send" => SpecialKind::Std(Type::FLOAT8.oid()),
+                        "real_send" => SpecialKind::Std(Type::FLOAT4.oid()),
+                        "sqlserver_varbinarysend" => SpecialKind::Std(Type::BYTEA.oid()),
+                        // V9R4 的 text 是 varcharbyte 格式，sysname 是 nvarchar
+                        "nvarchar_send" | "varcharbytesend" => SpecialKind::Std(Type::TEXT.oid()),
                         _ => return None,
                     };
                     Some((oid, kind))
@@ -249,7 +283,13 @@ fn decode_special(kind: SpecialKind, ty: &Type, raw: &[u8]) -> std::result::Resu
         SpecialKind::Tinyint => Value::Int(i64::from(*raw.first().ok_or("empty tinyint")?)),
         SpecialKind::Bit => Value::Bool(*raw.first().ok_or("empty bit")? != 0),
         SpecialKind::Money => Value::Decimal(money_text(i64::from_be_bytes(raw.try_into()?))),
+        SpecialKind::SmallMoney => Value::Decimal(money_text(i32::from_be_bytes(raw.try_into()?).into())),
+        SpecialKind::Std(oid) => return decode_as(&std_type(oid)?, raw),
     })
+}
+
+fn std_type(oid: u32) -> std::result::Result<Type, BoxError> {
+    Type::from_oid(oid).ok_or_else(|| format!("unknown builtin type {oid}").into())
 }
 
 fn encode_special(
@@ -264,6 +304,7 @@ fn encode_special(
     let bad = || -> BoxError { format!("cannot bind {v:?} to {}", ty.name()).into() };
     match kind {
         SpecialKind::Ticks => return encode_ticks(v, ty, out),
+        SpecialKind::Std(oid) => return PgParam(v, &SpecialTypes::default()).to_sql(&std_type(oid)?, out),
         SpecialKind::Tinyint => {
             let n: u8 = match v {
                 Value::Int(i) => u8::try_from(*i)?,
@@ -284,14 +325,18 @@ fn encode_special(
             };
             out.extend_from_slice(&[u8::from(b)]);
         }
-        SpecialKind::Money => {
+        SpecialKind::Money | SpecialKind::SmallMoney => {
             let units = match v {
                 Value::Int(i) => i.checked_mul(10_000).ok_or("money out of range")?,
                 Value::Float(f) => money_units(&format!("{f:.4}"))?,
                 Value::String(s) | Value::Decimal(s) => money_units(s)?,
                 _ => return Err(bad()),
             };
-            out.extend_from_slice(&units.to_be_bytes());
+            if kind == SpecialKind::SmallMoney {
+                out.extend_from_slice(&i32::try_from(units)?.to_be_bytes());
+            } else {
+                out.extend_from_slice(&units.to_be_bytes());
+            }
         }
     }
     Ok(IsNull::No)
@@ -351,7 +396,7 @@ fn standard_type(ty: &Type) -> Option<Type> {
         // SQL Server 模式的行版本是 8 个字节
         "rowversion" => Some(Type::BYTEA),
         // 人大金仓 MySQL、SQL Server 模式 sys 模式下的字符、二进制、GUID 类型（SQL Server 模式的 datetime2 格式不同，不在此列）
-        "varcharbyte" | "bpcharbyte" | "nchar" | "nvarchar" => Some(Type::TEXT),
+        "varcharbyte" | "bpcharbyte" | "nchar" | "nvarchar" | "datext" | "dantext" => Some(Type::TEXT),
         "binary" | "varbinary" => Some(Type::BYTEA),
         // SQL Server 模式的 uniqueidentifier 取值的类型名是 uuid（另一个 OID）
         "uniqueidentifier" | "uuid" => Some(Type::UUID),
@@ -602,6 +647,29 @@ mod tests {
         let types =
             SpecialTypes::from_rows([(7, "sqlserver_bit_send".to_string()), (8, "other_send".to_string())]);
         assert_eq!((types.kind(7), types.kind(8)), (Some(SpecialKind::Bit), None));
+    }
+
+    #[test]
+    fn sqlserver_v9r4_sys_types() {
+        let types = SpecialTypes::from_rows([
+            (5063, "sqlserver_int4_send".to_string()),
+            (7950, "sqlserver_smallmoney_send".to_string()),
+            (6071, "float_send".to_string()),
+        ]);
+        let t = Type::TEXT;
+        let int = types.kind(5063).unwrap();
+        assert_eq!(decode_special(int, &t, &[0, 0, 0, 2]).unwrap(), Value::Int(2));
+        let mut out = BytesMut::new();
+        encode_special(int, &Value::Int(-7), &t, &mut out).unwrap();
+        assert_eq!(decode_special(int, &t, &out).unwrap(), Value::Int(-7));
+        // smallmoney 1.5 是 15000
+        let sm = types.kind(7950).unwrap();
+        assert_eq!(decode_special(sm, &t, &[0, 0, 0x3a, 0x98]).unwrap(), Value::Decimal("1.5000".into()));
+        let mut out = BytesMut::new();
+        encode_special(sm, &Value::Decimal("-2.25".into()), &t, &mut out).unwrap();
+        assert_eq!(out.as_ref(), &(-22500i32).to_be_bytes());
+        let f = types.kind(6071).unwrap();
+        assert_eq!(decode_special(f, &t, &1.5f64.to_be_bytes()).unwrap(), Value::Float(1.5));
     }
 
     /// 按 PG numeric 二进制格式拼字节：ndigits, weight, sign, dscale, digits...

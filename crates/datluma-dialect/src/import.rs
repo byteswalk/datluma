@@ -176,9 +176,9 @@ impl Binder<'_> {
         if self.dialect.family() != Family::Postgres || matches!(v, Value::Null) {
             return;
         }
-        // pg_catalog.numeric：人大金仓的 MySQL、SQL Server 模式把 numeric 当 DECIMAL(10,0)
-        if matches!(v, Value::Decimal(_)) {
-            self.sql.push_str("::text::pg_catalog.numeric");
+        // 精确小数的转换见 `decimal_param_cast`
+        if let Value::Decimal(d) = v {
+            self.sql.push_str(&self.dialect.decimal_param_cast(d));
         } else if matches!(col.data_type.logical, LogicalType::Interval | LogicalType::Other) {
             self.sql.push_str("::text::");
             self.sql.push_str(&col.data_type.native);

@@ -288,9 +288,12 @@ impl Dialect {
                     Variant::MySql => v < 50706,
                     _ => false,
                 }),
-            // MySQL 8.0 起才有角色；GBase 8a 的权限体系同 MySQL 5.x，没有角色
+            // MySQL 8.0 起才有角色；GBase 8a 的权限体系同 MySQL 5.x，没有角色；
+            // OceanBase MySQL 模式 4.2.3、4.3.1 起才有
             roles: !(matches!(self.variant(), Variant::MySql | Variant::Gbase8a)
-                && self.version().is_some_and(|v| v < 80000)),
+                && self.version().is_some_and(|v| v < 80000))
+                && !(self.variant() == Variant::OceanBase
+                    && self.product_version().is_some_and(|v| v < 40203 || (40300..40301).contains(&v))),
             role_password: gauss,
             host: family == Family::MySql,
             drop_cascade: matches!(family, Family::Postgres | Family::Oracle | Family::Dameng),
@@ -1175,6 +1178,14 @@ mod tests {
         assert!(Dialect::new(Variant::MySql).with_version(Some(80044)).privilege_caps().roles);
         // TiDB 报 8.0.11，有角色
         assert!(Dialect::new(Variant::TiDb).with_version(Some(80011)).privilege_caps().roles);
+        let ob = |v: &str| {
+            let info = datluma_driver::ServerInfo { product: "MySQL".into(), version: v.into() };
+            Dialect::detect(datluma_driver::DriverId::Mysql, &info).privilege_caps().roles
+        };
+        assert!(!ob("5.7.25-OceanBase_CE-v4.2.1.10"));
+        assert!(ob("5.7.25-OceanBase_CE-v4.2.5.1"));
+        assert!(!ob("5.7.25-OceanBase_CE-v4.3.0.1"));
+        assert!(ob("5.7.25-OceanBase_CE-v4.4.2.1"));
     }
 
     #[test]

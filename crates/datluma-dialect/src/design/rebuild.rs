@@ -443,8 +443,9 @@ impl Dialect {
         // 8. 自增接续、授权、重新编译视图
         for c in draft.columns.iter().filter(|c| c.auto_increment && old_of(&c.name).is_some()) {
             match self.family() {
+                // 先转文本：人大金仓 V9R4 的 SQL Server 模式里 int 是自己的类型，不能直接转 int8
                 Family::Postgres => sql(format!(
-                    "SELECT pg_catalog.setval({}, COALESCE(MAX({col}), 0) + 1, false) FROM {q}",
+                    "SELECT pg_catalog.setval({}, (COALESCE(MAX({col}), 0) + 1)::pg_catalog.text::pg_catalog.int8, false) FROM {q}",
                     self.serial_sequence_expr(&q, &c.name)?,
                     col = self.ident(&c.name)
                 )),
@@ -723,7 +724,9 @@ mod tests {
         let mut orig = table(["BIGINT", "VARCHAR(20)", "DECIMAL(10,2)"]);
         orig.distribution = Some("DISTRIBUTED BY HASH(`id`)(g1,g2)".into());
         let (draft, renames) = moved(&orig, "VARCHAR(50)");
-        let out = Dialect::new(Variant::GoldenDb).rebuild("shop", &orig, &draft, &renames, &ctx("shop", "")).unwrap();
+        let out = Dialect::new(Variant::GoldenDb)
+            .rebuild("shop", &orig, &draft, &renames, &ctx("shop", ""))
+            .unwrap();
         let RebuildOutcome::Script(r) = &out else { panic!("{out:?}") };
         let RebuildStep::Sql { sql } = &r.steps[0] else { panic!("{r:?}") };
         assert!(sql.ends_with("COLLATE = utf8mb4_0900_ai_ci DISTRIBUTED BY HASH(`id`)(g1,g2)"), "{sql}");

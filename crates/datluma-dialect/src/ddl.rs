@@ -248,7 +248,9 @@ impl Dialect {
         if let Some(p) = &t.partition {
             out += &format!(" PARTITION BY {p}");
         }
-        if let Some(d) = dist.filter(|_| matches!(self.variant(), crate::Variant::Gbase8a | crate::Variant::GoldenDb)) {
+        if let Some(d) =
+            dist.filter(|_| matches!(self.variant(), crate::Variant::Gbase8a | crate::Variant::GoldenDb))
+        {
             out += &format!(" {d}");
         }
         out + ";\n"
@@ -730,9 +732,14 @@ EXEC sys.sp_addextendedproperty N'MS_Description', N'名称', N'SCHEMA', N'dbo',
             goldendb_distribution(ddl).as_deref(),
             Some("DISTRIBUTED BY range(`id`)(g1 values less than(100), g2 values less than maxvalue)")
         );
-        assert_eq!(goldendb_distribution("CREATE TABLE `t` (
+        assert_eq!(
+            goldendb_distribution(
+                "CREATE TABLE `t` (
   `id` int
-) ENGINE=InnoDB"), None);
+) ENGINE=InnoDB"
+            ),
+            None
+        );
     }
 
     #[test]

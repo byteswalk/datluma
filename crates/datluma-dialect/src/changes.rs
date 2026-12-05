@@ -101,10 +101,10 @@ impl<'a> Builder<'a> {
         }
         self.params.push(v.clone());
         self.sql.push_str(&self.dialect.placeholder(self.params.len()));
-        // PG 驱动不能直接绑定 NUMERIC 参数：精确小数按文本传，由数据库转换（整数列也接受 numeric 的赋值和比较）。
-        // 写 pg_catalog.numeric：人大金仓的 MySQL、SQL Server 模式把 numeric 当 DECIMAL(10,0)，会截掉小数
-        if self.dialect.family() == Family::Postgres && matches!(v, Value::Decimal(_)) {
-            self.sql.push_str("::text::pg_catalog.numeric");
+        // PG 驱动不能直接绑定 NUMERIC 参数：精确小数按文本传，由数据库转换（整数列也接受 numeric 的赋值和比较），
+        // 写法见 `decimal_param_cast`
+        if let Value::Decimal(d) = v {
+            self.sql.push_str(&self.dialect.decimal_param_cast(d));
         }
         self.preview.push_str(&self.dialect.literal(v)?);
         Ok(())

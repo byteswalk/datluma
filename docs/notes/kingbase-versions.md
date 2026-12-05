@@ -1,4 +1,4 @@
-# 人大金仓 V8R6、V9R1C10
+# 人大金仓 V8R6、V9R1C10、V9R3C18、V9R4C19
 
 覆盖计划（`docs/superpowers/specs/2026-11-02-db-coverage-plan.md`）的第二项。原来只测过 V9R2C16（Oracle、PG 两种模式）。
 
@@ -51,6 +51,28 @@ VM .106 上的 Docker 容器，镜像是金仓官网的 Docker 包（只含数�
 | `confkey[k.pos]`、`int2[]` | 可用 | 方括号是标识符引号 | 按序号取的子查询、`pg_catalog._int2` |
 | `BEGIN` | 可用 | 语法错误 | `START TRANSACTION` |
 
+## V9R3C18 MySQL 兼容版、V9R4C19 SQL Server 兼容版
+
+2026-12-04 用官方 Docker 包在 106 上装了这两个版本（容器 `kb93mysql` 54353、`kb94sqlserver` 54364）。镜像第一次启动前要把授权文件拷到 `/home/kingbase/install/kingbase/bin/license.dat`；MySQL、SQL Server 模式强制大小写不敏感；SQL Server 模式下建库要连 `master` 库执行。
+
+V9R3C18 和 V9R1C10 的 MySQL 模式差别很小，只有一处：没加限定的 `now()` 换成了 MySQL 的语义，`now() - 时间戳` 得到数字。运维查询改写 `pg_catalog.now()`。
+
+V9R4C19 的 SQL Server 模式改动大，`sys` 下另有一套同名类型：
+
+| 现象 | 处理 |
+|---|---|
+| `int`、`smallint`、`bigint`、`numeric`、`float`、`real`、`text`、`ntext`、`image`、`smallmoney` 等都是 `sys` 下自己的类型（另一个 OID） | 驱动按发送函数名认出它们：除 `smallmoney`（4 字节整数，4 位小数）外二进制格式都和对应的 PG 类型相同 |
+| `text` 解析成 `sys.text`，`::text` 的结果驱动读不出字符串 | 驱动里查类型的语句写 `pg_catalog.text` |
+| `format_type` 对 `text`、`ntext` 显示 `sys.text`、`sys.ntext` | 类型映射去掉 `sys.` 前缀 |
+| `::int`、`::bigint` 转成 `sys` 的类型，`int8 → int`、`float4 → bigint`、`int → int8` 都不能转 | 模板写 `pg_catalog.int4`、`pg_catalog.int8`；`setval` 的值先转文本再转 `pg_catalog.int8` |
+| `ROUND(x)` 必须给 2～3 个参数 | 写 `pg_catalog.round` |
+| `pg_catalog.numeric` 不能赋给它的 `numeric` 列，不带精度的 `numeric` 是整数 | SQL Server 模式下精确小数参数按值的小数位写 `numeric(38, 小数位)`（`Dialect::decimal_param_cast`） |
+| UNION 里不带类型的 `NULL` 当成 `int` | 权限查询里的 `NULL` 写明 `pg_catalog.text` |
+| `repeat()` 等返回 `pg_catalog.text` 的函数，结果写不进它的 `text` 列 | 只影响测试数据，改写字面量 |
+| 默认模式是 `dbo`，不让在 `public` 里建表 | 测试用 `DATLUMA_TEST_KINGBASE_PG_SCHEMA=dbo` 指定模式 |
+| 改列、删表时依赖的视图先失效（查不到依赖），下次查询时自动重新编译 | 不用处理；重建前若视图有效仍按 PG 拒绝 |
+| 没有 `pg_stat_statements` | 慢 SQL 查询失败，和其他金仓测试库一样列为已知 |
+
 ## 改了什么（其他）
 
 - 保留字补上 V8R6 的 `AUTO_INCREMENT`、`CONNECT_BY_ISCYCLE`、`CONNECT_BY_ISLEAF`、`NVL`、`NVL2`、`SYS_CONNECT_BY_PATH`、`UROWID`，MySQL 模式的 `BEGIN`、`UNIX_TIMESTAMP`。
@@ -60,3 +82,4 @@ VM .106 上的 Docker 容器，镜像是金仓官网的 Docker 包（只含数�
 - V8R6、V9R1C10 的 oracle、pg 模式：工作区全量通过，包括和 PostgreSQL、达梦之间的双向迁移。
 - V9R1C10 的 mysql、sqlserver 模式：按 pg 模式那一组测试全量通过（sqlserver 模式下 PG 写的数据类型表、数组、GIN 索引、生成列不建；驱动一致性测试另有一组），另测了从 PostgreSQL、达梦迁入。
 - 回归：PostgreSQL 18、openGauss 7.0、MySQL 8.0、达梦全量通过。
+- 2026-12-04 V9R3C18 MySQL 模式、V9R4C19 SQL Server 模式：`live`、`privilege_live`、和 PostgreSQL、达梦之间的双向迁移全过。回归：V8R6 两个库、V9R1C10 四种模式、PostgreSQL 10、11、18、openGauss 7.0、达梦全量通过。

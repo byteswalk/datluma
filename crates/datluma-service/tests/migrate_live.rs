@@ -103,7 +103,9 @@ async fn setup_urls(
         let schema = match driver {
             DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
             DriverId::Mysql => params.database.clone().unwrap(),
-            DriverId::Postgres => "public".to_string(),
+            // 人大金仓 V9R4 的 SQL Server 模式不让在 public 里建表，测试库用 `<前缀>_SCHEMA` 指定模式
+            DriverId::Postgres => std::env::var(format!("{}SCHEMA", env.trim_end_matches("URL")))
+                .unwrap_or_else(|_| "public".to_string()),
             // OceanBase 的用户名带 `@租户`
             DriverId::Oracle | DriverId::Dameng => {
                 params.user.split('@').next().unwrap_or_default().to_uppercase()
@@ -412,10 +414,12 @@ fn source_ddl(end: &End, p: &str) -> Vec<String> {
             format!(
                 "INSERT INTO {p}_ord (id, cust_id, qty, status) VALUES (1, 1, 2, 'paid'), (2, 3, 1, 'new')"
             ),
+            // 3000 个 y 直接写成字面量：人大金仓 V9R4 的 SQL Server 模式里 repeat() 返回的 pg_catalog.text 转不成它的 text
             format!(
-                "INSERT INTO {p}_types VALUES (1, '中文 abc', repeat('y', 3000), 1234.5, 0.25, true, DATE '2026-01-02', \
+                "INSERT INTO {p}_types VALUES (1, '中文 abc', '{}', 1234.5, 0.25, true, DATE '2026-01-02', \
                  TIMESTAMP '2026-01-02 03:04:05.678', '\\x0102ff'::bytea), (2, 'x''q', 'z', -0.01, NULL, false, NULL, NULL, NULL), \
-                 (3, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)"
+                 (3, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)",
+                "y".repeat(3000)
             ),
         ],
         DriverId::Oracle | DriverId::Dameng => {

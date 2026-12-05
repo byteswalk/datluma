@@ -6,14 +6,15 @@
 -- name.zh-CN: 锁等待
 -- name.en: Lock Waits
 -- category: lock
-SELECT w.SESSION_ID AS waiting_pid, LEFT(wp.INFO, 200) AS waiting_sql,
-       h.SESSION_ID AS blocking_pid, LEFT(hp.INFO, 200) AS blocking_sql,
+-- 会话按事务号从进程列表找：GV$OB_LOCKS 的 SESSION_ID 列 4.2 还没有
+SELECT wp.ID AS waiting_pid, LEFT(wp.INFO, 200) AS waiting_sql,
+       hp.ID AS blocking_pid, LEFT(hp.INFO, 200) AS blocking_sql,
        w.TYPE AS lock_type, w.CTIME AS wait_seconds,
-       CONCAT('KILL ', h.SESSION_ID) AS kill_sql
+       CONCAT('KILL ', hp.ID) AS kill_sql
 FROM oceanbase.GV$OB_LOCKS w
 LEFT JOIN oceanbase.GV$OB_LOCKS h ON h.TRANS_ID = w.ID1 AND h.BLOCK = 0
-LEFT JOIN oceanbase.GV$OB_PROCESSLIST wp ON wp.ID = w.SESSION_ID
-LEFT JOIN oceanbase.GV$OB_PROCESSLIST hp ON hp.ID = h.SESSION_ID
+LEFT JOIN oceanbase.GV$OB_PROCESSLIST wp ON wp.TRANS_ID = w.TRANS_ID
+LEFT JOIN oceanbase.GV$OB_PROCESSLIST hp ON hp.TRANS_ID = h.TRANS_ID
 WHERE w.BLOCK = 1
 ORDER BY w.CTIME DESC
 

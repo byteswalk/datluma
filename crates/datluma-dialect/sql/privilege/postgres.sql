@@ -32,13 +32,14 @@ FROM pg_catalog.pg_auth_members m
 JOIN pg_catalog.pg_roles u ON u.oid = m.member
 
 -- [grants_of]
+-- UNION 里的 NULL 写明类型：人大金仓 V9R4 的 SQL Server 模式把不带类型的 NULL 当 int，和 name 列对不上。
 SELECT g.grantee, g.grant_scope, g.db_name, g.schema_name, g.object_kind, g.object_name, g.column_name,
        g.privilege, 'grant' AS effect, g.grantable, g.grantor
 FROM (
   SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(a.grantee) END AS grantee,
-         'object' AS grant_scope, NULL AS db_name, n.nspname AS schema_name,
+         'object' AS grant_scope, NULL::pg_catalog.text AS db_name, n.nspname AS schema_name,
          CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'materialized_view' WHEN 'S' THEN 'sequence' ELSE 'table' END AS object_kind,
-         c.relname AS object_name, NULL AS column_name, a.privilege_type AS privilege, a.is_grantable AS grantable,
+         c.relname AS object_name, NULL::pg_catalog.text AS column_name, a.privilege_type AS privilege, a.is_grantable AS grantable,
          pg_catalog.pg_get_userbyid(a.grantor) AS grantor
   FROM pg_catalog.pg_class c
   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -47,7 +48,7 @@ FROM (
     AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg!_toast%' ESCAPE '!'
   UNION ALL
   SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(a.grantee) END,
-         'column', NULL, n.nspname, 'table', c.relname, t.attname, a.privilege_type, a.is_grantable,
+         'column', NULL::pg_catalog.text, n.nspname, 'table', c.relname, t.attname, a.privilege_type, a.is_grantable,
          pg_catalog.pg_get_userbyid(a.grantor)
   FROM pg_catalog.pg_attribute t
   JOIN pg_catalog.pg_class c ON c.oid = t.attrelid
@@ -57,14 +58,14 @@ FROM (
     AND n.nspname NOT IN ('pg_catalog', 'information_schema')
   UNION ALL
   SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(a.grantee) END,
-         'schema', NULL, n.nspname, NULL, NULL, NULL, a.privilege_type, a.is_grantable,
+         'schema', NULL::pg_catalog.text, n.nspname, NULL::pg_catalog.text, NULL::pg_catalog.text, NULL::pg_catalog.text, a.privilege_type, a.is_grantable,
          pg_catalog.pg_get_userbyid(a.grantor)
   FROM pg_catalog.pg_namespace n
   CROSS JOIN LATERAL pg_catalog.aclexplode(n.nspacl) a
   WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg!_toast%' ESCAPE '!'
   UNION ALL
   SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(a.grantee) END,
-         'database', d.datname, NULL, NULL, NULL, NULL, a.privilege_type, a.is_grantable,
+         'database', d.datname, NULL::pg_catalog.text, NULL::pg_catalog.text, NULL::pg_catalog.text, NULL::pg_catalog.text, a.privilege_type, a.is_grantable,
          pg_catalog.pg_get_userbyid(a.grantor)
   FROM pg_catalog.pg_database d
   CROSS JOIN LATERAL pg_catalog.aclexplode(d.datacl) a

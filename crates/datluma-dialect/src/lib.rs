@@ -49,12 +49,15 @@ pub struct Dialect {
     compat: Compat,
     /// 数据库报告的出错位置按字节而不是字符计：openGauss 5.0 及以前。
     byte_positions: bool,
+    /// TiDB、OceanBase 自己的产品版本（编码同 `version`）。`version` 是它们报告的 MySQL 版本
+    /// （8.0.11、5.7.25），模板按它走 MySQL 分支。
+    product_version: Option<u32>,
 }
 
 impl Dialect {
     /// 版本未知的方言：元数据模板按最新版本渲染。
     pub fn new(variant: Variant) -> Self {
-        Self { variant, version: None, compat: Compat::Native, byte_positions: false }
+        Self { variant, version: None, compat: Compat::Native, byte_positions: false, product_version: None }
     }
 
     pub fn with_version(self, version: Option<u32>) -> Self {
@@ -81,7 +84,19 @@ impl Dialect {
         // 版本号之后会换成所基于的 PG 版本（9.2.4），产品版本只在这里看得到
         let byte_positions =
             d.variant == Variant::OpenGauss && opengauss_major(&info.version).is_some_and(|m| m < 6);
-        Self { byte_positions, ..d }
+        // `8.0.11-TiDB-v7.5.6`、`5.7.25-OceanBase_CE-v4.2.1.10`：产品版本在 `TiDB-v`、`OceanBase…-v` 之后
+        let product_version = match d.variant {
+            Variant::TiDb | Variant::OceanBase => {
+                let v = &info.version;
+                ["TiDB-v", "OceanBase"]
+                    .iter()
+                    .find_map(|m| v.find(m))
+                    .and_then(|i| v[i..].find("-v").map(|j| i + j + 2))
+                    .and_then(|k| parse_version(&v[k..]))
+            }
+            _ => None,
+        };
+        Self { byte_positions, product_version, ..d }
     }
 
     /// 出错位置是否按字节计（其余按字符计，都从 1 开始）。
@@ -152,6 +167,11 @@ impl Dialect {
         self.version
     }
 
+    /// TiDB、OceanBase 自己的产品版本；其他库为 None。
+    pub fn product_version(&self) -> Option<u32> {
+        self.product_version
+    }
+
     pub fn variant(&self) -> Variant {
         self.variant
     }
@@ -194,6 +214,26 @@ impl Dialect {
 
     pub fn placeholder(&self, index: usize) -> String {
         ident::placeholder(self.family(), index)
+    }
+
+    /// PG 系参数里的精确小数按文本传、由数据库转换，这是接在占位符后的转换；不是 PG 系返回空串。
+    /// 一般写 `pg_catalog.numeric`：人大金仓的 MySQL、SQL Server 模式把不带精度的 numeric 当整数。
+    /// 人大金仓 V9R4 起 SQL Server 模式的 numeric 是自己的类型，不接受 `pg_catalog.numeric` 的赋值，
+    /// SQL Server 模式按值本身的小数位写 `numeric(38, 小数位)`。
+    pub fn decimal_param_cast(&self, text: &str) -> String {
+        if self.family() != Family::Postgres {
+            return String::new();
+        }
+        if self.compat == Compat::SqlServer {
+            let digits = text.trim().trim_start_matches(['-', '+']);
+            let (int, frac) = digits.split_once('.').unwrap_or((digits, ""));
+            let numeric = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+            let (ok, int) = (numeric(int) && numeric(frac), int.trim_start_matches('0').len());
+            if ok && int + frac.len() <= 38 {
+                return format!("::text::numeric(38, {})", frac.len().min(38 - int));
+            }
+        }
+        "::text::pg_catalog.numeric".to_string()
     }
 
     pub fn literal(&self, value: &Value) -> Result<String> {
@@ -283,11 +323,18 @@ impl Dialect {
         !self.lacks_meta(key) && meta::sections(self.variant).contains_key(key.as_str())
     }
 
-    /// 模板里有、但这个版本的服务器没有的元数据：SQL Server 2012 起才有序列。
+    /// 模板里有、但这个版本的服务器没有的元数据：SQL Server 2012 起才有序列；TiDB 8.0 以前没有
+    /// `TIDB_CHECK_CONSTRAINTS`（7.5 的 information_schema 里没有任何 CHECK 视图，约束开关默认也是关的）。
     fn lacks_meta(&self, key: MetaKey) -> bool {
-        key == MetaKey::Sequences
-            && self.family() == Family::SqlServer
-            && self.version.is_some_and(|v| v < 110000)
+        match key {
+            MetaKey::Sequences => {
+                self.family() == Family::SqlServer && self.version.is_some_and(|v| v < 110000)
+            }
+            MetaKey::Checks => {
+                self.variant == Variant::TiDb && self.product_version.is_some_and(|v| v < 80000)
+            }
+            _ => false,
+        }
     }
 
     /// PG 系取列的自增序列的表达式。GaussDB 的 IDENTITY 列 `pg_get_serial_sequence` 取不到（返回 NULL），
@@ -633,6 +680,38 @@ mod tests {
         assert!(Dialect::new(Variant::SqlServer).with_version(Some(110000)).has_meta(MetaKey::Sequences));
         let d2012 = Dialect::new(Variant::SqlServer).with_version(Some(110000));
         assert!(d2012.paginate(sql, 0, 5).ends_with("FETCH NEXT 5 ROWS ONLY"));
+    }
+
+    #[test]
+    fn tidb_before_8_has_no_check_constraint_view() {
+        let detect = |v: &str| {
+            Dialect::detect(DriverId::Mysql, &ServerInfo { product: "MySQL".into(), version: v.into() })
+        };
+        let old = detect("8.0.11-TiDB-v7.5.6");
+        assert_eq!(old.variant(), Variant::TiDb);
+        assert!(!old.has_meta(MetaKey::Checks));
+        assert!(old.meta_query(MetaKey::Checks, &MetaArgs::default()).unwrap().is_none());
+        // 其余模板仍按它报告的 MySQL 8.0.11 走
+        assert_eq!(old.version(), Some(80011));
+        assert!(detect("8.0.11-TiDB-v8.5.8").has_meta(MetaKey::Checks));
+        assert!(Dialect::new(Variant::TiDb).has_meta(MetaKey::Checks));
+        let ob = detect("5.7.25-OceanBase_CE-v4.2.1.10");
+        assert_eq!((ob.variant(), ob.product_version()), (Variant::OceanBase, Some(40201)));
+        assert_eq!(detect("8.0.11-TiDB-v7.5.6").product_version(), Some(70506));
+    }
+
+    #[test]
+    fn decimal_param_cast_keeps_scale_in_sqlserver_mode() {
+        let pg = Dialect::new(Variant::Kingbase);
+        assert_eq!(pg.decimal_param_cast("12.345"), "::text::pg_catalog.numeric");
+        let ss = Dialect::new(Variant::Kingbase).with_compat(Compat::SqlServer);
+        assert_eq!(ss.compat(), Compat::SqlServer);
+        assert_eq!(ss.decimal_param_cast("-12.345"), "::text::numeric(38, 3)");
+        assert_eq!(ss.decimal_param_cast("007"), "::text::numeric(38, 0)");
+        // 超过 38 位、NaN 退回 pg_catalog.numeric
+        assert_eq!(ss.decimal_param_cast(&"9".repeat(39)), "::text::pg_catalog.numeric");
+        assert_eq!(ss.decimal_param_cast("NaN"), "::text::pg_catalog.numeric");
+        assert_eq!(Dialect::new(Variant::MySql).decimal_param_cast("1.5"), "");
     }
 
     #[test]

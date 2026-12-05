@@ -239,7 +239,12 @@ impl Dialect {
         match sections(self.variant()).get(section.name(tier)) {
             None => Ok(None),
             Some(t) => {
-                let version = self.version().unwrap_or(u32::MAX);
+                // OceanBase 报告的 MySQL 版本（5.7.25）各版一样，权限模板按它自己的产品版本分支
+                let version = match self.variant() {
+                    Variant::OceanBase => self.product_version(),
+                    _ => self.version(),
+                }
+                .unwrap_or(u32::MAX);
                 render(section.key(), t, self.family(), version, self.oracle_mode(), args).map(Some)
             }
         }

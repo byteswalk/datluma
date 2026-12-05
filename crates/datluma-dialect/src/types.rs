@@ -157,7 +157,8 @@ pub fn logical_type(family: Family, native: &str) -> LogicalType {
             "JSON" => L::Json,
             _ => L::Other,
         },
-        Family::Postgres | Family::Jdbc => match n {
+        // 人大金仓 V9R4 的 SQL Server 模式里 text、ntext 与 pg_catalog 的同名，format_type 带 sys. 前缀
+        Family::Postgres | Family::Jdbc => match n.strip_prefix("SYS.").unwrap_or(n) {
             "BOOLEAN" | "BOOL" => L::Bool,
             // 只有 bit(1) 当布尔，其余位串（bit(n)、bit varying）没有对应逻辑类型
             "BIT" if matches!(len, None | Some(1)) => L::Bool,
@@ -193,6 +194,9 @@ pub fn logical_type(family: Family, native: &str) -> LogicalType {
             // SQL Server 模式：tinyint 是 0–255（MySQL 模式是 -128–127），按 16 位整数都放得下
             "TINYINT" => L::Int { bits: 16 },
             "MONEY" => L::Decimal { precision: Some(19), scale: Some(4) },
+            "SMALLMONEY" => L::Decimal { precision: Some(10), scale: Some(4) },
+            "NTEXT" => L::Text,
+            "IMAGE" => L::Blob,
             "ROWVERSION" => L::Binary { len: Some(8) },
             "XML" => L::Text,
             _ => L::Other,
@@ -1300,6 +1304,16 @@ mod tests {
             assert_eq!(native_type(*to, &logical), *expected, "{from:?} {native} -> {to:?}");
         }
         assert_eq!(native_type(Family::MySql, &L::Char { len: Some(500) }), "VARCHAR(500)");
+    }
+
+    #[test]
+    fn kingbase_v9r4_sys_types() {
+        let f = Family::Postgres;
+        assert_eq!(logical_type(f, "sys.text"), L::Text);
+        assert_eq!(logical_type(f, "sys.ntext"), L::Text);
+        assert_eq!(logical_type(f, "image"), L::Blob);
+        assert_eq!(logical_type(f, "smallmoney"), dec(Some(10), Some(4)));
+        assert_eq!(logical_type(f, "int"), L::Int { bits: 32 });
     }
 
     #[test]

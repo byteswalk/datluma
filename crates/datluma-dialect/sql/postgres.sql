@@ -103,7 +103,7 @@ ORDER BY p.proname, 2
 -- No comparisons with '' anywhere: in the Oracle compatibility mode of KingbaseES / openGauss '' is NULL.
 SELECT c.relname AS table_name,
        a.attname AS name,
-       (ROW_NUMBER() OVER (PARTITION BY c.oid ORDER BY a.attnum))::int AS ordinal,
+       (ROW_NUMBER() OVER (PARTITION BY c.oid ORDER BY a.attnum))::pg_catalog.int4 AS ordinal,
        pg_catalog.format_type(a.atttypid, a.atttypmod) AS type_text,
        NOT a.attnotnull AS nullable,
 {% if version >= 120000 %}
@@ -142,7 +142,7 @@ SELECT c.relname AS table_name,
        con.conname AS constraint_name,
        CASE con.contype WHEN 'p' THEN 'P' WHEN 'u' THEN 'U' ELSE 'F' END AS constraint_type,
        a.attname AS column_name,
-       k.pos::int AS position,
+       k.pos::pg_catalog.int4 AS position,
        CASE WHEN con.contype = 'f' THEN rn.nspname END AS ref_schema,
        CASE WHEN con.contype = 'f' THEN rc.relname END AS ref_table,
        ra.attname AS ref_column,
@@ -196,8 +196,8 @@ SELECT c.relname AS table_name,
        ic.relname AS index_name,
        i.indisunique AS is_unique,
        UPPER(am.amname) AS method,
-       CASE WHEN k.attnum = 0 THEN pg_catalog.pg_get_indexdef(i.indexrelid, k.pos::int, true) ELSE a.attname END AS column_expr,
-       k.pos::int AS position,
+       CASE WHEN k.attnum = 0 THEN pg_catalog.pg_get_indexdef(i.indexrelid, k.pos::pg_catalog.int4, true) ELSE a.attname END AS column_expr,
+       k.pos::pg_catalog.int4 AS position,
        ((SELECT o.v FROM pg_catalog.unnest(CAST(i.indoption AS pg_catalog._int2)) WITH ORDINALITY AS o(v, p)
          WHERE o.p = k.pos) & 1) = 1 AS descending
 FROM pg_catalog.pg_index i
@@ -256,7 +256,7 @@ WHERE n.nspname = {{ bind("schema") }}
 -- [routine_source]
 -- One row per overload (line = 1..n, ordered by argument signature); each text is a full CREATE OR REPLACE
 -- followed by an empty line, so the assembler's concatenation yields blank-line-separated overloads.
-SELECT (ROW_NUMBER() OVER (ORDER BY pg_catalog.pg_get_function_identity_arguments(p.oid), p.oid))::int AS line,
+SELECT (ROW_NUMBER() OVER (ORDER BY pg_catalog.pg_get_function_identity_arguments(p.oid), p.oid))::pg_catalog.int4 AS line,
        pg_catalog.pg_get_functiondef(p.oid) || E'\n' AS text
 FROM pg_catalog.pg_proc p
 JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
@@ -283,7 +283,7 @@ SELECT n.nspname AS table_schema,
        c.relname AS table_name,
        con.conname AS constraint_name,
        a.attname AS column_name,
-       k.pos::int AS position,
+       k.pos::pg_catalog.int4 AS position,
        ra.attname AS ref_column,
        CASE con.confdeltype WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL' WHEN 'd' THEN 'SET DEFAULT'
                          WHEN 'r' THEN 'RESTRICT' ELSE 'NO ACTION' END AS on_delete,
@@ -340,7 +340,7 @@ ORDER BY 1, 2
 SELECT c.relname AS name,
        NULL::text AS engine,
        NULL::text AS "charset",
-       c.reltuples::bigint AS row_count
+       c.reltuples::pg_catalog.int8 AS row_count
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = {{ bind("schema") }}
@@ -353,7 +353,7 @@ SELECT NULL::text AS engine,
        NULL::text AS "charset",
        NULL::text AS "collation",
        ts.spcname AS tablespace,
-       c.reltuples::bigint AS row_count
+       c.reltuples::pg_catalog.int8 AS row_count
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 LEFT JOIN pg_catalog.pg_tablespace ts ON ts.oid = c.reltablespace

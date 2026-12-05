@@ -474,6 +474,11 @@ async fn flow(env: &str, fx: Fixture) {
             let schema = params.user.split('@').next().unwrap_or_default().to_uppercase();
             Fixture { schema: Box::leak(schema.into_boxed_str()), ..fx }
         }
+        // 人大金仓 V9R4 的 SQL Server 模式不让在 public 里建表，测试库用 `<前缀>_SCHEMA` 指定模式
+        DriverId::Postgres => match std::env::var(format!("{}SCHEMA", env.trim_end_matches("URL"))) {
+            Ok(schema) => Fixture { schema: Box::leak(schema.into_boxed_str()), ..fx },
+            Err(_) => fx,
+        },
         _ => fx,
     };
     let dir = tempfile::tempdir().unwrap();

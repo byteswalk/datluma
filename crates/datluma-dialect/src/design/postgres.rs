@@ -140,7 +140,7 @@ impl Dialect {
                 };
                 out.push(format!("CREATE SEQUENCE {seq} OWNED BY {q}.{col}"));
                 out.push(format!(
-                    "SELECT pg_catalog.setval({}, COALESCE(MAX({col}), 0) + 1, false) FROM {q}",
+                    "SELECT pg_catalog.setval({}, (COALESCE(MAX({col}), 0) + 1)::pg_catalog.text::pg_catalog.int8, false) FROM {q}",
                     self.text_literal(&seq)?
                 ));
                 out.push(alter(format!(

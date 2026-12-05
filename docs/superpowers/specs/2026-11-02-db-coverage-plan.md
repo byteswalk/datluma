@@ -7,13 +7,13 @@
 | 产品 | 模式 | 实测版本 |
 |---|---|---|
 | 达梦 | `COMPATIBLE_MODE` 0、2、3、4、7；大小写敏感和不敏感 | DM8 测试库 8.1.5.60；用户真实库 DM8 0x7000c（说明 `docs/notes/dameng-compat.md`） |
-| 人大金仓 | Oracle、PG、MySQL、SQL Server | V8R6；V9R1C10 四种模式；V9R2C16（说明 `docs/notes/kingbase-versions.md`） |
+| 人大金仓 | Oracle、PG、MySQL、SQL Server | V8R6；V9R1C10 四种模式；V9R2C16；V9R3C18 MySQL 兼容版；V9R4C19 SQL Server 兼容版（说明 `docs/notes/kingbase-versions.md`） |
 | openGauss | A、PG | 5.0.0、6.0.6、7.0.0 LTS（说明 `docs/notes/opengauss-lts.md`） |
 | GaussDB | A、PG | 混合云开发者版，内核 507.0（说明 `docs/notes/gaussdb.md`） |
-| OceanBase | MySQL | 社区版 4.4.2.1（测试库 2026-12-03 起在 Mac 上） |
+| OceanBase | MySQL | 社区版 4.2.1、4.4.2.1（测试库在 Mac 上） |
 | OceanBase | Oracle | 企业版试用 4.4.2.2 |
 | GoldenDB | Oracle、MySQL 租户 | V6.1.03.12SP5 |
-| TiDB | — | v8.5.8 |
+| TiDB | — | v7.5.6、v8.5.8 |
 | GBase 8s | — | V8.8_3.6.5 开发版 |
 | GBase 8c | A、PG | V6 S1.3.0B19（内核 openGauss 6.0.2，说明 `docs/notes/gbase-8a-8c.md`） |
 | GBase 8a | — | 9.5.3.28.12 FREE 单节点，第三层适配（同上） |
@@ -25,7 +25,7 @@
 
 2026-12-04 更新：MySQL、MariaDB、PostgreSQL、Oracle、SQL Server、金仓、openGauss 都测了现场常见的老版本，SQL Server 2008 R2 以后每个大版本都有测试库。其余国产库多数只测了一个版本。
 
-还没覆盖的：金仓 V9R3C18、V9R4C19 用 V9R1C10 的对应模式代替；GBase 8a/8c、GoldenDB 只测了单节点或集中式，分布键相关的建表、读回 DDL、迁移没测。
+还没覆盖的：GBase 8a/8c、GoldenDB 只测了单节点或集中式，分布键相关的建表、读回 DDL、迁移没测。
 
 ## 差异在哪里
 
@@ -51,7 +51,7 @@
 | V8R6 | 现场装得最多，必须测 |
 | V9R1C10 | 一个版本有 Oracle、MySQL、SQL Server、PG 四种兼容模式，有 Docker 包（x64、海光、飞腾、兆芯） |
 | V9R2C16 Oracle 兼容版 | 已测 |
-| V9R3C18 MySQL 兼容版、V9R4C19 SQL Server 兼容版 | 用 V9R1C10 的对应模式先覆盖，有差异再单独装 |
+| V9R3C18 MySQL 兼容版、V9R4C19 SQL Server 兼容版 | 2026-12-04 单独装了实测，V9R4 的 SQL Server 模式差异大，做了适配 |
 
 代码里金仓的兼容模式只有 Oracle 和原生（PG），要加 MySQL、SQL Server 两种：协议仍是 PG，标识符引用、类型名、分页、过程块语法跟着模式变。
 
@@ -87,6 +87,10 @@ MySQL 5.7.44、8.0.44 于 2026-11-04 验证，见 `docs/notes/mysql-versions.md`
 PostgreSQL 12.20、14.19 于 2026-11-05 验证，见 `docs/notes/postgres-versions.md`。
 
 2026-12-04 在 Mac 测试机（OrbStack）补测 PostgreSQL 10.21、11.16，MySQL 8.4.13，MariaDB 10.3.39、10.11.20，OceanBase CE 4.4.2.1：`live`、`privilege_live`、规范检查全过（fc4bf5c）。按版本降级的有：PG 10 没有 `indnkeyatts`（INCLUDE 列）；MariaDB 10.4 以前没有 `mysql.global_priv` 和账号锁定（MySQL 是 5.7.6 以前）；MariaDB 10.8 起才真正按降序建索引。
+
+2026-12-04 在 Mac 上补测 TiDB v7.5.6、OceanBase CE 4.2.1，`live`、`privilege_live`、规范检查全过。两者报的是兼容的 MySQL 版本号（TiDB 8.0.11、OB 5.7.25），方言另从版本串里取出产品自己的版本（`product_version`）。按产品版本降级的有：TiDB 8.0 以前没有检查约束视图，表明细里不读检查约束；TiDB 7.5 的 information_schema 权限视图是空的，库、表、列三级授权改读 `mysql.db`、`mysql.tables_priv`、`mysql.columns_priv`；OB 的 MySQL 模式 4.2.3、4.3.1 起才有角色，更早的版本只列用户；OB 4.2 的锁视图没有会话号，锁等待按事务号关联会话。
+
+2026-12-04 金仓 V9R3C18 MySQL 兼容版、V9R4C19 SQL Server 兼容版单独装了实测，`live`、`privilege_live`、迁移全过。V9R4 的 SQL Server 模式有一套自己的同名类型，改动见 `docs/notes/kingbase-versions.md`。
 
 ### SQL Server 老版本
 

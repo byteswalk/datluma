@@ -10,7 +10,7 @@
 -- category: session
 SELECT a.pid, a.usename AS user, a.client_addr::text AS host, a.datname AS db,
        a.application_name AS application, a.state,
-       ROUND(EXTRACT(EPOCH FROM now() - a.query_start)) AS seconds,
+       pg_catalog.round(EXTRACT(EPOCH FROM pg_catalog.now() - a.query_start)) AS seconds,
        LEFT(a.query, 200) AS current_sql,
        'SELECT pg_terminate_backend(' OPERATOR(pg_catalog.||) a.pid OPERATOR(pg_catalog.||) ')' AS kill_sql
 FROM pg_stat_activity a
@@ -22,7 +22,7 @@ ORDER BY a.query_start NULLS LAST
 -- name.en: Running Statements
 -- category: session
 SELECT a.pid, a.usename AS user, a.client_addr::text AS host, a.datname AS db,
-       ROUND(EXTRACT(EPOCH FROM now() - a.query_start)) AS seconds,
+       pg_catalog.round(EXTRACT(EPOCH FROM pg_catalog.now() - a.query_start)) AS seconds,
        a.wait_event_type, a.wait_event, LEFT(a.query, 500) AS current_sql,
        'SELECT pg_terminate_backend(' OPERATOR(pg_catalog.||) a.pid OPERATOR(pg_catalog.||) ')' AS kill_sql
 FROM pg_stat_activity a
@@ -35,7 +35,7 @@ ORDER BY a.query_start
 -- category: lock
 SELECT w.pid AS waiting_pid, LEFT(w.query, 200) AS waiting_sql,
        b.pid AS blocking_pid, LEFT(b.query, 200) AS blocking_sql,
-       ROUND(EXTRACT(EPOCH FROM now() - w.query_start)) AS wait_seconds,
+       pg_catalog.round(EXTRACT(EPOCH FROM pg_catalog.now() - w.query_start)) AS wait_seconds,
        'SELECT pg_terminate_backend(' OPERATOR(pg_catalog.||) b.pid OPERATOR(pg_catalog.||) ')' AS kill_sql
 FROM pg_stat_activity w
 CROSS JOIN LATERAL unnest(pg_blocking_pids(w.pid)) AS bp(pid)
@@ -47,7 +47,7 @@ ORDER BY wait_seconds DESC
 -- name.en: Database Sizes
 -- category: storage
 SELECT d.datname AS db, pg_size_pretty(pg_database_size(d.datname)) AS size,
-       ROUND(pg_database_size(d.datname) / 1048576.0, 2) AS size_mb
+       pg_catalog.round(pg_database_size(d.datname) / 1048576.0, 2) AS size_mb
 FROM pg_database d
 WHERE NOT d.datistemplate AND has_database_privilege(d.datname, 'CONNECT')
 ORDER BY pg_database_size(d.datname) DESC
@@ -56,10 +56,10 @@ ORDER BY pg_database_size(d.datname) DESC
 -- name.zh-CN: 占用最大的表
 -- name.en: Largest Tables
 -- category: storage
-SELECT n.nspname AS schema, c.relname AS table_name, c.reltuples::bigint AS est_rows,
-       ROUND(pg_table_size(c.oid) / 1048576.0, 2) AS data_mb,
-       ROUND(pg_indexes_size(c.oid) / 1048576.0, 2) AS index_mb,
-       ROUND(pg_total_relation_size(c.oid) / 1048576.0, 2) AS total_mb
+SELECT n.nspname AS schema, c.relname AS table_name, c.reltuples::pg_catalog.int8 AS est_rows,
+       pg_catalog.round(pg_table_size(c.oid) / 1048576.0, 2) AS data_mb,
+       pg_catalog.round(pg_indexes_size(c.oid) / 1048576.0, 2) AS index_mb,
+       pg_catalog.round(pg_total_relation_size(c.oid) / 1048576.0, 2) AS total_mb
 FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind IN ('r', 'p', 'm')
@@ -72,17 +72,17 @@ LIMIT 20
 -- name.en: Slow SQL
 -- category: sql
 SELECT LEFT(s.query, 300) AS sql_text, s.calls AS executions,
-       ROUND(t.mean_ms, 2) AS avg_ms, ROUND(t.max_ms, 2) AS max_ms, ROUND(t.total_ms, 2) AS total_ms,
+       pg_catalog.round(t.mean_ms, 2) AS avg_ms, pg_catalog.round(t.max_ms, 2) AS max_ms, pg_catalog.round(t.total_ms, 2) AS total_ms,
        s.rows
 FROM pg_stat_statements s
 CROSS JOIN LATERAL (SELECT pg_catalog.to_jsonb(s) AS j) x
 CROSS JOIN LATERAL (
   SELECT COALESCE(pg_catalog.jsonb_extract_path_text(x.j, 'mean_exec_time'),
-                  pg_catalog.jsonb_extract_path_text(x.j, 'mean_time'))::numeric AS mean_ms,
+                  pg_catalog.jsonb_extract_path_text(x.j, 'mean_time'))::pg_catalog.numeric AS mean_ms,
          COALESCE(pg_catalog.jsonb_extract_path_text(x.j, 'max_exec_time'),
-                  pg_catalog.jsonb_extract_path_text(x.j, 'max_time'))::numeric AS max_ms,
+                  pg_catalog.jsonb_extract_path_text(x.j, 'max_time'))::pg_catalog.numeric AS max_ms,
          COALESCE(pg_catalog.jsonb_extract_path_text(x.j, 'total_exec_time'),
-                  pg_catalog.jsonb_extract_path_text(x.j, 'total_time'))::numeric AS total_ms
+                  pg_catalog.jsonb_extract_path_text(x.j, 'total_time'))::pg_catalog.numeric AS total_ms
 ) t
 ORDER BY t.mean_ms DESC
 LIMIT 20

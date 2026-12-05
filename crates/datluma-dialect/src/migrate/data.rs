@@ -117,13 +117,11 @@ impl TableRead<'_> {
 }
 
 /// 占位符：PG 驱动不能直接绑定 NUMERIC 参数，精确小数按文本传、由数据库转换（与导入相同）。
-/// 写 pg_catalog.numeric：人大金仓的 MySQL、SQL Server 模式把 numeric 当 DECIMAL(10,0)。
+/// 转换的写法见 `Dialect::decimal_param_cast`。
 fn placeholder(d: &Dialect, n: usize, v: &Value) -> String {
-    let p = d.placeholder(n);
-    if d.family() == Family::Postgres && matches!(v, Value::Decimal(_)) {
-        format!("{p}::text::pg_catalog.numeric")
-    } else {
-        p
+    match v {
+        Value::Decimal(t) => d.placeholder(n) + &d.decimal_param_cast(t),
+        _ => d.placeholder(n),
     }
 }
 
@@ -168,8 +166,9 @@ pub fn identity_reset_sql(d: &Dialect, schema: &str, table: &str, column: &str) 
     let q = d.qualified(Some(schema), table);
     let c = d.ident(column);
     Ok(match d.family() {
+        // 先转文本：人大金仓 V9R4 的 SQL Server 模式里 int 是自己的类型，不能直接转 int8
         Family::Postgres => Some(format!(
-            "SELECT pg_catalog.setval({}, COALESCE(MAX({c}), 0) + 1, false) FROM {q}",
+            "SELECT pg_catalog.setval({}, (COALESCE(MAX({c}), 0) + 1)::pg_catalog.text::pg_catalog.int8, false) FROM {q}",
             d.serial_sequence_expr(&q, column)?
         )),
         Family::Oracle => Some(format!(
@@ -310,7 +309,7 @@ LIMIT 50 OFFSET 0"
         let pg = d(Variant::Postgres);
         assert_eq!(
             identity_reset_sql(&pg, "app", "t", "id").unwrap().unwrap(),
-            "SELECT pg_catalog.setval(pg_catalog.pg_get_serial_sequence('app.t', 'id'), COALESCE(MAX(id), 0) + 1, false) FROM app.t"
+            "SELECT pg_catalog.setval(pg_catalog.pg_get_serial_sequence('app.t', 'id'), (COALESCE(MAX(id), 0) + 1)::pg_catalog.text::pg_catalog.int8, false) FROM app.t"
         );
         assert_eq!(
             identity_reset_sql(&d(Variant::Oracle), "APP", "T", "ID").unwrap().unwrap(),

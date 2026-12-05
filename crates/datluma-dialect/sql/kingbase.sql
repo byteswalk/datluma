@@ -64,7 +64,7 @@ ORDER BY r.name, r.kind
 -- 拼字符串写 OPERATOR(pg_catalog.||)：人大金仓的 MySQL 模式把 || 当逻辑或，SQL Server 模式没有这个运算符。
 SELECT r.line, r.text
 FROM (
-  SELECT (ROW_NUMBER() OVER (ORDER BY pg_catalog.pg_get_function_identity_arguments(p.oid), p.oid))::int AS line,
+  SELECT (ROW_NUMBER() OVER (ORDER BY pg_catalog.pg_get_function_identity_arguments(p.oid), p.oid))::pg_catalog.int4 AS line,
          pg_catalog.pg_get_functiondef(p.oid) OPERATOR(pg_catalog.||) E'\n' AS text
   FROM pg_catalog.pg_proc p
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace

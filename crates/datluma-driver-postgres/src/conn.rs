@@ -24,9 +24,10 @@ pub struct PgConnection {
 
 impl PgConnection {
     /// 按发送函数名查出 SQL Server 模式特有格式的类型。查询失败（不是人大金仓、事务已出错）时当作没有。
+    /// 写 pg_catalog.text：V9R4 的 SQL Server 模式里 text 是 sys 下的类型，结果列读不出字符串。
     async fn load_tick_types(&self) -> SpecialTypes {
         let sql = format!(
-            "SELECT t.oid, t.typsend::text FROM pg_catalog.pg_type t WHERE t.typsend::text IN ({})",
+            "SELECT t.oid, t.typsend::pg_catalog.text FROM pg_catalog.pg_type t WHERE t.typsend::pg_catalog.text IN ({})",
             SpecialTypes::SEND_FUNCTIONS
         );
         match self.client.query(&sql, &[]).await {
