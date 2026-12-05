@@ -139,6 +139,7 @@
   "change": {
     "createTable": "新建表 {{name}}（{{count}} 列）",
     "tableComment": "修改表注释",
+    "distribution": "分布方式改为 {{to}}（重建表）",
     "addColumn": "新增列 {{name}}：{{type}}",
     "dropColumn": "删除列 {{name}}",
     "renameColumn": "列 {{from}} 改名为 {{to}}",

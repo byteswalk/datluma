@@ -234,6 +234,7 @@ impl Dialect {
         for (i, ch) in changes.iter().enumerate() {
             let sqls: Vec<String> = match ch {
                 C::CreateTable { table } => self.ms_create(schema, table)?,
+                C::SetDistribution { .. } => vec![],
                 C::SetTableComment { comment } => {
                     vec![self.ms_comment(schema, table, None, text(comment))?]
                 }

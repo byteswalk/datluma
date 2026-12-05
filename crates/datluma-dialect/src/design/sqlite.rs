@@ -122,6 +122,7 @@ impl Dialect {
                 | C::DropIndex { .. }
                 | C::RenameIndex { .. }
                 | C::SetTableComment { .. }
+                | C::SetDistribution { .. }
                 | C::MoveColumn { .. } => {}
                 C::AddColumn { column, .. } if Self::sqlite_can_add(column) => {}
                 C::AddColumn { column, .. } => {

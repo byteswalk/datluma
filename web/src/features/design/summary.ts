@@ -13,6 +13,8 @@ export function describeChange(c: TableChange): string[] {
       return [t('design.change.createTable', { name: c.table.name, count: c.table.columns.length })]
     case 'set_table_comment':
       return [t('design.change.tableComment')]
+    case 'set_distribution':
+      return [t('design.change.distribution', { to: c.distribution ?? '' })]
     case 'add_column':
       return [t('design.change.addColumn', { name: c.column.name, type: c.column.data_type.native })]
     case 'drop_column':

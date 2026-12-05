@@ -59,6 +59,7 @@ fn apply_one(t: &mut Table, ch: &C) -> Result<()> {
     match ch {
         C::CreateTable { table } => *t = table.clone(),
         C::SetTableComment { comment } => t.comment = comment.clone(),
+        C::SetDistribution { distribution } => t.distribution = distribution.clone(),
         C::AddColumn { column, after } => insert_after(t, column.clone(), after)?,
         C::DropColumn { name } => {
             let i = position(t, name)?;

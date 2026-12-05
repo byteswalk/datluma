@@ -1325,6 +1325,7 @@ export interface DropCheck {
 export type TableChange =
   | { kind: 'create_table'; table: DesignTableModel }
   | { kind: 'set_table_comment'; comment: string | null }
+  | { kind: 'set_distribution'; distribution: string | null }
   | { kind: 'add_column'; column: DesignColumn; after: string | null }
   | { kind: 'drop_column'; name: string }
   | { kind: 'rename_column'; from: string; to: string; column: DesignColumn }

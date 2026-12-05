@@ -224,6 +224,13 @@ pub fn compare_schemas(
                 if is_renamed {
                     items.push(next(SchemaChange::RenameTable { from: t.name.clone(), to: s.name.clone() }));
                 }
+                // 分布方式：源的写法目标库认得、又和目标不同时才算差异（别的库读来的写法建表时也不会带）
+                if let Some(want) = d.distribution_clause(s)
+                    && t.distribution.as_deref() != Some(want)
+                {
+                    let change = TableChange::SetDistribution { distribution: Some(want.to_string()) };
+                    items.push(next(SchemaChange::Table { change: Box::new(change) }));
+                }
                 items.extend(
                     diff.changes
                         .into_iter()

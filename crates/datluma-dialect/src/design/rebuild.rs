@@ -310,8 +310,8 @@ impl Dialect {
             partition: None,
             ..draft.clone()
         };
-        // GoldenDB 的分布子句要在存储属性之后
-        let golden = self.variant() == crate::Variant::GoldenDb;
+        // GoldenDB、openGauss 系的分布子句要在存储属性（引擎、表空间）之后
+        let golden = matches!(self.variant(), crate::Variant::GoldenDb | crate::Variant::OpenGauss);
         let dist = self.distribution_clause(draft).filter(|_| golden).map(|d| format!(" {d}"));
         let bare = if golden { Table { distribution: None, ..bare } } else { bare };
         let create = Diff { changes: vec![C::CreateTable { table: bare }], appended: true };

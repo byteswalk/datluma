@@ -199,6 +199,8 @@ impl Dialect {
             }
             let sqls: Vec<String> = match ch {
                 C::CreateTable { table } => self.ifx_create(schema, table)?,
+                // 分布方式只在重建时随建表语句带上
+                C::SetDistribution { .. } => vec![],
                 C::SetTableComment { comment } => {
                     vec![self.ifx_comment(format!("TABLE {q}"), text(comment).unwrap_or_default())?]
                 }

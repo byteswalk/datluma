@@ -276,6 +276,10 @@
     "zh-CN": "该库版本不支持自增列（Oracle 12c 起才有），%{column} 请改用序列",
     "en": "This database version has no auto-increment columns (Oracle 12c and later); use a sequence for %{column}"
   },
+  "design.unsupported.distribution": {
+    "zh-CN": "改分布方式要重建表",
+    "en": "Changing the distribution requires rebuilding the table"
+  },
   "design.unsupported.identity": {
     "zh-CN": "该库不能改变已有列 %{column} 的自增属性",
     "en": "This database cannot change the auto-increment of existing column %{column}"

@@ -180,6 +180,8 @@ impl Dialect {
                     continue;
                 }
                 C::CreateTable { table } => self.mysql_create(schema, table)?,
+                // 分布方式只在重建时随建表语句带上
+                C::SetDistribution { .. } => continue,
                 C::SetTableComment { comment } => {
                     alter(format!("COMMENT = {}", self.text_literal(comment.as_deref().unwrap_or(""))?))
                 }

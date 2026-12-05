@@ -57,6 +57,10 @@ pub enum TableChange {
     SetTableComment {
         comment: Option<String>,
     },
+    /// 改分布方式（GBase 8a、8c 分布式、GoldenDB）：只有结构比对会给出，各库都要重建表。
+    SetDistribution {
+        distribution: Option<String>,
+    },
     /// `after` 为草稿中前一列的名字，None 表示放在最前。
     AddColumn {
         column: Column,

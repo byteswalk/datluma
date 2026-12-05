@@ -141,6 +141,7 @@
     "createTable_one": "Create table {{name}} ({{count}} column)",
     "createTable_other": "Create table {{name}} ({{count}} columns)",
     "tableComment": "Change the table comment",
+    "distribution": "Change the distribution to {{to}} (rebuilds the table)",
     "addColumn": "Add column {{name}}: {{type}}",
     "dropColumn": "Drop column {{name}}",
     "renameColumn": "Rename column {{from}} to {{to}}",

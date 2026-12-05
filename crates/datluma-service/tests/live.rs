@@ -3649,6 +3649,36 @@ async fn goldendb_distribution() {
     assert_eq!(theirs, mine, "{}", p.text);
     eprintln!("{}", p.text);
 
+    // 目标表的分布方式改掉后，比对报出差异，同步时重建成源的分布方式，数据保留
+    live.run(id, &format!("DROP TABLE {other}.gd_h PURGE")).await;
+    live.run(id, &format!("CREATE TABLE {other}.gd_h (id INT PRIMARY KEY, k INT) DISTRIBUTED BY DUPLICATE(g1,g2)")).await;
+    live.run(id, &format!("INSERT INTO {other}.gd_h VALUES (1, 10), (2, 20)")).await;
+    let compare = CompareRequest {
+        source: side(sc),
+        target: side(other),
+        options: CompareOptions::default(),
+        renames: CompareRenames::default(),
+    };
+    let r = s.compare(&compare).await.unwrap();
+    let t = r.diff.tables.iter().find(|t| t.source.as_deref() == Some("gd_h")).unwrap();
+    let kinds: Vec<String> = t
+        .items
+        .iter()
+        .map(|i| serde_json::to_value(&i.change).unwrap()["change"]["kind"].as_str().unwrap_or("").to_string())
+        .collect();
+    assert_eq!(kinds, ["set_distribution"], "{t:?}");
+    let selected: BTreeSet<u32> = t.items.iter().map(|i| i.id).collect();
+    let sync = SyncRequest { compare, selected, fingerprint: None };
+    let p = s.preview_sync(&sync).await.unwrap();
+    let st = wait_task(s, &s.start_sync(sync).await.unwrap().task.unwrap()).await;
+    assert_eq!(st.state, TaskState::Done, "{st:?}
+{}", p.text);
+    let theirs = dist(s.metadata.tables(&profile, other, Some("gd_h")).await.unwrap());
+    assert_eq!(theirs, [("gd_h".to_string(), "DISTRIBUTED BY HASH(`id`)(g1,g2)".to_string())], "{}", p.text);
+    let rows = first_value(&live.run(id, &format!("SELECT COUNT(*) FROM {other}.gd_h")).await);
+    assert!(format!("{rows:?}").contains('2'), "{rows:?}
+{}", p.text);
+
     drop_all().await;
     s.sessions.close(id, false).await.unwrap();
     s.delete_profile(&live.profile_id).await.unwrap();

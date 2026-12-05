@@ -62,6 +62,9 @@ impl Dialect {
 
     pub fn design_unsupported(&self, diff: &Diff) -> Vec<Msg> {
         let mut out = Vec::new();
+        if diff.changes.iter().any(|c| matches!(c, C::SetDistribution { .. })) {
+            out.push(msg!("design.unsupported.distribution"));
+        }
         if !self.design_caps().reorder && !diff.appended {
             out.push(msg!("design.unsupported.reorder"));
         }

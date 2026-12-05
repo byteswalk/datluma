@@ -320,3 +320,26 @@ fn sync_script_gbase8a_skips_what_it_cannot_build() {
     let keys: Vec<String> = script.warnings.iter().map(|w| format!("{w:?}")).collect();
     assert_eq!(keys.iter().filter(|k| k.contains("gbase8a.sync.skip_fk")).count(), 2, "{keys:?}");
 }
+
+#[test]
+fn distribution_differs_only_when_the_target_takes_the_source_clause() {
+    let gd = Dialect::new(Variant::GoldenDb);
+    let with = |d: Option<&str>| Table { distribution: d.map(Into::into), ..customers("c") };
+    let cmp = |d: &Dialect, s: Table, t: Table| {
+        let (s, t) = (vec![s], vec![t]);
+        compare_schemas(d, &side("a", &s), &side("b", &t), &CompareRenames::default(), &Default::default())
+            .unwrap()
+    };
+    let hash = Some("DISTRIBUTED BY HASH(`id`)(g1,g2)");
+    let dup = Some("DISTRIBUTED BY DUPLICATE(g1,g2)");
+    let r = cmp(&gd, with(hash), with(dup));
+    assert_eq!(kinds(&r.tables[0]), ["set_distribution"]);
+    // 同步时整表重建，新表带源的分布方式
+    let selected: BTreeSet<u32> = [1].into();
+    assert_eq!(sync_rebuild_tables(&gd, &r, &selected), ["c"]);
+    assert!(cmp(&gd, with(hash), with(hash)).tables[0].items.is_empty());
+    // 源没有分布方式、或写法是别的库的：不算差异
+    assert!(cmp(&gd, with(None), with(dup)).tables[0].items.is_empty());
+    assert!(cmp(&gd, with(Some("DISTRIBUTED BY('id')")), with(dup)).tables[0].items.is_empty());
+    assert!(cmp(&pg(), with(hash), with(dup)).tables[0].items.is_empty());
+}

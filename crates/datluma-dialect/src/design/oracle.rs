@@ -140,6 +140,7 @@ impl Dialect {
         for (i, ch) in changes.iter().enumerate() {
             let sqls: Vec<String> = match ch {
                 C::CreateTable { table } => self.ora_create(schema, table)?,
+                C::SetDistribution { .. } => vec![],
                 C::SetTableComment { comment } => {
                     vec![self.ora_comment(&format!("TABLE {q}"), text(comment))?]
                 }

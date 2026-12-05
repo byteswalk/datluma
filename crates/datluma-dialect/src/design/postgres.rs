@@ -175,6 +175,8 @@ impl Dialect {
         for (i, ch) in changes.iter().enumerate() {
             let sqls: Vec<String> = match ch {
                 C::CreateTable { table } => self.pg_create(schema, table)?,
+                // 分布方式只在重建时随建表语句带上
+                C::SetDistribution { .. } => vec![],
                 C::SetTableComment { comment } => vec![format!(
                     "COMMENT ON TABLE {q} IS {}",
                     match text(comment) {
