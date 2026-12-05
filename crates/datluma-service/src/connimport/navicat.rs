@@ -53,7 +53,14 @@ fn candidate(a: &HashMap<String, String>) -> Candidate {
     let yes = |k: &str| get(k).is_some_and(|v| v.eq_ignore_ascii_case("true"));
     let source_type = get("ConnType").unwrap_or("").to_string();
     let kind = source_type.to_ascii_uppercase();
+    // Navicat 18 的国产库挂在基础类型下，靠 ServiceProvider 区分（实测：金仓 POSTGRESQL/KingbaseES、
+    // TiDB MYSQL/TiDB、OceanBase Oracle 模式 ORACLE/OceanBaseEnterprise）
+    let provider = get("ServiceProvider").unwrap_or("").to_ascii_uppercase();
     let (driver, product) = match kind.as_str() {
+        "POSTGRESQL" if provider.contains("KINGBASE") => (Some(DriverId::Postgres), Some("kingbase")),
+        "MYSQL" if provider.contains("TIDB") => (Some(DriverId::Mysql), Some("tidb")),
+        "MYSQL" if provider.contains("OCEANBASE") => (Some(DriverId::Mysql), Some("oceanbase")),
+        "ORACLE" if provider.contains("OCEANBASE") => (Some(DriverId::Oracle), Some("oceanbase_oracle")),
         "MYSQL" => (Some(DriverId::Mysql), None),
         "MARIADB" => (Some(DriverId::Mysql), Some("mariadb")),
         "POSTGRESQL" => (Some(DriverId::Postgres), None),
@@ -89,6 +96,12 @@ fn candidate(a: &HashMap<String, String>) -> Candidate {
             input.host.clear();
             input.port = 0;
             input.database = get("DatabaseFileName").map(str::to_string);
+        }
+        // OceanBase Oracle 模式走厂商 JDBC；Navicat 里没有服务名一栏，存的 ORCL 只是默认值
+        DriverId::Oracle if product == Some("oceanbase_oracle") => {
+            input.database = None;
+            input.options.insert("client".into(), "jdbc".into());
+            input.options.insert("jdbc_kind".into(), "oceanbase".into());
         }
         DriverId::Oracle => {
             if get("OraConnType").is_some_and(|t| t.eq_ignore_ascii_case("TNS")) {
@@ -163,13 +176,18 @@ mod tests {
   <Connection ConnectionName="lite" ConnType="SQLITE" DatabaseFileName="D:\data\a.db"/>
   <Connection ConnectionName="mongo" ConnType="MONGODB" Host="m"/>
   <Connection ConnectionName="dm" ConnType="DAMENG" Host="dm" UserName="SYSDBA"/>
+  <Connection ConnectionName="kb" ConnType="POSTGRESQL" ServiceProvider="KingbaseES" Host="k" Port="54321" Database="erpdb"/>
+  <Connection ConnectionName="ti" ConnType="MYSQL" ServiceProvider="TiDB" Host="t" Port="4000"/>
+  <Connection ConnectionName="obo" ConnType="ORACLE" ServiceProvider="OceanBaseEnterprise" OraConnType="BASIC"
+    Host="o" Port="2881" Database="ORCL" OraServiceNameType="SERVICENAME" UserName="SYS@t#c"/>
+  <Connection ConnectionName="pg" ConnType="POSTGRESQL" ServiceProvider="Default" Host="p"/>
 </Connections>"#,
             pw = enc("rootpw"),
             ssh = enc("sshpw"),
             phrase = enc("phrase")
         );
         let c = parse(&xml).unwrap();
-        assert_eq!(c.len(), 7);
+        assert_eq!(c.len(), 11);
         let m = &c[0];
         assert!(m.skip.is_none());
         assert_eq!(
@@ -213,6 +231,20 @@ mod tests {
             (c[6].input.driver, c[6].input.port, c[6].input.product.as_deref()),
             (DriverId::Dameng, 5236, Some("dameng"))
         );
+        let kb = &c[7].input;
+        assert_eq!(
+            (kb.driver, kb.port, kb.product.as_deref(), kb.database.as_deref()),
+            (DriverId::Postgres, 54321, Some("kingbase"), Some("erpdb"))
+        );
+        assert_eq!((c[8].input.driver, c[8].input.product.as_deref()), (DriverId::Mysql, Some("tidb")));
+        let obo = &c[9].input;
+        assert_eq!(
+            (obo.driver, obo.product.as_deref(), obo.database.as_deref(), obo.port),
+            (DriverId::Oracle, Some("oceanbase_oracle"), None, 2881)
+        );
+        assert_eq!((obo.options["client"].as_str(), obo.options["jdbc_kind"].as_str()), ("jdbc", "oceanbase"));
+        assert!(!obo.options.contains_key("sid"));
+        assert_eq!((c[10].input.driver, c[10].input.product.as_deref()), (DriverId::Postgres, None));
     }
 
     #[test]
