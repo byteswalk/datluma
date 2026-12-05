@@ -10,4 +10,9 @@ clients/jdbc/ojdbc11.jar
   Oracle JDBC 驱动，未修改，许可为 Oracle Free Use Terms and Conditions：
   https://www.oracle.com/downloads/licenses/oracle-free-license.html
 
+clients/jdbc/h2-2.5.252.jar
+  H2 Database Engine（含 JDBC 驱动），未修改，双许可 MPL 2.0 或 EPL 1.0，本程序按 MPL 2.0 使用：
+  https://h2database.com/html/license.html
+  源码：https://github.com/h2database/h2database
+
 GBase 8s、达梦的 JDBC 驱动不随包发布，要由用户从厂商处取得，并放到设置中指定的目录。

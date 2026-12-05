@@ -96,7 +96,7 @@ impl Dialect {
             Family::Postgres => NamespaceCaps { schema: true, owner: true, ..none },
             Family::SqlServer => NamespaceCaps { database: true, schema: true, owner: true, ..none },
             Family::Dameng => NamespaceCaps { schema: true, owner: true, owner_required: true, ..none },
-            Family::Db2 => NamespaceCaps { schema: true, owner: true, ..none },
+            Family::Db2 | Family::H2 => NamespaceCaps { schema: true, owner: true, ..none },
             Family::Oracle | Family::Sqlite | Family::Informix | Family::Jdbc => none,
         }
     }

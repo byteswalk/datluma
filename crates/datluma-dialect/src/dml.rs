@@ -56,6 +56,7 @@ impl Dialect {
                     | Family::SqlServer
                     | Family::Informix
                     | Family::Sqlite
+                    | Family::H2
                     | Family::Jdbc,
                     _,
                 ) => {

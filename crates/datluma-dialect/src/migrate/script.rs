@@ -255,7 +255,8 @@ fn drop_sql(tgt: &Dialect, schema: &str, name: &str) -> String {
         Family::MySql | Family::SqlServer | Family::Informix | Family::Db2 | Family::Sqlite | Family::Jdbc => {
             format!("DROP TABLE {q}")
         }
-        Family::Postgres | Family::Dameng => format!("DROP TABLE {q} CASCADE"),
+        // H2 的 CASCADE 连带删掉引用它的外键和依赖它的视图
+        Family::Postgres | Family::Dameng | Family::H2 => format!("DROP TABLE {q} CASCADE"),
         Family::Oracle => format!("DROP TABLE {q} CASCADE CONSTRAINTS"),
     }
 }
@@ -266,8 +267,8 @@ pub(super) fn sequence_sql(tgt: &Dialect, schema: &str, s: &Sequence) -> String 
         return tgt.sequence_ddl(schema, s).trim().trim_end_matches(';').to_string();
     }
     let sqlserver = tgt.family() == Family::SqlServer;
-    // Db2 的序列默认是 INTEGER，写明 BIGINT
-    let spaced = sqlserver || tgt.family() == Family::Db2;
+    // Db2 的序列默认是 INTEGER，写明 BIGINT；H2 是 BIGINT，超出范围的边界同样不写
+    let spaced = sqlserver || matches!(tgt.family(), Family::Db2 | Family::H2);
     let mut out = format!("CREATE SEQUENCE {}", tgt.qualified(Some(schema), &s.name));
     if spaced {
         out += " AS BIGINT";

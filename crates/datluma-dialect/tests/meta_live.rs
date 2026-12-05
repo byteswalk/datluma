@@ -3,7 +3,7 @@
 //! 国产库第一批：DATLUMA_TEST_TIDB_URL、DATLUMA_TEST_OCEANBASE_URL、DATLUMA_TEST_OPENGAUSS_URL、
 //! DATLUMA_TEST_OPENGAUSS_A_URL、DATLUMA_TEST_KINGBASE_URL、DATLUMA_TEST_KINGBASE_PG_URL；
 //! SQL Server：DATLUMA_TEST_SQLSERVER_URL（库写测试库，如 `/datluma_test`；元数据查询在连接的当前库中执行）；
-//! GBase 8s：DATLUMA_TEST_GBASE_URL；Db2：DATLUMA_TEST_DB2_URL；这两种另需 DATLUMA_JAVA、DATLUMA_BRIDGE_JAR。
+//! GBase 8s：DATLUMA_TEST_GBASE_URL；Db2：DATLUMA_TEST_DB2_URL；H2：DATLUMA_TEST_H2_URL；这几种另需 DATLUMA_JAVA、DATLUMA_BRIDGE_JAR。
 //!
 //! 每个家族先执行 `tests/fixtures/<家族>.sql` 建测试对象，再用全部元数据查询读回来逐项核对。
 //! 兼容库沿用所属家族的脚本，跳过不支持的段、替换写法不同的段（`run_script_with`）。
@@ -43,6 +43,7 @@ async fn connect_url(url: &str) -> Live {
         DriverId::SqlServer => Box::new(datluma_driver_sqlserver::SqlServerDriver),
         DriverId::Informix => Box::new(datluma_driver_jdbc::GbaseDriver),
         DriverId::Db2 => Box::new(datluma_driver_jdbc::Db2Driver),
+        DriverId::H2 => Box::new(datluma_driver_jdbc::H2Driver),
         DriverId::Sqlite => Box::new(datluma_driver_sqlite::SqliteDriver),
         DriverId::Jdbc => Box::new(datluma_driver_jdbc::GenericJdbcDriver),
     };
@@ -1257,6 +1258,103 @@ async fn db2_metadata() {
         ("C_TIME", L::Time { precision: Some(0) }),
         ("C_TIMESTAMP12", L::Timestamp { tz: false, precision: Some(12) }),
         ("C_XML", L::Text),
+    ] {
+        assert_eq!(logical(ds, c), want, "{c}");
+    }
+}
+
+#[tokio::test]
+async fn h2_metadata() {
+    let Some(mut live) = connect("DATLUMA_TEST_H2_URL").await else { return };
+    assert_eq!(live.d.variant(), Variant::H2);
+    assert!(!live.rows(MetaKey::VariantProbe, &MetaArgs::default()).await.is_empty(), "读不到兼容模式");
+    live.run_script(include_str!("fixtures/h2.sql")).await;
+    // H2 的函数、过程都是 CREATE ALIAS 建的 Java 方法，源码里没有 FUNCTION 字样，下面单独查
+    let fx = Fx { routines: false, ..Fx::upper("META_S") };
+    let all = check_common(&mut live, fx).await;
+    let s = fx.schema;
+
+    let emp = table(&all, "META_EMP");
+    let col = |n: &str| emp.columns.iter().find(|c| c.name == n).unwrap();
+    assert_eq!(col("NAME").default.as_deref(), Some("'无名'"));
+    assert_eq!(col("NAME_UPPER").generated.as_deref(), Some("UPPER(\"NAME\")"));
+    assert_eq!(col("CREATED").data_type.native, "TIMESTAMP");
+    let hash = emp.indexes.iter().find(|i| i.name == "META_IX_EMP_HASH").unwrap();
+    assert_eq!(hash.method.as_deref(), Some("HASH"));
+    // 约束背后的索引不列出
+    assert_eq!(emp.indexes.len(), 3, "{:?}", emp.indexes);
+
+    // 没写名字的约束是系统生成的 CONSTRAINT_xx
+    let auto = table(&all, "META_AUTO");
+    let pk = auto.primary_key.as_ref().unwrap();
+    assert!(pk.name.as_deref().unwrap().starts_with("CONSTRAINT_"), "{pk:?}");
+    assert!(auto.indexes.is_empty(), "{:?}", auto.indexes);
+    assert_eq!((auto.uniques.len(), auto.foreign_keys.len(), auto.checks.len()), (1, 1, 1));
+
+    let routines = meta::routines(&live.rows(MetaKey::Routines, &args(s)).await).unwrap();
+    let f = routines.iter().find(|r| r.name == "META_F_META").unwrap();
+    assert_eq!(f.kind, RoutineKind::Function);
+    assert!(routines.iter().any(|r| r.name == "META_P_META"), "{routines:?}");
+    let src = MetaArgs { name: Some("META_F_META".into()), kind: Some("FUNCTION".into()), ..args(s) };
+    let text = meta::source_text(MetaKey::RoutineSource, &live.rows(MetaKey::RoutineSource, &src).await)
+        .unwrap()
+        .unwrap();
+    assert!(text.starts_with("CREATE ALIAS") && text.contains("return id + 1"), "{text}");
+    let src = MetaArgs { name: Some("META_P_META".into()), ..args(s) };
+    let text = meta::source_text(MetaKey::RoutineSource, &live.rows(MetaKey::RoutineSource, &src).await)
+        .unwrap()
+        .unwrap();
+    assert!(text.contains("FOR 'java.lang.System.gc'"), "{text}");
+
+    let seq = meta::sequences(&live.rows(MetaKey::Sequences, &args(s)).await).unwrap();
+    let q = seq.iter().find(|q| q.name == "META_SEQ_META").unwrap();
+    assert_eq!(
+        (q.start.as_deref(), q.increment.as_deref(), q.max_value.as_deref(), q.cycle, q.cache),
+        (Some("100"), Some("5"), Some("99999"), true, Some(10))
+    );
+    assert_eq!(seq.len(), 1, "标识列的序列不列出：{seq:?}");
+    let syn = meta::synonyms(&live.rows(MetaKey::Synonyms, &args(s)).await).unwrap();
+    assert!(syn.iter().any(|x| x.name == "META_SYN_EMP" && x.target_name == "META_EMP"), "{syn:?}");
+
+    let ds = table(&all, "META_DS_T");
+    let native = |c: &str| ds.columns.iter().find(|x| x.name == c).unwrap().data_type.native.clone();
+    for (c, want) in [
+        ("C_NUMERIC", "NUMERIC(10,2)"),
+        ("C_VARCHAR", "VARCHAR(100)"),
+        ("C_VARCHAR_IC", "VARCHAR_IGNORECASE(30)"),
+        ("C_CLOB", "CLOB"),
+        ("C_TIME3", "TIME(3)"),
+        ("C_TIMESTAMP0", "TIMESTAMP(0)"),
+        ("C_TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE"),
+    ] {
+        assert_eq!(native(c), want, "{c}");
+    }
+    use LogicalType as L;
+    for (c, want) in [
+        ("C_TINYINT", L::Int { bits: 8 }),
+        ("C_BIGINT", L::Int { bits: 64 }),
+        ("C_NUMERIC", L::Decimal { precision: Some(10), scale: Some(2) }),
+        ("C_DECFLOAT", L::Decimal { precision: None, scale: None }),
+        ("C_REAL", L::Float { bits: 32 }),
+        ("C_DOUBLE", L::Float { bits: 64 }),
+        ("C_BOOL", L::Bool),
+        ("C_CHAR", L::Char { len: Some(10) }),
+        ("C_VARCHAR_IC", L::VarChar { len: Some(30) }),
+        ("C_CLOB", L::Text),
+        ("C_CLOB_N", L::Text),
+        ("C_BINARY", L::Binary { len: Some(8) }),
+        ("C_VARBINARY", L::VarBinary { len: Some(32) }),
+        ("C_BLOB", L::Blob),
+        ("C_TIME", L::Time { precision: Some(0) }),
+        ("C_TIME3", L::Time { precision: Some(3) }),
+        ("C_TIMESTAMP", L::Timestamp { tz: false, precision: Some(6) }),
+        ("C_TIMESTAMP9", L::Timestamp { tz: false, precision: Some(9) }),
+        ("C_TIMESTAMPTZ", L::Timestamp { tz: true, precision: Some(6) }),
+        ("C_UUID", L::Uuid),
+        ("C_JSON", L::Json),
+        ("C_INTERVAL", L::Interval),
+        ("C_ARRAY", L::Other),
+        ("C_ENUM", L::Other),
     ] {
         assert_eq!(logical(ds, c), want, "{c}");
     }

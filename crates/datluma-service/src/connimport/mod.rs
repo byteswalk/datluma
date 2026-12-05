@@ -165,6 +165,7 @@ fn default_port(driver: DriverId) -> u16 {
         DriverId::SqlServer => 1433,
         DriverId::Informix => 9088,
         DriverId::Db2 => 50000,
+        DriverId::H2 => 9092,
         DriverId::Sqlite | DriverId::Jdbc => 0,
     }
 }

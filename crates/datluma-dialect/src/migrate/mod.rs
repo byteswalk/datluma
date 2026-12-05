@@ -331,6 +331,13 @@ impl Context<'_> {
             Family::Oracle => digits("SYS_C"),
             Family::Dameng => digits("CONS"),
             Family::Db2 => digits("SQL"),
+            Family::H2 => ["CONSTRAINT_", "PRIMARY_KEY_", "CONSTRAINT_INDEX_"].iter().any(|p| {
+                n.strip_prefix(p).is_some_and(|rest| {
+                    let mut parts = rest.split('_');
+                    parts.next().is_some_and(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_hexdigit()))
+                        && parts.all(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()))
+                })
+            }),
             Family::SqlServer => ["PK__", "UQ__", "FK__", "CK__", "DF__"].iter().any(|p| n.starts_with(p)),
             Family::Postgres | Family::Informix | Family::Jdbc => false,
             Family::Sqlite => n.starts_with("sqlite_autoindex_"),

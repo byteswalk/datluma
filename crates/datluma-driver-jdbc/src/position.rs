@@ -88,6 +88,28 @@ pub(crate) fn with_db2_position(e: Error, sql: &str) -> Error {
     }
 }
 
+/// H2 的语法错误把出错处标在引用的语句里：`Syntax error in SQL statement "SELECT '数览', [*]FROM T"; expected …`。
+/// 标记前的原文在 SQL 里的位置之后就是出错处；原文找不到时不给位置。
+fn locate_h2(sql: &str, message: &str) -> Option<usize> {
+    let mark = message.find("[*]")?;
+    let open = message[..mark].find("statement \"")? + "statement \"".len();
+    let before = &message[open..mark];
+    if before.is_empty() {
+        return Some(sql.len() - sql.trim_start().len());
+    }
+    sql.find(before).map(|at| at + before.len())
+}
+
+pub(crate) fn with_h2_position(e: Error, sql: &str) -> Error {
+    match e {
+        Error::Sql { code, message, position: None } => {
+            let position = locate_h2(sql, &message).map(|b| char_position(sql, b));
+            Error::Sql { code, message, position }
+        }
+        other => other,
+    }
+}
+
 /// MySQL 协议的语法错误，写法见 `mysql_error_offset`。
 pub(crate) fn with_mysql_position(e: Error, sql: &str) -> Error {
     match e {
@@ -123,6 +145,17 @@ mod tests {
         assert_eq!(at("SELECT x FROM DUAL", "第1 行附近出现错误:\n无效的列名[X]"), None);
         assert_eq!(at("SELECT 1", &msg(3, 1, "X")), None);
         assert_eq!(at("SELECT 1", &msg(1, 1, "WHERE")), None);
+    }
+
+    #[test]
+    fn locates_h2_marks() {
+        let at = |sql: &str, m: &str| locate_h2(sql, m).map(|b| sql[b..].to_string());
+        let sql = "SELECT '数览', FROM t";
+        let m = "Syntax error in SQL statement \"SELECT '数览', [*]FROM t\"; expected \"*, NOT\"";
+        assert_eq!(at(sql, m).as_deref(), Some("FROM t"));
+        let m = "Syntax error in SQL statement \"[*]SELEC 1\"";
+        assert_eq!(at("  SELEC 1", m).as_deref(), Some("SELEC 1"));
+        assert_eq!(at("SELECT * FROM t", "Table \"T\" not found"), None);
     }
 
     /// 信息取自 Db2 12.1 的实测。

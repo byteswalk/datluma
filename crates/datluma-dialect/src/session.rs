@@ -18,7 +18,8 @@ pub fn explain(family: Family, sql: &str) -> Vec<String> {
             "SELECT PLAN_TABLE_OUTPUT FROM TABLE(DBMS_XPLAN.DISPLAY())".to_string(),
         ],
         Family::Dameng => vec![format!("EXPLAIN FOR {sql}")],
-        Family::MySql | Family::Postgres => vec![format!("EXPLAIN {sql}")],
+        // H2 返回一列 PLAN，是带注释的改写后语句
+        Family::MySql | Family::Postgres | Family::H2 => vec![format!("EXPLAIN {sql}")],
         Family::Sqlite => vec![format!("EXPLAIN QUERY PLAN {sql}")],
         // 计划写进执行计划表（EXPLAIN_INSTANCE 等），再读回最近一次的算子
         Family::Db2 => vec![format!("EXPLAIN PLAN FOR {sql}"), DB2_EXPLAIN_READ.to_string()],
@@ -64,6 +65,7 @@ pub fn current_schema(family: Family) -> &'static str {
         Family::Informix => "SELECT TRIM(DBINFO('dbname')) FROM sysmaster:sysdual",
         // CURRENT SCHEMA 是定长字符，带尾随空格
         Family::Db2 => "SELECT TRIM(CURRENT SCHEMA) FROM SYSIBM.SYSDUMMY1",
+        Family::H2 => "SELECT CURRENT_SCHEMA",
         // 没有“当前库”：不带前缀的名字先找 temp，再找 main 和 ATTACH 的库
         Family::Sqlite => "SELECT 'main'",
         // 桥接进程用 Connection.getSchema() 回答
@@ -78,7 +80,7 @@ pub fn set_schema(family: Family, schema: &str) -> String {
         Family::MySql | Family::SqlServer => format!("USE {name}"),
         Family::Postgres => format!("SET search_path TO {name}"),
         Family::Oracle | Family::Dameng => format!("ALTER SESSION SET CURRENT_SCHEMA = {name}"),
-        Family::Db2 => format!("SET SCHEMA {name}"),
+        Family::Db2 | Family::H2 => format!("SET SCHEMA {name}"),
         // 和 SQL Server 一样，会话的"当前 schema"是当前数据库
         Family::Informix => format!("DATABASE {name}"),
         // 不能切换；界面不会对 SQLite 发起切换（schema 选择器只用于补全和对象树定位）

@@ -139,6 +139,32 @@ const DB2_TYPES: &[TypeEntry] = &[
     t("XML", N),
 ];
 
+/// H2 2.x：字符长度按字符计；TIMESTAMP、TIME 的长度是小数秒位数。
+const H2_TYPES: &[TypeEntry] = &[
+    t("TINYINT", N),
+    t("SMALLINT", N),
+    t("INTEGER", N),
+    t("BIGINT", N),
+    t("NUMERIC", P),
+    t("DECFLOAT", L),
+    t("REAL", N),
+    t("DOUBLE PRECISION", N),
+    t("BOOLEAN", N),
+    t("CHAR", L),
+    t("VARCHAR", L),
+    t("VARCHAR_IGNORECASE", L),
+    t("CLOB", N),
+    t("BINARY", L),
+    t("VARBINARY", L),
+    t("BLOB", N),
+    t("DATE", N),
+    t("TIME", L),
+    t("TIMESTAMP", L),
+    t("TIMESTAMP WITH TIME ZONE", N),
+    t("UUID", N),
+    t("JSON", N),
+];
+
 const POSTGRES_TYPES: &[TypeEntry] = &[
     t("smallint", N),
     t("integer", N),
@@ -418,6 +444,19 @@ impl Dialect {
                 index_methods: vec!["NORMAL", "CLUSTER", "EXCLUDE NULL KEYS"],
                 types: DB2_TYPES.to_vec(),
             },
+            // 不能调整列的顺序；外键动作齐全
+            Family::H2 => DesignCaps {
+                reorder: false,
+                auto_increment: true,
+                checks: true,
+                comments: true,
+                generated: true,
+                descending_index: true,
+                on_delete: vec!["NO ACTION", "RESTRICT", "CASCADE", "SET NULL", "SET DEFAULT"],
+                on_update: vec!["NO ACTION", "RESTRICT", "CASCADE", "SET NULL", "SET DEFAULT"],
+                index_methods: vec!["NORMAL", "HASH"],
+                types: H2_TYPES.to_vec(),
+            },
             // 表设计器在 M10b 实现；多数改动要重建表。JDBC 连接没有表设计器，给出同样的能力也不会用到
             Family::Sqlite | Family::Jdbc => DesignCaps {
                 reorder: false,
@@ -480,7 +519,9 @@ mod tests {
     #[test]
     fn every_catalog_type_parses_to_a_known_logical_type() {
         use datluma_core::LogicalType;
-        for v in [Variant::MySql, Variant::Postgres, Variant::Oracle, Variant::Dameng, Variant::Db2] {
+        for v in
+            [Variant::MySql, Variant::Postgres, Variant::Oracle, Variant::Dameng, Variant::Db2, Variant::H2]
+        {
             let d = Dialect::new(v);
             for t in d.design_caps().types {
                 let native = match t.params {

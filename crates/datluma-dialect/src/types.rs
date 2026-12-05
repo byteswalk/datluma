@@ -301,6 +301,31 @@ pub fn logical_type(family: Family, native: &str) -> LogicalType {
             _ => L::Other,
         },
         Family::Sqlite => sqlite_logical(n, len, precision, decimal()),
+        // H2 2.x 的元数据用标准名（CHARACTER VARYING 等），也认常见的简写；TIME 默认精度 0，TIMESTAMP 默认 6
+        Family::H2 => match n {
+            "BOOLEAN" | "BOOL" => L::Bool,
+            "TINYINT" => L::Int { bits: 8 },
+            "SMALLINT" => L::Int { bits: 16 },
+            "INT" | "INTEGER" => L::Int { bits: 32 },
+            "BIGINT" => L::Int { bits: 64 },
+            "REAL" => L::Float { bits: 32 },
+            "FLOAT" => L::Float { bits: if len.is_some_and(|p| p <= 24) { 32 } else { 64 } },
+            "DOUBLE" | "DOUBLE PRECISION" => L::Float { bits: 64 },
+            "NUMERIC" | "DECIMAL" | "DEC" | "NUMBER" => decimal(),
+            "DECFLOAT" => L::Decimal { precision: None, scale: None },
+            "CHAR" | "CHARACTER" => L::Char { len },
+            "VARCHAR" | "CHARACTER VARYING" | "VARCHAR_IGNORECASE" => L::VarChar { len },
+            "CLOB" | "CHARACTER LARGE OBJECT" => L::Text,
+            "BINARY" => L::Binary { len },
+            "VARBINARY" | "BINARY VARYING" => L::VarBinary { len },
+            "BLOB" | "BINARY LARGE OBJECT" => L::Blob,
+            "DATE" => L::Date,
+            "TIME" => L::Time { precision: prec(0) },
+            "TIMESTAMP" => L::Timestamp { tz, precision: prec(6) },
+            "UUID" => L::Uuid,
+            "JSON" => L::Json,
+            _ => L::Other,
+        },
         // SQL Server 的 (MAX) 长度解析为 None
         Family::SqlServer => match n {
             "BIT" => L::Bool,
@@ -346,6 +371,7 @@ fn with_precision(family: Family, name: &str, p: Option<u8>) -> String {
         Family::Oracle => 9,
         Family::SqlServer => 7,
         Family::Db2 => 12,
+        Family::H2 => 9,
         _ => 6,
     };
     with_len(name, p.map(|v| u32::from(v.min(max))))
@@ -364,6 +390,8 @@ fn decimal_native(family: Family, precision: Option<u32>, scale: Option<i32>) ->
         // DECIMAL 不写参数是 (5,0)；无限定的源类型用十进制浮点，不丢小数
         Family::Db2 => ("DECIMAL", "DECFLOAT(34)", 31),
         Family::Sqlite => ("NUMERIC", "NUMERIC", 1000),
+        // NUMERIC 不写参数是 NUMERIC(100000)，小数位 0；无限定的源类型用 DECFLOAT，不丢小数
+        Family::H2 => ("NUMERIC", "DECFLOAT", 100000),
     };
     // 精度 0 在各库都无效，按无限定处理
     let precision = precision.filter(|&p| p > 0);
@@ -400,6 +428,7 @@ fn decimal_native(family: Family, precision: Option<u32>, scale: Option<i32>) ->
             Family::Informix => "DECIMAL(32,10)".into(),
             Family::Db2 => "DECFLOAT(34)".into(),
             Family::Sqlite => "NUMERIC".into(),
+            Family::H2 => "DECFLOAT".into(),
         };
     }
     if family == Family::MySql {
@@ -436,6 +465,15 @@ fn db2_varchar(n: u32) -> String {
 
 fn db2_varbinary(n: u32) -> String {
     if n > 32672 { "BLOB(2G)".into() } else { format!("VARBINARY({n})") }
+}
+
+/// H2 的 CHARACTER VARYING、BINARY VARYING 上限 1000000，超出改大对象。
+fn h2_varchar(n: u32) -> String {
+    if n > 1_000_000 { "CLOB".into() } else { format!("VARCHAR({n})") }
+}
+
+fn h2_varbinary(n: u32) -> String {
+    if n > 1_000_000 { "BLOB".into() } else { format!("VARBINARY({n})") }
 }
 
 fn dameng_varchar(n: u32) -> String {
@@ -719,6 +757,48 @@ pub fn native_type(family: Family, logical: &LogicalType) -> String {
             L::Timestamp { precision, .. } => with_precision(family, "TIMESTAMP", *precision),
             L::Interval => "VARCHAR(100)".into(),
             L::Uuid => "CHAR(36)".into(),
+        },
+        // JSON 列写入字符串会存成 JSON 字符串而不是解析后的值，所以 JSON 也落成 CLOB
+        Family::H2 => match logical {
+            L::Bool => "BOOLEAN".into(),
+            L::Int { bits } => match bits {
+                0..=8 => "TINYINT",
+                9..=16 => "SMALLINT",
+                17..=32 => "INTEGER",
+                _ => "BIGINT",
+            }
+            .into(),
+            L::UInt { bits } => match bits {
+                0..=8 => "SMALLINT",
+                9..=16 => "INTEGER",
+                17..=32 => "BIGINT",
+                _ => "NUMERIC(20)",
+            }
+            .into(),
+            L::Float { bits } => if *bits <= 32 { "REAL" } else { "DOUBLE PRECISION" }.into(),
+            L::Decimal { precision, scale } => decimal_native(family, *precision, *scale),
+            L::Char { len } => match len.unwrap_or(1) {
+                n if n > 1_000_000 => "CLOB".into(),
+                n => format!("CHAR({n})"),
+            },
+            L::VarChar { len: Some(n) } => h2_varchar(*n),
+            L::VarChar { len: None } => "VARCHAR".into(),
+            L::Text | L::Json | L::Other => "CLOB".into(),
+            L::Binary { len } => match len.unwrap_or(1) {
+                n if n > 1_000_000 => "BLOB".into(),
+                n => format!("BINARY({n})"),
+            },
+            L::VarBinary { len: Some(n) } => h2_varbinary(*n),
+            L::VarBinary { len: None } => "VARBINARY".into(),
+            L::Blob => "BLOB".into(),
+            L::Date => "DATE".into(),
+            L::Time { precision } => with_precision(family, "TIME", *precision),
+            L::Timestamp { tz, precision } => {
+                let t = with_precision(family, "TIMESTAMP", *precision);
+                if *tz { format!("{t} WITH TIME ZONE") } else { t }
+            }
+            L::Interval => "VARCHAR(100)".into(),
+            L::Uuid => "UUID".into(),
         },
         // 名字只影响亲和性，按常见写法给出，长度、精度照写（SQLite 不检查）
         Family::Sqlite => match logical {

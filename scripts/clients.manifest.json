@@ -27,6 +27,11 @@
       "file": "oceanbase-client-2.4.14.jar",
       "version": "2.4.14",
       "sha256": "3168e7e3f2f14f35738d7c695e05012bf351f623757c7baada29659d2afa2ad4"
+    },
+    {
+      "file": "h2-2.5.252.jar",
+      "version": "2.5.252",
+      "sha256": "90b11dc413da82070ef15fc943282c1408e6ffd34fa68998335fea8603b5ff20"
     }
   ]
 }

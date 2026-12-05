@@ -174,9 +174,9 @@ fn case(ctx: &Ctx, p: &Params) -> Check {
     let wanted = match p.text("case").as_str() {
         "upper" => true,
         "lower" => false,
-        // 按数据库的习惯：Oracle、达梦、Db2 大写，MySQL、PostgreSQL 小写，SQL Server 不查
+        // 按数据库的习惯：Oracle、达梦、Db2、H2 大写，MySQL、PostgreSQL 小写，SQL Server 不查
         _ => match ctx.family() {
-            Family::Oracle | Family::Dameng | Family::Db2 => true,
+            Family::Oracle | Family::Dameng | Family::Db2 | Family::H2 => true,
             Family::MySql | Family::Postgres | Family::Informix | Family::Sqlite => false,
             Family::SqlServer | Family::Jdbc => return Check::NotApplicable,
         },

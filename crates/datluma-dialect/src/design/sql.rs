@@ -87,6 +87,12 @@ impl Dialect {
             let identity = from.auto_increment != to.auto_increment;
             match self.family() {
                 Family::MySql | Family::Sqlite | Family::Jdbc => {}
+                // H2 改生成表达式要重建列；标识的增减直接改
+                Family::H2 => {
+                    if generated {
+                        out.push(msg!("design.unsupported.generated", column = to.name));
+                    }
+                }
                 Family::Postgres => {
                     if generated {
                         out.push(msg!("design.unsupported.generated", column = to.name));
@@ -122,6 +128,7 @@ impl Dialect {
             Family::SqlServer => self.sqlserver_design(schema, table, &diff.changes),
             Family::Informix => self.informix_design(schema, table, &diff.changes),
             Family::Db2 => self.db2_design(schema, table, &diff.changes),
+            Family::H2 => self.h2_design(schema, table, &diff.changes),
             Family::Sqlite => self.sqlite_design(schema, table, &diff.changes),
             // 只能查询、浏览、导出
             Family::Jdbc => Err(datluma_core::Error::invalid(msg!("jdbc.read_only"))),

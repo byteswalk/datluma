@@ -2700,6 +2700,26 @@
     "zh-CN": "通用 JDBC 连接要加载本机的驱动 jar，只能在桌面版或只监听本机地址的服务器版中使用",
     "en": "A generic JDBC connection loads a driver jar from this machine, so it is only available in the desktop app or a server listening on a loopback address"
   },
+  "h2.old_format": {
+    "zh-CN": "这是 H2 1.4 以前的 .h2.db 库文件，2.x 驱动打不开。请先用 1.4 版导出脚本（SCRIPT TO）再导入 2.x",
+    "en": "This is a pre-1.4 H2 .h2.db file that the 2.x driver cannot open. Export it with H2 1.4 (SCRIPT TO) and import the script into 2.x"
+  },
+  "h2.file_required": {
+    "zh-CN": "请选择 H2 数据库文件（.mv.db），或填写服务器地址",
+    "en": "Choose the H2 database file (.mv.db) or enter a server address"
+  },
+  "h2.path_not_absolute": {
+    "zh-CN": "H2 库文件要写绝对路径：%{path}",
+    "en": "The H2 database file needs an absolute path: %{path}"
+  },
+  "h2.old_version": {
+    "zh-CN": "只支持 H2 2.x，这个库是 %{version}",
+    "en": "Only H2 2.x is supported; this database is %{version}"
+  },
+  "h2.file_desktop_only": {
+    "zh-CN": "H2 的本机库文件和自选驱动目录只能在桌面版或只监听本机地址的服务器版中使用",
+    "en": "H2 database files and a custom driver directory are only available in the desktop app or a server listening on a loopback address"
+  },
   "jdbc.no_tunnel": {
     "zh-CN": "通用 JDBC 连接的地址在 URL 里，不能用 SSH 隧道或代理",
     "en": "A generic JDBC connection keeps its address in the URL and cannot use an SSH tunnel or proxy"

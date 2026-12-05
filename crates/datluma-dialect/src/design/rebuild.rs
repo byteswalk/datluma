@@ -169,6 +169,7 @@ impl Dialect {
             | Family::Db2
             | Family::Sqlite
             | Family::Jdbc => 128,
+            Family::H2 => 256,
         }
     }
 
@@ -261,8 +262,21 @@ impl Dialect {
         }
         let view_list =
             || ctx.views.iter().map(|v| format!("{}.{}", v.schema, v.name)).collect::<Vec<_>>().join(", ");
-        // PG 的 DROP TABLE 被视图挡住，GBase 8s 的 DROP TABLE 会把视图一起删掉
-        if matches!(self.family(), Family::Postgres | Family::Informix) && !ctx.views.is_empty() {
+        // H2 的触发器是 Java 类或 Java 源码，源码读不出来：删表后建不回
+        if self.family() == Family::H2 {
+            let missing: Vec<&str> = original
+                .triggers
+                .iter()
+                .filter(|t| t.definition.as_deref().is_none_or(|d| d.trim().is_empty()))
+                .map(|t| t.name.as_str())
+                .collect();
+            if !missing.is_empty() {
+                return refuse(msg!("design.rebuild.trigger_ddl_missing", triggers = missing.join(", ")));
+            }
+        }
+        // PG、H2 的 DROP TABLE 被视图挡住，GBase 8s 的 DROP TABLE 会把视图一起删掉
+        if matches!(self.family(), Family::Postgres | Family::Informix | Family::H2) && !ctx.views.is_empty()
+        {
             return refuse(msg!("design.rebuild.dependent_views", views = view_list()));
         }
         // 草稿列 → 原列名（保留下来的列）
@@ -429,7 +443,11 @@ impl Dialect {
         }
         for t in &ctx.triggers {
             sql(t.trim().trim_end_matches(';').to_string()
-                + if matches!(self.family(), Family::Postgres | Family::Db2) || mysql { "" } else { ";" });
+                + if matches!(self.family(), Family::Postgres | Family::Db2 | Family::H2) || mysql {
+                    ""
+                } else {
+                    ";"
+                });
         }
 
         // 7. 其他表指向本表的外键（引用列随改名）
@@ -463,6 +481,8 @@ impl Dialect {
                 )),
                 // 已在第 2 步之后做过
                 Family::Db2 => {}
+                // 往标识列写显式值不推进计数
+                Family::H2 => sql(self.h2_identity_restart(&q, &c.name)),
                 // SQL Server 在 IDENTITY_INSERT 下写入显式值时也会推进标识种子
                 Family::MySql
                 | Family::Dameng

@@ -50,7 +50,7 @@ pub struct ServerSummary {
     pub version_code: Option<u32>,
     /// 兼容模式（人大金仓、openGauss 可能是 Oracle 模式）。
     pub compat: Compat,
-    /// 探测到的兼容模式名（人大金仓的 `database_mode`、openGauss 当前库的 `datcompatibility`）。
+    /// 探测到的兼容模式名（人大金仓的 `database_mode`、openGauss 当前库的 `datcompatibility`、H2 的 MODE）。
     pub mode: Option<String>,
     /// 模式名不在已适配的范围内（如 openGauss 的 B 模式），界面据此提示。
     pub unadapted_mode: bool,
@@ -71,6 +71,8 @@ fn native_lib(id: DriverId) -> Option<(NativeLib, &'static str, &'static str)> {
         | DriverId::SqlServer
         | DriverId::Dameng
         | DriverId::Sqlite
+        // H2 的驱动随程序发布
+        | DriverId::H2
         | DriverId::Jdbc => None,
     }
 }
@@ -88,6 +90,7 @@ fn display_name(id: DriverId) -> Msg {
         DriverId::SqlServer => Msg::raw("SQL Server"),
         DriverId::Informix => msg!("variant.gbase8s"),
         DriverId::Db2 => Msg::raw("IBM Db2 LUW"),
+        DriverId::H2 => Msg::raw("H2"),
         DriverId::Sqlite => Msg::raw("SQLite"),
         DriverId::Jdbc => msg!("jdbc.generic_name"),
     }
@@ -132,6 +135,8 @@ impl DriverRegistry {
             Box::new(datluma_driver_jdbc::GbaseDriver),
             #[cfg(feature = "informix")]
             Box::new(datluma_driver_jdbc::Db2Driver),
+            #[cfg(feature = "informix")]
+            Box::new(datluma_driver_jdbc::H2Driver),
             #[cfg(feature = "sqlite")]
             Box::new(datluma_driver_sqlite::SqliteDriver),
             // 用户自带驱动的 JDBC 连接，和 GBase 8s 共用桥接进程
@@ -230,6 +235,7 @@ impl DriverRegistry {
             DriverId::SqlServer,
             DriverId::Informix,
             DriverId::Db2,
+            DriverId::H2,
             DriverId::Sqlite,
             DriverId::Jdbc,
         ]
@@ -311,7 +317,7 @@ impl DriverRegistry {
         self.connect_probed(profile, password, None).await.map(|(conn, dialect, _, _)| (conn, dialect))
     }
 
-    /// 同 `connect`，另外返回探测到的兼容模式名（只有人大金仓、openGauss 有）和 SSH 服务器指纹（走隧道时）。
+    /// 同 `connect`，另外返回探测到的兼容模式名（人大金仓、openGauss、H2 有）和 SSH 服务器指纹（走隧道时）。
     /// `ssh_secret` 是尚未保存的连接配置带来的 SSH 密码或私钥口令；为 None 时按连接 id 取保存的。
     async fn connect_probed(
         &self,
@@ -349,8 +355,11 @@ impl DriverRegistry {
             // 探测失败不挡连接，按原生模式处理：达梦的低权限账号没有读 INI 参数的权限
             match probe(conn.as_mut(), &q.sql, &q.params).await {
                 Ok(rows) => {
-                    if matches!(dialect.variant(), Variant::Kingbase | Variant::OpenGauss | Variant::GaussDb)
-                    {
+                    // H2 的 MODE（REGULAR、MySQL、Oracle…）只显示，方言仍按 H2 自己的写法
+                    if matches!(
+                        dialect.variant(),
+                        Variant::Kingbase | Variant::OpenGauss | Variant::GaussDb | Variant::H2
+                    ) {
                         mode = rows.iter().next().and_then(|r| r.str("mode"));
                     }
                     dialect = dialect.refine(&rows);
@@ -377,9 +386,23 @@ impl DriverRegistry {
         ssh_secret: Option<String>,
     ) -> Result<(Box<dyn Connection>, DriverId, Option<String>)> {
         let mut params = self.connect_params(profile, password)?;
+        self.check_h2_local(profile.input.driver, &params)?;
         let fingerprint = self.through_tunnel(profile, &mut params, ssh_secret).await?;
         let driver = self.driver_for(profile)?;
         Ok((driver.connect(&params).await?, driver.id(), fingerprint))
+    }
+
+    /// H2 的嵌入式文件库在服务所在机器的桥接进程里打开，库里的 CREATE ALIAS 能执行任意 Java 代码；
+    /// 自选驱动目录同样是在本机运行别人的代码。和 SQLite、通用 JDBC 一样只给桌面版和只监听本机的服务器版。
+    fn check_h2_local(&self, id: DriverId, params: &ConnectParams) -> Result<()> {
+        if id != DriverId::H2 || self.local_files() {
+            return Ok(());
+        }
+        let own_jars = params.options.get("jdbc_dir").is_some_and(|d| !d.trim().is_empty());
+        if params.host.trim().is_empty() || own_jars {
+            return Err(Error::DriverUnavailable { hint: msg!("h2.file_desktop_only") });
+        }
+        Ok(())
     }
 
     /// 本机命令行工具（备份、恢复）连数据库用的主机和端口：开了 SSH 或代理时是本机的隧道端口。
@@ -419,7 +442,9 @@ impl DriverRegistry {
         if ssh.is_some() && proxy.is_some() {
             return Err(Error::invalid(msg!("proxy.with_ssh")));
         }
-        if profile.input.driver == DriverId::Sqlite {
+        if profile.input.driver == DriverId::Sqlite
+            || (profile.input.driver == DriverId::H2 && params.host.trim().is_empty())
+        {
             return Err(Error::invalid(msg!("ssh.not_for_files")));
         }
         if profile.input.driver == DriverId::Jdbc {
@@ -470,7 +495,8 @@ impl DriverRegistry {
             variant_name: dialect.variant().display_name(),
             version_code: dialect.version(),
             compat: dialect.compat(),
-            unadapted_mode: mode.as_deref().is_some_and(|m| !Compat::is_adapted_mode(m)),
+            unadapted_mode: dialect.variant() != Variant::H2
+                && mode.as_deref().is_some_and(|m| !Compat::is_adapted_mode(m)),
             mode,
             ssh_fingerprint,
         })
@@ -613,7 +639,14 @@ mod tests {
                 "{d:?}"
             );
         }
-        for d in [DriverId::Oracle, DriverId::Dameng, DriverId::Informix, DriverId::Db2, DriverId::Sqlite] {
+        for d in [
+            DriverId::Oracle,
+            DriverId::Dameng,
+            DriverId::Informix,
+            DriverId::Db2,
+            DriverId::H2,
+            DriverId::Sqlite,
+        ] {
             assert!(databases_sql(d).is_none(), "{d:?}");
         }
     }
@@ -627,7 +660,7 @@ mod tests {
         let (_, r) = registry();
         let s = r.status(DriverId::Postgres).unwrap();
         assert!(s.compiled && s.available && !s.needs_native_lib && s.hint.is_none());
-        assert_eq!(r.statuses().unwrap().len(), 9);
+        assert_eq!(r.statuses().unwrap().len(), 10);
         let ms = r.status(DriverId::SqlServer).unwrap();
         assert!(ms.compiled && ms.available && !ms.needs_native_lib, "{ms:?}");
         assert!(matches!(r.set_lib_dir(DriverId::Mysql, None), Err(Error::Invalid { .. })));
@@ -679,6 +712,26 @@ mod tests {
         r.allow_local_files(true);
         assert!(r.status(DriverId::Sqlite).unwrap().available);
         assert!(r.driver(DriverId::Sqlite).is_ok());
+    }
+
+    #[test]
+    fn h2_files_and_own_jars_need_local_files() {
+        let (_, r) = registry();
+        let check = |host: &str, jdbc_dir: Option<&str>| {
+            let mut p = ConnectParams::from_url("h2://sa:pw@db.example:9092/app").unwrap().1;
+            p.host = host.into();
+            if let Some(d) = jdbc_dir {
+                p.options.insert("jdbc_dir".into(), d.into());
+            }
+            r.check_h2_local(DriverId::H2, &p)
+        };
+        assert!(check("db.example", None).is_ok());
+        assert!(matches!(check("", None), Err(Error::DriverUnavailable { .. })));
+        assert!(matches!(check("db.example", Some("/opt/h2")), Err(Error::DriverUnavailable { .. })));
+        let pg = ConnectParams::from_url("postgres://u:pw@db.example/x").unwrap().1;
+        assert!(r.check_h2_local(DriverId::Postgres, &pg).is_ok());
+        r.allow_local_files(true);
+        assert!(check("", Some("/opt/h2")).is_ok());
     }
 
     #[test]

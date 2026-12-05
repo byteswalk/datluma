@@ -55,6 +55,10 @@ const LIB_OPTIONS: [&str; 2] = ["oracle_client_lib_dir", "jdbc_dir"];
 /// SQLite 不需要外部服务：没设环境变量时用临时目录里的新文件。
 const SQLITE: &str = "DATLUMA_TEST_SQLITE_URL";
 
+/// H2 的嵌入式文件库：没有单独的环境变量，设了 DATLUMA_TEST_H2_URL（TCP 服务器）时借它的 jdbc_dir，
+/// 在临时目录里新建库。
+const H2_FILE: &str = "DATLUMA_TEST_H2_FILE_URL";
+
 async fn setup(env: &str) -> Option<Live> {
     let dir = tempfile::tempdir().unwrap();
     let url = match std::env::var(env) {
@@ -62,6 +66,12 @@ async fn setup(env: &str) -> Option<Live> {
         Err(_) if env == SQLITE => {
             let file = dir.path().join("svc.db").to_string_lossy().replace('\\', "/");
             format!("sqlite:///{}?create=1", file.trim_start_matches('/'))
+        }
+        Err(_) if env == H2_FILE => {
+            let server = ConnectParams::from_url(&std::env::var("DATLUMA_TEST_H2_URL").ok()?).unwrap().1;
+            let jdbc_dir = server.options.get("jdbc_dir").cloned().unwrap_or_default();
+            let file = dir.path().join("svc").to_string_lossy().replace('\\', "/");
+            format!("h2:///{}?create=1&user=sa&password=sa&jdbc_dir={jdbc_dir}", file.trim_start_matches('/'))
         }
         Err(_) => return None,
     };
@@ -73,7 +83,7 @@ async fn setup(env: &str) -> Option<Live> {
     let registry = Arc::new(DriverRegistry::new(store.clone()));
     // 测试相当于桌面版：可以打开本机文件
     registry.allow_local_files(true);
-    let via_jdbc = matches!(driver, DriverId::Dameng | DriverId::Jdbc)
+    let via_jdbc = matches!(driver, DriverId::Dameng | DriverId::Jdbc | DriverId::H2)
         || params.options.get("client").is_some_and(|c| c == "jdbc");
     for option in LIB_OPTIONS.iter().filter(|_| !via_jdbc) {
         if let Some(lib) = params.options.get(*option) {
@@ -97,6 +107,7 @@ async fn setup(env: &str) -> Option<Live> {
         DriverId::SqlServer => "dbo".to_string(),
         DriverId::Informix => params.user.clone(),
         DriverId::Sqlite => "main".to_string(),
+        DriverId::H2 => "PUBLIC".to_string(),
     };
     let database = params.database.clone();
     let input = ProfileInput {
@@ -171,7 +182,7 @@ impl Live {
     async fn folds_upper(&self, id: SessionId) -> bool {
         match self.driver {
             // 通用 JDBC 的实测用的是 Db2 驱动
-            DriverId::Oracle | DriverId::Db2 | DriverId::Jdbc => true,
+            DriverId::Oracle | DriverId::Db2 | DriverId::Jdbc | DriverId::H2 => true,
             DriverId::Dameng => {
                 let v = first_value(&self.run(id, "SELECT SF_GET_CASE_SENSITIVE_FLAG() FROM DUAL").await);
                 matches!(&v, Value::Int(1)) || v == Value::Decimal("1".into())
@@ -184,7 +195,7 @@ impl Live {
         match self.driver {
             DriverId::Jdbc | DriverId::Db2 => format!("SELECT {expr} FROM SYSIBM.SYSDUMMY1"),
             DriverId::Oracle | DriverId::Dameng => format!("SELECT {expr} FROM DUAL"),
-            DriverId::Mysql | DriverId::Postgres | DriverId::SqlServer | DriverId::Sqlite => {
+            DriverId::Mysql | DriverId::Postgres | DriverId::SqlServer | DriverId::Sqlite | DriverId::H2 => {
                 format!("SELECT {expr}")
             }
             DriverId::Informix => format!("SELECT {expr} FROM sysmaster:sysdual"),
@@ -276,7 +287,9 @@ async fn full_flow(env: &str) {
     let schemas = s.metadata.schemas(&profile, None).await.unwrap();
     assert!(schemas.iter().any(|x| x.name.eq_ignore_ascii_case(&live.schema)), "{schemas:?}");
     let table = match live.driver {
-        DriverId::Oracle | DriverId::Dameng | DriverId::Jdbc | DriverId::Db2 => "DATLUMA_SVC_T".to_string(),
+        DriverId::Oracle | DriverId::Dameng | DriverId::Jdbc | DriverId::Db2 | DriverId::H2 => {
+            "DATLUMA_SVC_T".to_string()
+        }
         _ => "datluma_svc_t".to_string(),
     };
     let qualified = format!("{}.{}", live.schema, table);
@@ -336,6 +349,7 @@ async fn workbench_flow(env: &str) {
     // 切换 schema 再切回
     let other = match live.driver {
         DriverId::Jdbc | DriverId::Db2 => "SYSCAT",
+        DriverId::H2 => "INFORMATION_SCHEMA",
         DriverId::Mysql => "information_schema",
         DriverId::Postgres => "pg_catalog",
         DriverId::Oracle | DriverId::Dameng => "SYS",
@@ -755,6 +769,123 @@ async fn db2_lint() {
     assert!(!names.iter().any(|n| n.starts_with("M11_UPPER")), "{r:?}");
 }
 
+/// H2 2.x 的 TCP 服务器：`DATLUMA_TEST_H2_URL` 写成 `h2://sa:密码@localhost:9092/库名?jdbc_dir=h2 jar 所在目录`。
+#[tokio::test]
+async fn h2_flow() {
+    full_flow("DATLUMA_TEST_H2_URL").await;
+}
+
+#[tokio::test]
+async fn h2_workbench() {
+    workbench_flow("DATLUMA_TEST_H2_URL").await;
+}
+
+#[tokio::test]
+async fn h2_cancel() {
+    cancel_flow(
+        "DATLUMA_TEST_H2_URL",
+        "SELECT SUM(a.X * b.X) FROM SYSTEM_RANGE(1, 100000) a, SYSTEM_RANGE(1, 100000) b",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn h2_objects() {
+    objects_flow("DATLUMA_TEST_H2_URL").await;
+}
+
+#[tokio::test]
+async fn h2_ops() {
+    ops_flow("DATLUMA_TEST_H2_URL", &[]).await;
+}
+
+#[tokio::test]
+async fn h2_export() {
+    export_flow("DATLUMA_TEST_H2_URL").await;
+}
+
+#[tokio::test]
+async fn h2_editing() {
+    editing_flow("DATLUMA_TEST_H2_URL").await;
+}
+
+#[tokio::test]
+async fn h2_import() {
+    import_flow("DATLUMA_TEST_H2_URL").await;
+}
+
+#[tokio::test]
+async fn h2_sql_file() {
+    sql_file_flow("DATLUMA_TEST_H2_URL").await;
+}
+
+#[tokio::test]
+async fn h2_design() {
+    design_flow("DATLUMA_TEST_H2_URL").await;
+}
+
+#[tokio::test]
+async fn h2_model() {
+    model_flow("DATLUMA_TEST_H2_URL").await;
+}
+
+/// 嵌入式文件库：同样的查询、编辑和设计器流程，库在临时目录里新建。
+#[tokio::test]
+async fn h2_file_flow() {
+    full_flow(H2_FILE).await;
+}
+
+#[tokio::test]
+async fn h2_file_workbench() {
+    workbench_flow(H2_FILE).await;
+}
+
+#[tokio::test]
+async fn h2_file_editing() {
+    editing_flow(H2_FILE).await;
+}
+
+#[tokio::test]
+async fn h2_file_design() {
+    design_flow(H2_FILE).await;
+}
+
+/// H2 的规范检查：名字按习惯应为大写，带引号建的小写表名报出来。
+#[tokio::test]
+async fn h2_lint() {
+    let Some(live) = setup("DATLUMA_TEST_H2_URL").await else { return };
+    let live = &live;
+    let s = &live.service;
+    let id = s.open_session(&live.profile_id).await.unwrap().id;
+    for t in ["\"m11_lower\"", "M11_UPPER"] {
+        live.submit(id, ExecRequest::new(format!("DROP TABLE IF EXISTS {t}"))).await;
+        live.run(id, &format!("CREATE TABLE {t} (ID INT PRIMARY KEY)")).await;
+    }
+    let set: datluma_lint::Ruleset = serde_json::from_value(serde_json::json!({
+        "id": "", "name": "m11", "clauses": [{
+            "id": "name.case", "section": "naming", "text": "name.case", "enabled": true, "severity": "warning",
+            "rules": [{ "id": "name.case", "params": {} }]
+        }]
+    }))
+    .unwrap();
+    let ruleset = s.create_lint_ruleset(set).unwrap();
+    let source = datluma_service::LintSource::Database {
+        profile: live.profile_id.clone(),
+        catalog: None,
+        schema: live.schema.clone(),
+    };
+    let task = s.start_lint(datluma_service::LintRequest { ruleset, source }).await.unwrap();
+    let st = wait_task(s, &task).await;
+    let run = s.lint_run(st.lint_run.as_deref().expect("没有检查记录")).unwrap();
+    for t in ["\"m11_lower\"", "M11_UPPER"] {
+        live.run(id, &format!("DROP TABLE {t}")).await;
+    }
+    let r = run.results.iter().find(|r| r.clause == "name.case").unwrap();
+    let names: Vec<&str> = r.issues.iter().map(|i| i.object.as_str()).collect();
+    assert!(names.contains(&"m11_lower"), "{r:?}");
+    assert!(!names.iter().any(|n| n.starts_with("M11_UPPER")), "{r:?}");
+}
+
 #[tokio::test]
 async fn oracle_jdbc_objects() {
     objects_flow("DATLUMA_TEST_ORACLE_JDBC_URL").await;
@@ -1012,6 +1143,14 @@ async fn objects_flow(env: &str) {
             "DROP SEQUENCE IF EXISTS c2_seq",
             "DROP FUNCTION IF EXISTS c2_f",
         ],
+        // H2 的函数是 Java 方法的别名
+        DriverId::H2 => &[
+            "DROP VIEW IF EXISTS c2_v",
+            "DROP TABLE IF EXISTS c2_child",
+            "DROP TABLE IF EXISTS c2_parent",
+            "DROP SEQUENCE IF EXISTS c2_seq",
+            "DROP ALIAS IF EXISTS c2_f",
+        ],
         _ => &[
             "DROP VIEW IF EXISTS c2_v",
             "DROP TABLE IF EXISTS c2_child",
@@ -1057,6 +1196,16 @@ async fn objects_flow(env: &str) {
             "CREATE VIEW c2_v AS SELECT id, code FROM c2_parent",
             "CREATE SEQUENCE c2_seq START WITH 10 INCREMENT BY 2",
             "CREATE FUNCTION c2_f() RETURNS INT RETURN 1",
+        ],
+        DriverId::H2 => vec![
+            "CREATE TABLE c2_parent (id INT PRIMARY KEY, code VARCHAR(10) NOT NULL UNIQUE)",
+            "COMMENT ON TABLE c2_parent IS '父表'",
+            "COMMENT ON COLUMN c2_parent.code IS '编码'",
+            "CREATE TABLE c2_child (id INT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, parent_id INT, qty INT CHECK (qty > 0), CONSTRAINT c2_fk FOREIGN KEY (parent_id) REFERENCES c2_parent (id) ON DELETE CASCADE)",
+            "CREATE INDEX c2_idx ON c2_child (qty DESC)",
+            "CREATE VIEW c2_v AS SELECT id, code FROM c2_parent",
+            "CREATE SEQUENCE c2_seq START WITH 10 INCREMENT BY 2",
+            "CREATE ALIAS c2_f AS $$ int f() { return 1; } $$",
         ],
         _ => vec![
             "CREATE TABLE c2_parent (id INT PRIMARY KEY, code VARCHAR(10) NOT NULL UNIQUE)",
@@ -1245,6 +1394,12 @@ async fn export_flow(env: &str) {
             2500,
         ),
         DriverId::Informix => unreachable!("GBase 8s 没跑这个流程"),
+        // 不带引号的别名会变成大写
+        DriverId::H2 => (
+            "SELECT 1 AS \"id\", '中文' AS \"name\", CAST(REPEAT('数', 100000) AS CLOB) AS \"txt\", 100000 AS \"len\"",
+            "SELECT X AS \"n\" FROM SYSTEM_RANGE(1, 2500)",
+            2500,
+        ),
         // hex(zeroblob(n)) 是 2n 个 0，两个一组换成“数”
         DriverId::Sqlite => (
             "SELECT 1 AS id, '中文' AS name, replace(hex(zeroblob(100000)), '00', '数') AS txt, 100000 AS len",
@@ -1425,6 +1580,9 @@ async fn editing_flow(env: &str) {
         live.submit(id, ExecRequest::new(*sql)).await;
     }
     let create = match live.driver {
+        DriverId::H2 => {
+            "CREATE TABLE m2_t (id INT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, code VARCHAR(10) NOT NULL UNIQUE, \n             name VARCHAR(20), qty INT DEFAULT 5, price DECIMAL(10, 2))"
+        }
         // 通用 JDBC 的实测用的是 Db2 驱动
         DriverId::Db2 | DriverId::Jdbc => {
             "CREATE TABLE m2_t (id INT NOT NULL GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, code VARCHAR(10) NOT NULL UNIQUE,              name VARCHAR(20), qty INT DEFAULT 5, price DECIMAL(10, 2))"
@@ -1920,6 +2078,14 @@ async fn sql_file_flow(env: &str) {
     let s = &live.service;
     let script = match live.driver {
         DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
+        // H2 没有 SQL 写的过程：Java 源码的别名，$$ 里的 ; 不拆开
+        DriverId::H2 => {
+            "DROP TABLE IF EXISTS m2b_f;\nDROP ALIAS IF EXISTS m2b_p;\nCREATE TABLE m2b_f (a INT);\n\
+             CREATE ALIAS m2b_p AS $$\nvoid p(java.sql.Connection c) throws java.sql.SQLException {\n\
+               c.createStatement().execute(\"INSERT INTO m2b_f VALUES (1)\");\n\
+               c.createStatement().execute(\"INSERT INTO m2b_f VALUES (2)\");\n}\n$$;\n\
+             CALL m2b_p();\nINSERT INTO m2b_f VALUES (3);\nDROP ALIAS m2b_p;\n"
+        }
         // SQL PL 过程体里的 ; 不拆开；IF … END IF 不算过程的结尾。Db2 的 DROP PROCEDURE 没有 IF EXISTS，用 CREATE OR REPLACE
         DriverId::Db2 => {
             "DROP TABLE IF EXISTS m2b_f;
@@ -2141,7 +2307,10 @@ async fn design_flow(env: &str) {
     cleanup().await;
     let types: [&str; 4] = match live.driver {
         DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
-        DriverId::Mysql | DriverId::Informix | DriverId::Db2 => ["BIGINT", "VARCHAR(20)", "DECIMAL(10,2)", "VARCHAR(40)"],
+        DriverId::Mysql | DriverId::Informix | DriverId::Db2 => {
+            ["BIGINT", "VARCHAR(20)", "DECIMAL(10,2)", "VARCHAR(40)"]
+        }
+        DriverId::H2 => ["BIGINT", "VARCHAR(20)", "NUMERIC(10,2)", "VARCHAR(40)"],
         DriverId::Postgres => ["bigint", "varchar(20)", "numeric(10,2)", "varchar(40)"],
         DriverId::Oracle => ["NUMBER(19)", "VARCHAR2(20)", "NUMBER(10,2)", "VARCHAR2(40)"],
         DriverId::Dameng => ["BIGINT", "VARCHAR(20)", "DECIMAL(10,2)", "VARCHAR(40)"],
@@ -2331,6 +2500,8 @@ async fn design_flow(env: &str) {
         DriverId::Db2 => &[
             "CREATE TRIGGER m3_trg NO CASCADE BEFORE INSERT ON m3_t REFERENCING NEW AS n FOR EACH ROW SET n.remark = 'trg'",
         ],
+        // H2 的触发器是 Java 类，源码写的读不回定义，重建会拒绝（另有单测）
+        DriverId::H2 => &[],
     };
     for sql in trigger {
         live.run(id, sql).await;
@@ -2377,7 +2548,7 @@ async fn design_flow(env: &str) {
         DriverId::Mysql => "INT",
         DriverId::Postgres => "integer",
         DriverId::Oracle => "NUMBER(10)",
-        DriverId::Db2 => "INTEGER",
+        DriverId::Db2 | DriverId::H2 => "INTEGER",
         DriverId::Dameng | DriverId::SqlServer | DriverId::Informix | DriverId::Sqlite => "INT",
     };
     d.columns[4].data_type.native = number.into();
@@ -2390,7 +2561,7 @@ async fn design_flow(env: &str) {
         "{env}：{:?}",
         p.rebuild.reasons
     );
-    if matches!(live.driver, DriverId::Postgres | DriverId::Informix) {
+    if matches!(live.driver, DriverId::Postgres | DriverId::Informix | DriverId::H2) {
         assert!(p.rebuild.refused.is_some(), "{env}：有依赖视图时拒绝重建");
         live.run(id, "DROP VIEW m3_v").await;
     }
@@ -2474,7 +2645,7 @@ async fn design_flow(env: &str) {
         .unwrap()
         .table;
     assert_eq!(items.foreign_keys.len(), 1, "{env}");
-    if !matches!(live.driver, DriverId::Postgres | DriverId::Informix) {
+    if !matches!(live.driver, DriverId::Postgres | DriverId::Informix | DriverId::H2) {
         assert_eq!(one("SELECT COUNT(*) FROM m3_v".into()).await.as_deref(), Some("4"), "{env}：视图仍可用");
     }
 
@@ -2789,7 +2960,7 @@ async fn model_flow(env: &str) {
         DriverId::Jdbc => unreachable!("通用 JDBC 没有这项实测"),
         DriverId::Postgres => Some("m4_b"),
         DriverId::Mysql => Some("datluma_test_m4b"),
-        DriverId::Db2 => Some("M4_B"),
+        DriverId::Db2 | DriverId::H2 => Some("M4_B"),
         DriverId::Oracle | DriverId::Dameng | DriverId::SqlServer | DriverId::Informix | DriverId::Sqlite => {
             None
         }

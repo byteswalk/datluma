@@ -1,0 +1,18 @@
+---
+source: crates/datluma-dialect/src/design/h2.rs
+expression: "render(&d.design_sql(\"PUBLIC\", \"orders\", &diff).unwrap())"
+---
+[0] ALTER TABLE PUBLIC."orders" DROP CONSTRAINT "fk_parent"
+[1] ALTER TABLE PUBLIC."orders" DROP PRIMARY KEY
+[2] ALTER TABLE PUBLIC."orders" DROP CONSTRAINT "ck_amount"
+[3] DROP INDEX PUBLIC."ix_amount"
+[4] ALTER TABLE PUBLIC."orders" DROP COLUMN "amount"
+[5] ALTER TABLE PUBLIC."orders" ALTER COLUMN "code" RENAME TO "order_code"
+[6] ALTER TABLE PUBLIC."orders" ALTER COLUMN "order_code" SET DATA TYPE VARCHAR(50)
+[6] ALTER TABLE PUBLIC."orders" ALTER COLUMN "order_code" SET NOT NULL
+[7] ALTER TABLE PUBLIC."orders" ADD COLUMN "note" VARCHAR(50)
+[8] ALTER TABLE PUBLIC."orders" ADD CONSTRAINT "pk_orders" PRIMARY KEY ("id", "order_code")
+[9] ALTER TABLE PUBLIC."orders" ADD CONSTRAINT "uk_note" UNIQUE ("note")
+[10] CREATE INDEX PUBLIC."ix_note" ON PUBLIC."orders" ("note")
+[11] ALTER TABLE PUBLIC."orders" ADD CONSTRAINT "fk_parent" FOREIGN KEY ("order_code") REFERENCES PUBLIC."parent" ("code")
+[12] COMMENT ON TABLE PUBLIC."orders" IS '订单表'

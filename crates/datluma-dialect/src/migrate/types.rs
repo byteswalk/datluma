@@ -158,7 +158,7 @@ pub(super) fn fk_action_supported(tgt: &Dialect, what: &str, action: &str) -> bo
         Family::Db2 => matches!(action, "RESTRICT" | "NO ACTION"),
         Family::MySql => action != "SET DEFAULT",
         Family::SqlServer => action != "RESTRICT",
-        Family::Postgres | Family::Sqlite | Family::Jdbc => true,
+        Family::Postgres | Family::H2 | Family::Sqlite | Family::Jdbc => true,
     }
 }
 

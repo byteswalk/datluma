@@ -279,7 +279,7 @@ impl Dialect {
         let family = self.family();
         let gauss = matches!(self.variant(), Variant::OpenGauss | Variant::GaussDb);
         PrivCaps {
-            write: !matches!(family, Family::Sqlite | Family::Jdbc),
+            write: !matches!(family, Family::Sqlite | Family::Jdbc | Family::H2),
             // Db2 的账号也来自操作系统或 LDAP，但库里不能建：新建账号只授 CONNECT，不收密码
             os_accounts: matches!(family, Family::Informix | Family::Db2),
             // ACCOUNT LOCK：MySQL 5.7.6、MariaDB 10.4 起才有
@@ -407,7 +407,7 @@ impl Dialect {
                 ],
                 &[],
             ),
-            Family::Sqlite | Family::Jdbc => (&[], &[], &[], &[]),
+            Family::Sqlite | Family::Jdbc | Family::H2 => (&[], &[], &[], &[]),
         };
         // 没有这一级授权的库不给选项
         let keep = |on: bool, list: &[&'static str]| if on { list.to_vec() } else { Vec::new() };

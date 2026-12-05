@@ -235,7 +235,8 @@ async fn profile(
     password: &str,
 ) -> String {
     let mut options = params.options.clone();
-    let via_jdbc = driver == DriverId::Dameng || params.options.get("client").is_some_and(|c| c == "jdbc");
+    let via_jdbc = matches!(driver, DriverId::Dameng | DriverId::H2)
+        || params.options.get("client").is_some_and(|c| c == "jdbc");
     options.retain(|k, _| via_jdbc || !LIB_OPTIONS.contains(&k.as_str()));
     let p = service
         .create_profile(
@@ -487,7 +488,8 @@ async fn flow(env: &str, fx: Fixture) {
     secrets.init_vault("测试主密码").unwrap();
     let registry = Arc::new(DriverRegistry::new(store.clone()));
     // 走 JDBC 时驱动目录是连接选项，不是全局设置
-    let via_jdbc = driver == DriverId::Dameng || params.options.get("client").is_some_and(|c| c == "jdbc");
+    let via_jdbc = matches!(driver, DriverId::Dameng | DriverId::H2)
+        || params.options.get("client").is_some_and(|c| c == "jdbc");
     for option in LIB_OPTIONS.iter().filter(|_| !via_jdbc) {
         if let Some(lib) = params.options.get(*option) {
             registry.set_lib_dir(driver, Some(Path::new(lib))).unwrap();

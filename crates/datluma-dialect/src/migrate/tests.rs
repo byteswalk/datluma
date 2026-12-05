@@ -198,6 +198,7 @@ fn pg_to_each_family() {
         (Variant::OpenGauss, "pg_to_opengauss"),
         (Variant::SqlServer, "pg_to_sqlserver"),
         (Variant::Db2, "pg_to_db2"),
+        (Variant::H2, "pg_to_h2"),
     ] {
         let draft = migrate(&input(Variant::Postgres, tgt, &tables, &sequences), &settings);
         assert!(!draft.blocked(), "{name}");
@@ -281,6 +282,60 @@ fn oracle_to_pg_and_mysql() {
     let draft =
         migrate(&input(Variant::Oracle, Variant::MySql, &tables, &seqs), &MigrationSettings::default());
     insta::assert_snapshot!("oracle_to_mysql", render(&draft, Variant::MySql));
+}
+
+/// H2 源：元数据里的标准类型名、标识列、序列默认值（NEXT VALUE FOR）、RANDOM_UUID()、带时区的时间戳。
+#[test]
+fn h2_to_mysql_oracle_pg() {
+    let mut id = col("ID", "BIGINT");
+    id.nullable = false;
+    id.auto_increment = true;
+    let mut no = col("NO", "BIGINT");
+    no.default = Some("NEXT VALUE FOR \"PUBLIC\".\"DOC_SEQ\"".into());
+    let mut key = col("KEY", "UUID");
+    key.default = Some("RANDOM_UUID()".into());
+    let mut created = col("CREATED", "TIMESTAMP WITH TIME ZONE");
+    created.default = Some("CURRENT_TIMESTAMP".into());
+    let mut day = col("DAY", "DATE");
+    day.default = Some("CURRENT_DATE".into());
+    let docs = Table {
+        name: "DOCS".into(),
+        columns: vec![
+            id,
+            no,
+            key,
+            col("TITLE", "VARCHAR_IGNORECASE(200)"),
+            col("BODY", "CLOB"),
+            created,
+            day,
+            col("PRICE", "DECFLOAT"),
+            col("AMOUNT", "NUMERIC(12,2)"),
+            col("FLAG", "BOOLEAN"),
+            col("TINY", "TINYINT"),
+            col("BIN", "VARBINARY(16)"),
+            col("TS9", "TIMESTAMP(9)"),
+        ],
+        primary_key: Some(PrimaryKey { name: Some("CONSTRAINT_2".into()), columns: vec!["ID".into()] }),
+        indexes: vec![idx("IX_DOCS_TITLE", &["TITLE"])],
+        ..Default::default()
+    };
+    let seqs = vec![Sequence {
+        name: "DOC_SEQ".into(),
+        start: Some("100".into()),
+        increment: Some("1".into()),
+        min_value: Some("1".into()),
+        max_value: Some("9223372036854775807".into()),
+        cycle: false,
+        cache: Some(32),
+    }];
+    let tables = [docs];
+    for (tgt, name) in
+        [(Variant::MySql, "h2_to_mysql"), (Variant::Oracle, "h2_to_oracle"), (Variant::Postgres, "h2_to_pg")]
+    {
+        let draft = migrate(&input(Variant::H2, tgt, &tables, &seqs), &MigrationSettings::default());
+        assert!(!draft.blocked(), "{name}");
+        insta::assert_snapshot!(name, render(&draft, tgt));
+    }
 }
 
 #[test]

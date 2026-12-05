@@ -19,6 +19,8 @@ pub enum DriverId {
     Informix,
     /// IBM Db2 LUW，经官方 JDBC 驱动（db2jcc4.jar）连接。
     Db2,
+    /// H2 2.x：TCP 服务器或本机的嵌入式文件，经 JDBC 桥接（程序自带 h2 驱动）。
+    H2,
     Sqlite,
     /// 用户自带驱动的 JDBC 连接：只能查询、浏览、导出。
     Jdbc,
@@ -32,7 +34,7 @@ pub struct ConnectParams {
     pub user: String,
     pub password: String,
     /// MySQL：默认库；PG：数据库名；Oracle：服务名；达梦：可为空；SQL Server：登录后的初始库，可为空；
-    /// SQLite：数据库文件的绝对路径。
+    /// SQLite：数据库文件的绝对路径。H2：服务器上的库名（TCP），或主机为空时本机库文件的路径（嵌入式）。
     pub database: Option<String>,
     /// 驱动特有的选项。
     pub options: BTreeMap<String, String>,
@@ -57,13 +59,20 @@ impl ConnectParams {
     pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
     /// 解析 `scheme://user:pass@host:port/database?k=v`。主要用于测试和命令行。
-    /// 支持的 scheme：mysql、mariadb、postgres、postgresql、oracle、dm、dameng、sqlserver、mssql、gbase、informix、db2、sqlite，
+    /// 支持的 scheme：mysql、mariadb、postgres、postgresql、oracle、dm、dameng、sqlserver、mssql、gbase、informix、db2、h2、sqlite，
     /// 以及用户自带驱动的 jdbc（选项 `jdbc_url`、`driver_class`、`jdbc_dir`，主机和端口只作显示）。
     /// 选项 `connect_timeout` 的单位为秒。
     pub fn from_url(s: &str) -> Result<(DriverId, ConnectParams)> {
         let u = url::Url::parse(s).map_err(|e| Error::connect(msg!("params.invalid_url", error = e)))?;
         if u.scheme() == "sqlite" {
             return Ok((DriverId::Sqlite, Self::sqlite_from_url(&u)));
+        }
+        // H2 的嵌入式文件：`h2:///C:/data/app?user=sa&password=…`（不带 .mv.db）
+        if u.scheme() == "h2" && u.host_str().is_none_or(str::is_empty) {
+            let mut p = Self::sqlite_from_url(&u);
+            p.user = p.options.remove("user").unwrap_or_default();
+            p.password = p.options.remove("password").unwrap_or_default();
+            return Ok((DriverId::H2, p));
         }
         let (id, default_port) = match u.scheme() {
             "mysql" | "mariadb" => (DriverId::Mysql, 3306),
@@ -73,6 +82,7 @@ impl ConnectParams {
             "sqlserver" | "mssql" => (DriverId::SqlServer, 1433),
             "gbase" | "informix" => (DriverId::Informix, 9088),
             "db2" => (DriverId::Db2, 50000),
+            "h2" => (DriverId::H2, 9092),
             "jdbc" => (DriverId::Jdbc, 0),
             other => return Err(Error::connect(msg!("params.unsupported_scheme", scheme = other))),
         };

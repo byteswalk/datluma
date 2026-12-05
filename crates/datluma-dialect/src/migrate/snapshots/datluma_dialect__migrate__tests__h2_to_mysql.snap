@@ -1,0 +1,28 @@
+---
+source: crates/datluma-dialect/src/migrate/tests.rs
+expression: "render(&draft, tgt)"
+---
+Lossy DOC_SEQ: The target database has no sequences; not migrated
+Lossy DOCS.NO: Default NEXT VALUE FOR "PUBLIC"."DOC_SEQ" cannot be converted; not migrated
+Lossy DOCS.CREATED: TIMESTAMP WITH TIME ZONE maps to DATETIME(6); range or precision may change
+Lossy DOCS.PRICE: DECFLOAT maps to DECIMAL(65,30); range or precision may change
+Lossy DOCS.TS9: TIMESTAMP(9) maps to DATETIME(6); range or precision may change
+
+CREATE TABLE app.DOCS (
+    ID BIGINT NOT NULL AUTO_INCREMENT,
+    NO BIGINT NULL,
+    `KEY` CHAR(36) NULL DEFAULT (UUID()),
+    TITLE VARCHAR(200) NULL,
+    BODY LONGTEXT NULL,
+    CREATED DATETIME(6) NULL DEFAULT CURRENT_TIMESTAMP(6),
+    DAY DATE NULL DEFAULT (CURRENT_DATE),
+    PRICE DECIMAL(65,30) NULL,
+    AMOUNT DECIMAL(12,2) NULL,
+    FLAG TINYINT(1) NULL,
+    TINY TINYINT NULL,
+    BIN VARBINARY(16) NULL,
+    TS9 DATETIME(6) NULL,
+    PRIMARY KEY (ID)
+);
+
+ALTER TABLE app.DOCS ADD INDEX IX_DOCS_TITLE (TITLE);

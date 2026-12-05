@@ -5,7 +5,7 @@ use datluma_dialect::meta::{MetaArgs, MetaKey};
 use datluma_dialect::{Dialect, Family, Variant};
 
 /// 有自己的模板覆盖文件的变体（PolarDB、GaussDB、HighGo 沿用家族模板）。
-const VARIANTS: [Variant; 14] = [
+const VARIANTS: [Variant; 15] = [
     Variant::MySql,
     Variant::MariaDb,
     Variant::TiDb,
@@ -19,6 +19,7 @@ const VARIANTS: [Variant; 14] = [
     Variant::SqlServer,
     Variant::Gbase8s,
     Variant::Db2,
+    Variant::H2,
     Variant::Sqlite,
 ];
 
@@ -69,10 +70,15 @@ fn every_family_covers_the_common_keys() {
                 MetaKey::ReferencingKeys => v.family() == Family::Informix,
                 MetaKey::TriggerDdl => v != Variant::Oracle,
                 MetaKey::FunctionIndexes => v != Variant::Dameng,
-                // OceanBase 没有 information_schema.KEYWORDS；SQL Server、GBase 8s、Db2 没有可查的保留字表（用 ident.rs 的清单）
+                // OceanBase 没有 information_schema.KEYWORDS；SQL Server、GBase 8s、Db2、H2 没有可查的保留字表（用 ident.rs 的清单）
                 MetaKey::ReservedWords => matches!(
                     v,
-                    Variant::MariaDb | Variant::OceanBase | Variant::SqlServer | Variant::Gbase8s | Variant::Db2
+                    Variant::MariaDb
+                        | Variant::OceanBase
+                        | Variant::SqlServer
+                        | Variant::Gbase8s
+                        | Variant::Db2
+                        | Variant::H2
                 ),
                 _ => false,
             };

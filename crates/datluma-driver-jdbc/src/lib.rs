@@ -7,4 +7,7 @@ mod frame;
 mod position;
 mod process;
 
-pub use drivers::{DamengJdbcDriver, Db2Driver, GbaseDriver, GenericJdbcDriver, MysqlJdbcDriver, OracleJdbcDriver};
+pub use drivers::{
+    DamengJdbcDriver, Db2Driver, GbaseDriver, GenericJdbcDriver, H2Driver, MysqlJdbcDriver, OracleJdbcDriver,
+    h2_embedded,
+};

@@ -194,7 +194,8 @@ fn base_file(family: Family) -> &'static str {
         Family::Informix => INFORMIX,
         Family::Db2 => DB2,
         // 没有账号和权限
-        Family::Sqlite | Family::Jdbc => "",
+        // H2 的账号很简单（USERS、ROLES、RIGHTS），先不做权限管理
+        Family::Sqlite | Family::Jdbc | Family::H2 => "",
     }
 }
 
@@ -284,7 +285,7 @@ mod tests {
         for &v in &ALL_VARIANTS {
             let d = Dialect::new(v);
             // SQLite 没有账号和权限
-            if matches!(v, Variant::Sqlite | Variant::Jdbc) {
+            if matches!(v, Variant::Sqlite | Variant::Jdbc | Variant::H2) {
                 assert!(
                     d.privilege_query(PrivSection::Principals, PrivTier::Full, &args()).unwrap().is_none()
                 );

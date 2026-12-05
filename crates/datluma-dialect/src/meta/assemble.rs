@@ -91,12 +91,81 @@ fn column(d: &Dialect, r: &MetaRow) -> Column {
                 r.text("default_value").as_deref().unwrap_or_default(),
                 &c.type_name,
             ),
-            None => r.text("default_value"),
+            None => r.text("default_value").map(|v| h2_text(d, v)),
         },
         comment: r.text("comment"),
         auto_increment: r.flag("auto_increment"),
-        generated: r.text("generated"),
+        generated: r.text("generated").map(|v| h2_text(d, v)),
     }
+}
+
+/// H2 把表达式里的非 ASCII 字符串写成 `U&'\65e0\540d'`，换回普通的字符串字面量，别的库也能用。
+fn h2_text(d: &Dialect, s: String) -> String {
+    if d.family() == Family::H2 && s.contains("U&'") { decode_unicode_literals(&s) } else { s }
+}
+
+/// 把 `U&'…'` 字面量里的 `\XXXX`、`\+XXXXXX`、`\\` 解码，写成 `'…'`。解码不了的原样保留。
+fn decode_unicode_literals(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(at) = rest.find("U&'") {
+        let ident_before = rest[..at].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_');
+        out.push_str(&rest[..at]);
+        let body = &rest[at + 3..];
+        // 找结尾的单引号（'' 是转义的引号）
+        let mut end = None;
+        let mut chars = body.char_indices().peekable();
+        while let Some((i, c)) = chars.next() {
+            if c == '\'' {
+                if chars.peek().is_some_and(|&(_, n)| n == '\'') {
+                    chars.next();
+                } else {
+                    end = Some(i);
+                    break;
+                }
+            }
+        }
+        let decoded = end.filter(|_| !ident_before).and_then(|e| decode_escapes(&body[..e]).map(|t| (e, t)));
+        match decoded {
+            Some((e, text)) => {
+                out.push('\'');
+                out.push_str(&text);
+                out.push('\'');
+                rest = &body[e + 1..];
+            }
+            None => {
+                out.push_str("U&'");
+                rest = body;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn decode_escapes(body: &str) -> Option<String> {
+    let mut out = String::with_capacity(body.len());
+    let mut it = body.chars();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        let hex: String = match it.clone().next()? {
+            '\\' => {
+                it.next();
+                out.push('\\');
+                continue;
+            }
+            '+' => {
+                it.next();
+                (0..6).map(|_| it.next()).collect::<Option<String>>()?
+            }
+            _ => (0..4).map(|_| it.next()).collect::<Option<String>>()?,
+        };
+        out.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
+    }
+    Some(out)
 }
 
 const COLUMN_COLS: [&str; 9] = [
@@ -194,6 +263,7 @@ pub fn tables(d: &Dialect, rows: &TableRows) -> Result<Vec<Table>> {
                         .trim()
                         .to_string(),
                 })
+                .map(|c| CheckConstraint { expression: h2_text(d, c.expression), ..c })
                 .filter(|c| !is_not_null_check(&c.expression))
                 .collect();
             table.indexes = runs(indexes.get(&name).unwrap_or(&none), "index_name")
@@ -599,6 +669,16 @@ mod tests {
 
     use super::*;
     use crate::Variant;
+
+    #[test]
+    fn h2_unicode_literals_are_decoded() {
+        assert_eq!(decode_unicode_literals(r"U&'\65e0\540d'"), "'无名'");
+        assert_eq!(decode_unicode_literals(r"CONCAT(U&'a\+01f600''b', 'c')"), "CONCAT('a😀''b', 'c')");
+        assert_eq!(decode_unicode_literals(r"U&'a\\b'"), r"'a\b'");
+        assert_eq!(decode_unicode_literals(r"XU&'x'"), r"XU&'x'");
+        assert_eq!(decode_unicode_literals(r"U&'\zz'"), r"U&'\zz'");
+        assert_eq!(decode_unicode_literals("U&'abc"), "U&'abc");
+    }
 
     fn s(v: &str) -> Value {
         Value::String(v.into())

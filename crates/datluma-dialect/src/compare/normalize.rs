@@ -281,6 +281,14 @@ pub(super) fn is_generated(d: &Dialect, table: &str, name: &str) -> bool {
         Family::SqlServer => ["PK__", "UQ__", "FK__", "CK__", "DF__"].iter().any(|p| upper.starts_with(p)),
         // SQL 加时间戳数字，如 SQL261205030117280
         Family::Db2 => upper.strip_prefix("SQL").is_some_and(digits),
+        // CONSTRAINT_、PRIMARY_KEY_、CONSTRAINT_INDEX_ 加十六进制编号，可能再带 _序号，如 CONSTRAINT_50_0
+        Family::H2 => ["CONSTRAINT_INDEX_", "PRIMARY_KEY_", "CONSTRAINT_"].iter().any(|p| {
+            upper.strip_prefix(p).is_some_and(|rest| {
+                let mut parts = rest.split('_');
+                parts.next().is_some_and(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_hexdigit()))
+                    && parts.all(digits)
+            })
+        }),
         // 系统生成的约束名形如 u123_45、r123_45
         Family::Informix | Family::Jdbc => false,
         // 没写名字的唯一约束、主键背后的索引

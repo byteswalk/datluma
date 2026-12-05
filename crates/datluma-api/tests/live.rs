@@ -56,11 +56,18 @@ async fn flow(env: &str, tls: bool) {
     let service = Arc::new(Service::with_parts(store, secrets, registry, Arc::new(DefaultPolicy)));
     let app = router(
         service,
-        ApiConfig { token: TOKEN.into(), allowed_origins: vec![], local_files: false, max_result_rows: None },
+        // H2 的测试用自选驱动目录（jdbc_dir），要允许本机文件
+        ApiConfig {
+            token: TOKEN.into(),
+            allowed_origins: vec![],
+            local_files: driver == DriverId::H2,
+            max_result_rows: None,
+        },
     );
 
     // 达梦和走 JDBC 桥接的连接，驱动目录是连接选项，不是全局设置
-    let via_jdbc = driver == DriverId::Dameng || params.options.get("client").is_some_and(|c| c == "jdbc");
+    let via_jdbc = matches!(driver, DriverId::Dameng | DriverId::H2)
+        || params.options.get("client").is_some_and(|c| c == "jdbc");
     let lib_options = if via_jdbc { [].as_slice() } else { LIB_OPTIONS.as_slice() };
     for option in lib_options {
         if let Some(lib) = params.options.get(*option) {
@@ -178,6 +185,7 @@ async fn flow(env: &str, tls: bool) {
         DriverId::Db2 => {
             "WITH t (n) AS (SELECT 1 FROM SYSIBM.SYSDUMMY1 UNION ALL SELECT n + 1 FROM t WHERE n < 900) SELECT n FROM t"
         }
+        DriverId::H2 => "SELECT X AS n FROM SYSTEM_RANGE(1, 900)",
         DriverId::Informix => {
             "SELECT FIRST 900 ROW_NUMBER() OVER (ORDER BY a.tabid, b.tabid) AS n              FROM systables a, systables b ORDER BY n"
         }
@@ -223,6 +231,11 @@ async fn gbase8s() {
 #[tokio::test]
 async fn db2_api() {
     flow("DATLUMA_TEST_DB2_URL", false).await;
+}
+
+#[tokio::test]
+async fn h2_api() {
+    flow("DATLUMA_TEST_H2_URL", false).await;
 }
 
 #[tokio::test]

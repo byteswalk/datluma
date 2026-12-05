@@ -66,7 +66,7 @@ impl Dialect {
             Family::Oracle | Family::Dameng => {
                 Some(RowSavepoint { set: NAME_SET, rollback: NAME_ROLLBACK, release: None })
             }
-            Family::MySql | Family::Postgres | Family::Sqlite => Some(RowSavepoint {
+            Family::MySql | Family::Postgres | Family::H2 | Family::Sqlite => Some(RowSavepoint {
                 set: NAME_SET,
                 rollback: NAME_ROLLBACK,
                 release: Some("RELEASE SAVEPOINT datluma_row"),
@@ -152,6 +152,15 @@ impl Dialect {
                 b.merge(&target, &cols, &names, &key, &rows[start])?;
             } else if mode == WriteMode::Upsert && matches!(self.family(), Family::SqlServer | Family::Db2) {
                 b.values_merge(&target, &cols, &names, &key, &rows[start..end])?;
+            } else if mode == WriteMode::Upsert && self.family() == Family::H2 {
+                // H2 自己的 MERGE … KEY：按键找到就更新，找不到就插入，一条多行
+                b.insert(&target, &cols, &list, &rows[start..end])?;
+                let keys: Vec<&str> = key.iter().map(|&k| names[k].as_str()).collect();
+                b.sql = b.sql.replacen(
+                    &format!("INSERT INTO {target} ({list}) VALUES "),
+                    &format!("MERGE INTO {target} ({list}) KEY ({}) VALUES ", keys.join(", ")),
+                    1,
+                );
             } else {
                 b.insert(&target, &cols, &list, &rows[start..end])?;
                 if mode == WriteMode::Upsert {
@@ -596,6 +605,18 @@ mod tests {
         assert!(s.starts_with("MERGE INTO HR.\"orders\" AS t USING (VALUES (CAST(? AS "), "{s}");
         assert!(s.contains(" WHEN MATCHED THEN UPDATE SET \"name\" = s.\"name\""), "{s}");
         assert!(s.ends_with("VALUES (s.\"id\", s.\"name\", s.\"price\")"), "{s}");
+    }
+
+    #[test]
+    fn h2_upsert_is_merge_with_key() {
+        let st = sql(Variant::H2, "PUBLIC", WriteMode::Upsert);
+        assert_eq!(st.len(), 1, "{st:?}");
+        assert!(
+            st[0].starts_with(
+                "MERGE INTO PUBLIC.\"orders\" (\"id\", \"name\", \"price\") KEY (\"id\") VALUES (?, ?, ?)"
+            ),
+            "{st:?}"
+        );
     }
 
     #[test]

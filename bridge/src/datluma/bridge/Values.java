@@ -79,6 +79,8 @@ final class Values {
                 d.writeByte(9); o.str(v.toLocalDateTime().format(v.getNanos() % 1000 == 0 ? TS : TS9)); return;
             }
             case Types.BINARY: case Types.VARBINARY: {
+                // H2 的 UUID 报告为 BINARY：按文本返回，写回时驱动也认文本
+                if ("UUID".equalsIgnoreCase(typeName)) break;
                 byte[] v = r.getBytes(i);
                 if (v == null) { d.writeByte(0); return; }
                 d.writeByte(6); d.writeInt(v.length); d.write(v); return;

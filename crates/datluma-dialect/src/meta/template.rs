@@ -29,10 +29,11 @@ const GBASE8A: &str = include_str!("../../sql/gbase8a.sql");
 const SQLSERVER: &str = include_str!("../../sql/sqlserver.sql");
 const INFORMIX: &str = include_str!("../../sql/informix.sql");
 const DB2: &str = include_str!("../../sql/db2.sql");
+const H2: &str = include_str!("../../sql/h2.sql");
 const SQLITE: &str = include_str!("../../sql/sqlite.sql");
 const JDBC: &str = include_str!("../../sql/jdbc.sql");
 
-pub(crate) const ALL_VARIANTS: [Variant; 20] = [
+pub(crate) const ALL_VARIANTS: [Variant; 21] = [
     Variant::MySql,
     Variant::MariaDb,
     Variant::TiDb,
@@ -51,6 +52,7 @@ pub(crate) const ALL_VARIANTS: [Variant; 20] = [
     Variant::SqlServer,
     Variant::Gbase8s,
     Variant::Db2,
+    Variant::H2,
     Variant::Sqlite,
     Variant::Jdbc,
 ];
@@ -86,6 +88,7 @@ fn base_file(family: Family) -> &'static str {
         Family::SqlServer => SQLSERVER,
         Family::Informix => INFORMIX,
         Family::Db2 => DB2,
+        Family::H2 => H2,
         Family::Sqlite => SQLITE,
         Family::Jdbc => JDBC,
     }

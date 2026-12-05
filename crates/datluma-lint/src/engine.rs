@@ -32,6 +32,7 @@ pub fn family_key(family: Family) -> &'static str {
         Family::SqlServer => "sqlserver",
         Family::Informix => "informix",
         Family::Db2 => "db2",
+        Family::H2 => "h2",
         Family::Sqlite => "sqlite",
         Family::Jdbc => "jdbc",
     }

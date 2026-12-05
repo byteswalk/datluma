@@ -6,7 +6,7 @@ use datluma_driver::{CancelHandle, ColumnMeta, ExecEvent, ServerInfo};
 
 use crate::error::{Flavor, expect, protocol};
 use crate::frame::{Column, Req, Resp};
-use crate::position::{with_db2_position, with_mysql_position, with_position};
+use crate::position::{with_db2_position, with_h2_position, with_mysql_position, with_position};
 use crate::process::Bridge;
 
 pub(crate) struct JdbcConnection {
@@ -116,6 +116,7 @@ impl BlockingConnection for JdbcConnection {
             Flavor::Dameng => first.map_err(|e| with_position(e, sql)),
             Flavor::Mysql => first.map_err(|e| with_mysql_position(e, sql)),
             Flavor::Db2 => first.map_err(|e| with_db2_position(e, sql)),
+            Flavor::H2 => first.map_err(|e| with_h2_position(e, sql)),
             _ => first,
         };
         let stage = match first? {

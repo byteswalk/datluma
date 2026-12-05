@@ -143,6 +143,7 @@ pub(crate) fn driver_name(d: DriverId) -> &'static str {
         DriverId::SqlServer => "sqlserver",
         DriverId::Informix => "informix",
         DriverId::Db2 => "db2",
+        DriverId::H2 => "h2",
         DriverId::Sqlite => "sqlite",
         DriverId::Jdbc => "jdbc",
     }
@@ -157,6 +158,7 @@ fn parse_driver(s: &str) -> rusqlite::Result<DriverId> {
         "sqlserver" => Ok(DriverId::SqlServer),
         "informix" => Ok(DriverId::Informix),
         "db2" => Ok(DriverId::Db2),
+        "h2" => Ok(DriverId::H2),
         "sqlite" => Ok(DriverId::Sqlite),
         "jdbc" => Ok(DriverId::Jdbc),
         other => {
@@ -177,10 +179,12 @@ fn validate(p: &ProfileInput) -> Result<()> {
     if let Some(code) = p.product.as_deref().filter(|c| !is_product(c)) {
         return Err(Error::invalid(msg!("profile.unknown_product", product = code)));
     }
-    // SQLite 没有主机、端口，库就是文件
-    if p.driver == DriverId::Sqlite {
+    // SQLite 没有主机、端口，库就是文件；H2 不填主机时是本机的嵌入式库文件
+    let h2_file = p.driver == DriverId::H2 && p.host.trim().is_empty();
+    if p.driver == DriverId::Sqlite || h2_file {
         if p.database.as_deref().is_none_or(|d| d.trim().is_empty()) {
-            return Err(Error::invalid(msg!("sqlite.file_required")));
+            let m = if h2_file { msg!("h2.file_required") } else { msg!("sqlite.file_required") };
+            return Err(Error::invalid(m));
         }
     } else if p.driver == DriverId::Jdbc {
         // 地址都在 JDBC URL 里；驱动类和 jar 目录连接时再检查
@@ -202,7 +206,7 @@ fn validate(p: &ProfileInput) -> Result<()> {
     if p.connect_timeout_secs == 0 || p.connect_timeout_secs > 3600 {
         return Err(Error::invalid(msg!("profile.timeout_range")));
     }
-    let hostless = matches!(p.driver, DriverId::Sqlite | DriverId::Jdbc);
+    let hostless = matches!(p.driver, DriverId::Sqlite | DriverId::Jdbc) || h2_file;
     if p.environment == Environment::None && !hostless && !is_loopback(&p.host) {
         return Err(Error::invalid(msg!("profile.local_not_loopback", host = p.host.trim())));
     }

@@ -69,6 +69,7 @@ pub fn literal(family: Family, v: &Value) -> Result<String> {
             Family::Jdbc => format!("TIMESTAMP '{}'", dt.format("%Y-%m-%d %H:%M:%S%.f%:z")),
             // Db2 LUW 没有带时区的类型，和 MySQL 一样写本地时间
             Family::Db2 => format!("TIMESTAMP '{}'", dt.naive_local().format("%Y-%m-%d %H:%M:%S%.f")),
+            Family::H2 => format!("TIMESTAMP WITH TIME ZONE '{}'", dt.format("%Y-%m-%d %H:%M:%S%.f%:z")),
             // 没有带时区的类型，和 MySQL 一样写本地时间
             Family::Informix => {
                 format!("DATETIME({}) YEAR TO FRACTION(5)", dt.naive_local().format("%Y-%m-%d %H:%M:%S%.5f"))
@@ -87,6 +88,7 @@ fn float_literal(family: Family, f: f64) -> Result<String> {
         return match family {
             Family::Postgres => Ok("'NaN'::float8".to_string()),
             Family::Oracle => Ok("BINARY_DOUBLE_NAN".to_string()),
+            Family::H2 => Ok("CAST('NaN' AS DOUBLE PRECISION)".to_string()),
             Family::MySql
             | Family::Dameng
             | Family::SqlServer
@@ -102,6 +104,8 @@ fn float_literal(family: Family, f: f64) -> Result<String> {
             (Family::Postgres, false) => Ok("'-Infinity'::float8".to_string()),
             (Family::Oracle, true) => Ok("BINARY_DOUBLE_INFINITY".to_string()),
             (Family::Oracle, false) => Ok("-BINARY_DOUBLE_INFINITY".to_string()),
+            (Family::H2, true) => Ok("CAST('Infinity' AS DOUBLE PRECISION)".to_string()),
+            (Family::H2, false) => Ok("CAST('-Infinity' AS DOUBLE PRECISION)".to_string()),
             (
                 Family::MySql
                 | Family::Dameng
@@ -166,7 +170,10 @@ fn string_literal(family: Family, s: &str) -> Result<String> {
         Family::MySql if s.contains('\\') || s.contains('\0') => {
             format!("_utf8mb4 X'{}'", hex_upper(s.as_bytes()))
         }
-        Family::MySql | Family::Dameng | Family::Informix | Family::Sqlite | Family::Jdbc => quoted(s),
+        // H2 的字符串没有反斜杠转义
+        Family::MySql | Family::Dameng | Family::Informix | Family::H2 | Family::Sqlite | Family::Jdbc => {
+            quoted(s)
+        }
         Family::Postgres if s.contains('\\') => {
             format!("E'{}'", s.replace('\\', "\\\\").replace('\'', "''"))
         }
@@ -228,7 +235,7 @@ fn hex_upper(b: &[u8]) -> String {
 fn bytes_literal(family: Family, b: &[u8]) -> Result<String> {
     let hex = hex_upper(b);
     Ok(match family {
-        Family::MySql | Family::Sqlite | Family::Jdbc => format!("X'{hex}'"),
+        Family::MySql | Family::H2 | Family::Sqlite | Family::Jdbc => format!("X'{hex}'"),
         // BX'' 是二进制串（VARBINARY、BLOB 都能赋值）；常量最长 32672 字节
         Family::Db2 if b.len() > DB2_LITERAL_MAX / 2 => {
             return Err(Error::invalid(msg!("literal.db2_too_long")));
@@ -259,7 +266,7 @@ fn bytes_literal(family: Family, b: &[u8]) -> Result<String> {
 pub fn paginate(family: Family, sql: &str, offset: u64, limit: u64) -> String {
     let inner = sql.trim_start().trim_end_matches(|c: char| c == ';' || c.is_whitespace());
     match family {
-        Family::Oracle | Family::SqlServer | Family::Db2 => {
+        Family::Oracle | Family::SqlServer | Family::Db2 | Family::H2 => {
             format!("{inner}\nOFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY")
         }
         Family::MySql | Family::Postgres | Family::Dameng | Family::Sqlite => {

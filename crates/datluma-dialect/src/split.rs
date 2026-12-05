@@ -559,6 +559,13 @@ impl StreamSplitter {
                     scan_dollar(b, i, len, eof)
                 }
             }
+        } else if c == b'$' && self.family == Family::H2 && !prev_is_ident {
+            // H2 只有不带标签的 `$$ … $$`（CREATE ALIAS、CREATE TRIGGER … AS 的 Java 源码）
+            match b.get(i + 1) {
+                None if !eof => return Step::Wait,
+                Some(b'$') => scan_dollar(b, i, 2, eof),
+                _ => return Step::No,
+            }
         } else {
             return Step::No;
         };
@@ -801,6 +808,15 @@ SELECT 2 FROM SYSIBM.SYSDUMMY1;";
         assert_eq!(out.len(), 3, "{out:#?}");
         assert!(out[0].ends_with("END"), "{}", out[0]);
         assert_eq!(out[2], "SELECT 2 FROM SYSIBM.SYSDUMMY1");
+    }
+
+    #[test]
+    fn h2_dollar_quoted_java_source() {
+        let sql =
+            "CREATE ALIAS F AS $$ String f(String s) { return s + \";\"; } $$; SELECT F('a'); SELECT $1";
+        let out = texts(sql, Family::H2);
+        assert_eq!(out.len(), 3, "{out:#?}");
+        assert!(out[0].ends_with("$$"), "{}", out[0]);
     }
 
     /// 拆分并校验偏移量与文本一致，返回各语句文本。

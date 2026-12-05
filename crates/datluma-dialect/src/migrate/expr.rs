@@ -312,6 +312,14 @@ pub(super) fn nextval_target(text: &str) -> Option<String> {
         {
             Some(s.clone())
         }
+        // SQL 标准（H2、SQL Server）：NEXT VALUE FOR [模式.]序列
+        [Tok::Word(a), Tok::Word(b), Tok::Word(c), .., Tok::Word(s) | Tok::Quoted(s)]
+            if a.eq_ignore_ascii_case("NEXT")
+                && b.eq_ignore_ascii_case("VALUE")
+                && c.eq_ignore_ascii_case("FOR") =>
+        {
+            Some(s.clone())
+        }
         _ => None,
     }
 }
@@ -335,7 +343,7 @@ pub(super) fn convert_default(
                 .map(|s| Some(format!("nextval({s})")))
                 .map_err(|_| ()),
             Family::Oracle | Family::Dameng => Ok(Some(format!("{}.NEXTVAL", tgt.ident(name)))),
-            Family::SqlServer => Ok(Some(format!("NEXT VALUE FOR {}", tgt.ident(name)))),
+            Family::SqlServer | Family::H2 => Ok(Some(format!("NEXT VALUE FOR {}", tgt.ident(name)))),
             // Db2 的列默认值不能取序列
             Family::MySql | Family::Informix | Family::Db2 | Family::Sqlite | Family::Jdbc => Err(()),
         };
@@ -370,6 +378,7 @@ pub(super) fn convert_default(
             (Family::Informix, L::Date) => "TODAY".into(),
             (Family::Sqlite, L::Date) => "CURRENT_DATE".into(),
             (Family::Db2, L::Date) => "CURRENT DATE".into(),
+            (Family::H2, L::Date) => "CURRENT_DATE".into(),
             _ => return Err(()),
         }))
     };
@@ -404,6 +413,10 @@ pub(super) fn convert_default(
             (Family::Sqlite, L::Time { .. }) => "CURRENT_TIME".into(),
             (Family::Db2, L::Timestamp { .. }) => "CURRENT TIMESTAMP".into(),
             (Family::Db2, L::Time { .. }) => "CURRENT TIME".into(),
+            // H2 的 CURRENT_TIMESTAMP 带时区，不带时区的列用 LOCALTIMESTAMP
+            (Family::H2, L::Timestamp { tz: false, .. }) => "LOCALTIMESTAMP".into(),
+            (Family::H2, L::Timestamp { tz: true, .. }) => "CURRENT_TIMESTAMP".into(),
+            (Family::H2, L::Time { .. }) => "LOCALTIME".into(),
             (_, L::Date) => return today(),
             _ => return Err(()),
         }))
@@ -489,7 +502,7 @@ pub(super) fn convert_default(
                 }
             }
             Some("CURRENT_DATE" | "CURDATE") => today(),
-            Some("UUID" | "GEN_RANDOM_UUID" | "SYS_GUID" | "NEWID" | "UUID_GENERATE_V4") => {
+            Some("UUID" | "GEN_RANDOM_UUID" | "SYS_GUID" | "NEWID" | "UUID_GENERATE_V4" | "RANDOM_UUID") => {
                 match tgt.variant() {
                     crate::Variant::MySql if mysql_expr => Ok(Some("(UUID())".into())),
                     // PG 13 起内置，之前要装 pgcrypto
@@ -498,6 +511,7 @@ pub(super) fn convert_default(
                     }
                     crate::Variant::Oracle => Ok(Some("SYS_GUID()".into())),
                     crate::Variant::SqlServer => Ok(Some("NEWID()".into())),
+                    crate::Variant::H2 => Ok(Some("RANDOM_UUID()".into())),
                     _ => Err(()),
                 }
             }

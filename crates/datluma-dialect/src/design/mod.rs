@@ -4,6 +4,7 @@
 mod catalog;
 mod db2;
 pub(crate) mod diff;
+mod h2;
 mod informix;
 mod mysql;
 mod oracle;

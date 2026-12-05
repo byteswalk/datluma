@@ -63,6 +63,7 @@ pub fn quote_ident(family: Family, name: &str) -> String {
         | Family::Dameng
         | Family::Informix
         | Family::Db2
+        | Family::H2
         | Family::Sqlite
         | Family::Jdbc => {
             format!("\"{}\"", name.replace('"', "\"\""))
@@ -82,9 +83,13 @@ pub fn placeholder(family: Family, index: usize) -> String {
     match family {
         Family::Postgres => format!("${index}"),
         Family::Oracle => format!(":{index}"),
-        Family::MySql | Family::Dameng | Family::Informix | Family::Db2 | Family::Sqlite | Family::Jdbc => {
-            "?".to_string()
-        }
+        Family::MySql
+        | Family::Dameng
+        | Family::Informix
+        | Family::Db2
+        | Family::H2
+        | Family::Sqlite
+        | Family::Jdbc => "?".to_string(),
         Family::SqlServer => format!("@P{index}"),
     }
 }
@@ -99,7 +104,7 @@ pub fn needs_quote(family: Family, name: &str) -> bool {
         | Family::Informix
         | Family::Sqlite
         | Family::Jdbc => first.is_ascii_alphabetic() || first == '_',
-        Family::Oracle | Family::Dameng | Family::Db2 => first.is_ascii_alphabetic(),
+        Family::Oracle | Family::Dameng | Family::Db2 | Family::H2 => first.is_ascii_alphabetic(),
     };
     if !first_ok {
         return true;
@@ -112,7 +117,10 @@ pub fn needs_quote(family: Family, name: &str) -> bool {
         // SQLite 的标识符不分大小写，也不折叠
         Family::MySql | Family::SqlServer | Family::Sqlite => true,
         Family::Postgres | Family::Informix => !name.chars().any(|c| c.is_ascii_uppercase()),
-        Family::Oracle | Family::Dameng | Family::Db2 => !name.chars().any(|c| c.is_ascii_lowercase()),
+        // H2 默认把不带引号的名字转成大写（DATABASE_TO_UPPER）
+        Family::Oracle | Family::Dameng | Family::Db2 | Family::H2 => {
+            !name.chars().any(|c| c.is_ascii_lowercase())
+        }
         // 不知道库怎样折叠大小写：总是加引号，按元数据里的原样引用
         Family::Jdbc => false,
     };
@@ -126,14 +134,119 @@ pub fn is_reserved_word(family: Family, name: &str) -> bool {
 
 fn is_reserved(family: Family, upper: &str) -> bool {
     // PUBLIC 只在 Oracle/达梦中是保留字；PG 的 public 是常见的默认模式名，MySQL 中也不是保留字
-    if upper == "PUBLIC" && matches!(family, Family::Postgres | Family::MySql | Family::Sqlite) {
+    if upper == "PUBLIC" && matches!(family, Family::Postgres | Family::MySql | Family::Sqlite | Family::H2) {
         return false;
     }
     RESERVED.binary_search(&upper).is_ok()
         || (family == Family::Dameng && DAMENG_RESERVED.binary_search(&upper).is_ok())
         || (family == Family::SqlServer && SQLSERVER_RESERVED.binary_search(&upper).is_ok())
         || (family == Family::Informix && INFORMIX_RESERVED.binary_search(&upper).is_ok())
+        || (family == Family::H2 && H2_RESERVED.binary_search(&upper).is_ok())
 }
+
+/// H2 2.x 的关键字（文档 Keywords 一节，不加引号不能作名字）。按字节序排列。
+const H2_RESERVED: &[&str] = &[
+    "ALL",
+    "AND",
+    "ANY",
+    "ARRAY",
+    "AS",
+    "ASYMMETRIC",
+    "AUTHORIZATION",
+    "BETWEEN",
+    "BOTH",
+    "CASE",
+    "CAST",
+    "CHECK",
+    "CONSTRAINT",
+    "CROSS",
+    "CURRENT_CATALOG",
+    "CURRENT_DATE",
+    "CURRENT_PATH",
+    "CURRENT_ROLE",
+    "CURRENT_SCHEMA",
+    "CURRENT_TIME",
+    "CURRENT_TIMESTAMP",
+    "CURRENT_USER",
+    "DAY",
+    "DEFAULT",
+    "DISTINCT",
+    "ELSE",
+    "END",
+    "EXCEPT",
+    "EXISTS",
+    "FALSE",
+    "FETCH",
+    "FOR",
+    "FOREIGN",
+    "FROM",
+    "FULL",
+    "GROUP",
+    "GROUPS",
+    "HAVING",
+    "HOUR",
+    "IF",
+    "ILIKE",
+    "IN",
+    "INNER",
+    "INTERSECT",
+    "INTERVAL",
+    "IS",
+    "JOIN",
+    "KEY",
+    "LEADING",
+    "LEFT",
+    "LIKE",
+    "LIMIT",
+    "LOCALTIME",
+    "LOCALTIMESTAMP",
+    "MINUS",
+    "MINUTE",
+    "MONTH",
+    "NATURAL",
+    "NOT",
+    "NULL",
+    "OFFSET",
+    "ON",
+    "OR",
+    "ORDER",
+    "OVER",
+    "PARTITION",
+    "PRIMARY",
+    "QUALIFY",
+    "RANGE",
+    "REGEXP",
+    "RIGHT",
+    "ROW",
+    "ROWNUM",
+    "ROWS",
+    "SECOND",
+    "SELECT",
+    "SESSION_USER",
+    "SET",
+    "SOME",
+    "SYMMETRIC",
+    "SYSTEM_USER",
+    "TABLE",
+    "TO",
+    "TOP",
+    "TRAILING",
+    "TRUE",
+    "UESCAPE",
+    "UNION",
+    "UNIQUE",
+    "UNKNOWN",
+    "USER",
+    "USING",
+    "VALUE",
+    "VALUES",
+    "WHEN",
+    "WHERE",
+    "WINDOW",
+    "WITH",
+    "YEAR",
+    "_ROWID_",
+];
 
 /// SQL Server 的保留字（微软文档"Reserved Keywords"中 SQL Server 一栏），不在 `RESERVED` 中的部分也要加引号。按字节序排列。
 const SQLSERVER_RESERVED: &[&str] = &[
@@ -947,6 +1060,7 @@ mod tests {
         assert_eq!(ident(Family::Dameng, "TOP"), "\"TOP\"");
         assert!(RESERVED.windows(2).all(|w| w[0] < w[1]));
         assert!(DAMENG_RESERVED.windows(2).all(|w| w[0] < w[1]));
+        assert!(H2_RESERVED.windows(2).all(|w| w[0] < w[1]));
         // 达梦专有的保留字只对达梦加引号
         assert_eq!(ident(Family::Dameng, "FIRST"), "\"FIRST\"");
         assert_eq!(ident(Family::Oracle, "FIRST"), "FIRST");

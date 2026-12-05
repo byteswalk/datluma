@@ -25,7 +25,10 @@ async fn setup(env: &str) -> Option<(tempfile::TempDir, Service, String, DriverI
     let secrets = Arc::new(Secrets::with_backend(store.clone(), SecretBackend::Vault));
     secrets.init_vault("测试主密码").unwrap();
     let registry = Arc::new(DriverRegistry::new(store.clone()));
-    let via_jdbc = driver == DriverId::Dameng || params.options.get("client").is_some_and(|c| c == "jdbc");
+    // H2 的测试用自选驱动目录（jdbc_dir），相当于桌面版
+    registry.allow_local_files(driver == DriverId::H2);
+    let via_jdbc = matches!(driver, DriverId::Dameng | DriverId::H2)
+        || params.options.get("client").is_some_and(|c| c == "jdbc");
     for option in LIB_OPTIONS.iter().filter(|_| !via_jdbc) {
         if let Some(lib) = params.options.get(*option) {
             registry.set_lib_dir(driver, Some(Path::new(lib))).unwrap();
@@ -301,4 +304,15 @@ async fn db2() {
     schema_round_trip("db2", &service, &id, None, "DATLUMA_NS_S", Some(&owner), "SYSCAT").await;
     let spaces = service.tablespaces(&id).await.unwrap();
     assert!(spaces.iter().any(|s| s.name == "USERSPACE1"), "{spaces:?}");
+}
+
+#[tokio::test]
+async fn h2() {
+    let Some((_d, service, id, driver)) = setup("DATLUMA_TEST_H2_URL").await else { return };
+    assert_eq!(driver, DriverId::H2);
+    let caps = service.namespace_caps(&id).await.unwrap();
+    assert!(!caps.database && caps.schema, "H2 只提供建模式");
+    let owner = service.profile(&id).unwrap().input.user.to_uppercase();
+    schema_round_trip("h2", &service, &id, None, "DATLUMA_NS_S", Some(&owner), "INFORMATION_SCHEMA").await;
+    assert!(service.tablespaces(&id).await.unwrap().is_empty());
 }

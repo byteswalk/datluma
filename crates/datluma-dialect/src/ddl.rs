@@ -114,7 +114,7 @@ impl Dialect {
                 | DdlKind::Procedure => Ok(None),
                 _ => Err(unsupported()),
             },
-            Family::Informix | Family::Db2 => match kind {
+            Family::Informix | Family::Db2 | Family::H2 => match kind {
                 DdlKind::Table
                 | DdlKind::View
                 | DdlKind::Sequence

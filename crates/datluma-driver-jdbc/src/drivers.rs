@@ -77,6 +77,51 @@ pub(crate) fn db2_url(p: &ConnectParams) -> Result<String> {
     ))
 }
 
+/// H2 的库路径：拼进 URL，分号会变成新的设置项（如 INIT=RUNSCRIPT），所以不收分号和控制字符。
+fn h2_path(v: &str) -> Result<String> {
+    let v = v.trim();
+    if v.is_empty() || v.chars().any(|c| c == ';' || c.is_control()) {
+        return Err(Error::invalid(msg!("gbase.bad_option", field = "database", value = v)));
+    }
+    Ok(v.to_string())
+}
+
+/// 主机为空时是本机的嵌入式文件库，否则连 TCP 服务器。
+pub fn h2_embedded(p: &ConnectParams) -> bool {
+    p.host.trim().is_empty()
+}
+
+/// H2 2.x 的 URL。TCP：`jdbc:h2:tcp://主机:端口/库`；嵌入式：`jdbc:h2:file:路径`，路径不带 `.mv.db`，
+/// 不是新建时加 `IFEXISTS=TRUE`（否则写错路径会悄悄建一个空库）。选项 `mode` 是兼容模式（MODE=MySQL 等）。
+pub(crate) fn h2_url(p: &ConnectParams) -> Result<String> {
+    let db = h2_path(p.database.as_deref().unwrap_or(""))?;
+    let mut url = if h2_embedded(p) {
+        let lower = db.to_ascii_lowercase();
+        // 1.4 的库文件是 .h2.db，2.x 打不开
+        if lower.ends_with(".h2.db") {
+            return Err(Error::invalid(msg!("h2.old_format")));
+        }
+        let path = if lower.ends_with(".mv.db") { &db[..db.len() - 6] } else { db.as_str() };
+        if !std::path::Path::new(path).is_absolute() {
+            return Err(Error::invalid(msg!("h2.path_not_absolute", path = path)));
+        }
+        let mut u = format!("jdbc:h2:file:{path}");
+        if p.options.get("create").is_none_or(|v| v != "1") {
+            u.push_str(";IFEXISTS=TRUE");
+        }
+        if p.options.get("read_only").is_some_and(|v| v == "1") {
+            u.push_str(";ACCESS_MODE_DATA=r");
+        }
+        u
+    } else {
+        format!("jdbc:h2:tcp://{}:{}/{db}", p.host.trim(), p.port)
+    };
+    if let Some(mode) = p.options.get("mode").map(|m| m.trim()).filter(|m| !m.is_empty()) {
+        url.push_str(&format!(";MODE={}", plain(mode, "mode")?));
+    }
+    Ok(url)
+}
+
 /// 程序自带的目录：Windows 和压缩包在程序旁边，deb 在 `../lib/<产品>/`，macOS 的 app 在 `../Resources/`。
 fn bundled() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -245,6 +290,47 @@ impl Driver for Db2Driver {
                 url: db2_url(p)?,
             };
             connect_blocking(p, spec)
+        })
+        .await
+    }
+}
+
+/// H2 2.x：TCP 服务器或本机的嵌入式文件库。驱动 h2-*.jar 随程序发布（MPL 2.0 / EPL 1.0），
+/// 也可以用选项 `jdbc_dir` 指定别的版本。嵌入式库在桥接进程里打开，同一个文件的多个连接共用。
+pub struct H2Driver;
+
+#[async_trait]
+impl Driver for H2Driver {
+    fn id(&self) -> DriverId {
+        DriverId::H2
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            catalogs: false,
+            schemas: true,
+            // DDL 前隐式提交
+            transactional_ddl: false,
+            cancel: true,
+            explain: true,
+            multiple_result_sets: false,
+        }
+    }
+
+    async fn connect(&self, p: &ConnectParams) -> Result<Box<dyn Connection>> {
+        connect_async(p, |p| {
+            p.reject_tls("H2")?;
+            let spec =
+                Spec { class: "org.h2.Driver".into(), jar_prefix: "h2", flavor: Flavor::H2, url: h2_url(p)? };
+            let mut conn = connect_blocking(p, spec)?;
+            // 1.4 的服务器、库和 2.x 驱动不兼容，一般在握手时就失败；万一连上了也明确拒绝
+            let info = conn.server_info()?;
+            let major: u32 = info.version.split('.').next().and_then(|m| m.trim().parse().ok()).unwrap_or(2);
+            if major < 2 {
+                let _ = Box::new(conn).close();
+                return Err(Error::connect(msg!("h2.old_version", version = info.version)));
+            }
+            Ok(conn)
         })
         .await
     }
@@ -497,6 +583,33 @@ mod tests {
         p.database = Some("a;b=c".into());
         assert!(db2_url(&p).is_err());
         assert!(matches!(Flavor::Db2.login_error(-30082, "x".into()), Error::Auth { .. }));
+    }
+
+    #[test]
+    fn h2_urls() {
+        let mut p = params(&[]);
+        p.database = Some("~/test".into());
+        assert_eq!(h2_url(&p).unwrap(), "jdbc:h2:tcp://h:9088/~/test");
+        p.options.insert("mode".into(), "MySQL".into());
+        assert_eq!(h2_url(&p).unwrap(), "jdbc:h2:tcp://h:9088/~/test;MODE=MySQL");
+        p.options.insert("mode".into(), "MySQL;INIT=x".into());
+        assert!(h2_url(&p).is_err());
+        p.options.clear();
+        p.database = Some("t;INIT=RUNSCRIPT FROM 'x'".into());
+        assert!(h2_url(&p).is_err(), "分号会变成新的设置项");
+
+        let mut f = params(&[]);
+        f.host = String::new();
+        let abs = if cfg!(windows) { "C:/data/app" } else { "/data/app" };
+        f.database = Some(format!("{abs}.mv.db"));
+        assert_eq!(h2_url(&f).unwrap(), format!("jdbc:h2:file:{abs};IFEXISTS=TRUE"));
+        f.options.insert("create".into(), "1".into());
+        f.options.insert("read_only".into(), "1".into());
+        assert_eq!(h2_url(&f).unwrap(), format!("jdbc:h2:file:{abs};ACCESS_MODE_DATA=r"));
+        f.database = Some("app".into());
+        assert!(h2_url(&f).is_err(), "嵌入式要绝对路径");
+        f.database = Some(format!("{abs}.h2.db"));
+        assert!(h2_url(&f).is_err(), "1.4 的库文件");
     }
 
     #[test]

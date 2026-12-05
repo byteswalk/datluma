@@ -10,6 +10,7 @@ pub(crate) enum Flavor {
     Oracle,
     Mysql,
     Db2,
+    H2,
     /// 用户自带的驱动：只认 SQLSTATE。
     Generic,
 }
@@ -27,6 +28,11 @@ impl Flavor {
             Flavor::Mysql if code == 1317 || sqlstate == "70100" => Error::Cancelled,
             // SQL0952N：处理被中断（57014）
             Flavor::Db2 if code == -952 || sqlstate == "57014" => Error::Cancelled,
+            // 57014：语句被取消或会话超时
+            Flavor::H2 if code == 57014 => Error::Cancelled,
+            Flavor::H2 => {
+                Error::Sql { code: code.to_string(), message: h2_message(&message), position: None }
+            }
             // HY008：操作已取消；57014：查询被取消（DB2、PG 等）
             Flavor::Generic if sqlstate == "HY008" || sqlstate == "57014" => Error::Cancelled,
             // GoldenDB 的驱动在信息后面追加客户端和服务器地址
@@ -57,8 +63,11 @@ LinkInfo:",
             Flavor::Mysql => matches!(code, 1044 | 1045),
             // SQL30082N：安全处理失败（用户名或密码不对、账号过期等）
             Flavor::Db2 => code == -30082,
+            // 28000：用户名或密码不对
+            Flavor::H2 => code == 28000,
             Flavor::Generic => false,
         };
+        let message = if self == Flavor::H2 { h2_message(&message) } else { message };
         if auth {
             Error::Auth { message: Msg::raw(format!("[{code}] {message}")) }
         } else {
@@ -81,6 +90,40 @@ fn db2_message(code: i32, message: &str) -> String {
         out.push_str(&format!("  SQLSTATE={state}"));
     }
     out
+}
+
+/// H2 的信息末尾是 `; SQL statement:\n原语句 [错误码-版本号]`：语句界面上有，错误码另有，都去掉。
+fn h2_message(message: &str) -> String {
+    let m = message.trim_end();
+    let m = match m.rfind(" [") {
+        Some(at)
+            if m.ends_with(']')
+                && m[at + 2..m.len() - 1]
+                    .split('-')
+                    .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) =>
+        {
+            m[..at].trim_end()
+        }
+        _ => m,
+    };
+    m.split("; SQL statement:\n").next().unwrap_or(m).to_string()
+}
+
+#[cfg(test)]
+mod h2_tests {
+    use super::*;
+
+    #[test]
+    fn h2_messages_drop_the_build_suffix() {
+        assert_eq!(
+            h2_message("Table \"X\" not found; SQL statement:\nSELECT * FROM x [42102-252]"),
+            "Table \"X\" not found"
+        );
+        assert_eq!(h2_message("Wrong user name or password [28000-252]"), "Wrong user name or password");
+        assert_eq!(h2_message("a [b]"), "a [b]");
+        assert!(matches!(Flavor::H2.error(57014, "57014", "c".into()), Error::Cancelled));
+        assert!(matches!(Flavor::H2.login_error(28000, "x [28000-252]".into()), Error::Auth { .. }));
+    }
 }
 
 #[cfg(test)]

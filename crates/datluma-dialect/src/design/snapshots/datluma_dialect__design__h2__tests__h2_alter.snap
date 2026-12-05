@@ -1,0 +1,10 @@
+---
+source: crates/datluma-dialect/src/design/h2.rs
+expression: "render(&d.design_sql(\"PUBLIC\", \"orders\",\n&alter_only(&t, \"NUMERIC(12,2)\")).unwrap())"
+---
+[0] ALTER TABLE PUBLIC."orders" ALTER COLUMN "code" SET DEFAULT 'x'
+[0] COMMENT ON COLUMN PUBLIC."orders"."code" IS '编号'
+[1] ALTER TABLE PUBLIC."orders" ALTER COLUMN "amount" SET DATA TYPE NUMERIC(12,2)
+[1] ALTER TABLE PUBLIC."orders" ALTER COLUMN "amount" DROP DEFAULT
+[1] ALTER TABLE PUBLIC."orders" ALTER COLUMN "amount" SET NOT NULL
+[1] COMMENT ON COLUMN PUBLIC."orders"."amount" IS NULL
