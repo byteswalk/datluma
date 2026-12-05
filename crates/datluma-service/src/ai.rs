@@ -654,10 +654,14 @@ Statements:
                 return Err(Error::invalid(msg!("mcp.one_statement")));
             };
             let info = crate::policy::classify(&dialect, &one.text);
+            let write = if info.keyword == "WITH" { cte_write(&one.text) } else { None };
             if info.kind != crate::policy::StatementKind::Dql
                 || info.keyword == "SELECT" && has_into(&one.text)
+                || write.is_some()
             {
-                return Err(Error::Denied { reason: msg!("mcp.read_only", keyword = info.keyword) });
+                return Err(Error::Denied {
+                    reason: msg!("mcp.read_only", keyword = write.unwrap_or(&info.keyword)),
+                });
             }
             let (columns, mut rows) = self.read_rows(profile, &one.text, max_rows + 1).await?;
             let more = rows.len() > max_rows;
@@ -693,6 +697,15 @@ fn now_ms() -> i64 {
 /// `SELECT … INTO` 会建表或写变量，不算只读。
 fn has_into(sql: &str) -> bool {
     identifiers(sql).contains("into")
+}
+
+/// `WITH d AS (DELETE … RETURNING *) SELECT …` 这类 CTE 里带写操作，不算只读（虽然读完会回滚，也不送去执行）。
+fn cte_write(sql: &str) -> Option<&'static str> {
+    let ids = identifiers(sql);
+    [("insert", "INSERT"), ("update", "UPDATE"), ("delete", "DELETE"), ("merge", "MERGE")]
+        .into_iter()
+        .find(|(w, _)| ids.contains(*w))
+        .map(|(_, k)| k)
 }
 
 fn need(v: &Option<String>) -> Result<&str> {

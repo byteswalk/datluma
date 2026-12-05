@@ -2405,8 +2405,8 @@
     "en": "Only read-only queries (SELECT, WITH, SHOW, EXPLAIN…) are allowed, not %{keyword}"
   },
   "mcp.no_connection": {
-    "zh-CN": "没有叫“%{name}”的连接，或它没有打开 MCP 访问",
-    "en": "No connection named \"%{name}\", or it does not allow MCP access"
+    "zh-CN": "叫“%{name}”的连接，或它没有打开 MCP 访问",
+    "en": "connection named \"%{name}\", or it does not allow MCP access"
   },
   "document.ai_inferred": {
     "zh-CN": "（AI 推断）",

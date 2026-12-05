@@ -128,14 +128,20 @@ async fn run_query_is_read_only_and_capped() {
     assert_eq!(v["rows"].as_array().unwrap().len(), 200);
     assert_eq!(v["truncated"], true);
 
-    for sql in ["DELETE FROM t", "SELECT 1; SELECT 2", "SELECT a INTO b FROM t", "DROP TABLE t"] {
+    for sql in [
+        "DELETE FROM t",
+        "SELECT 1; SELECT 2",
+        "SELECT a INTO b FROM t",
+        "DROP TABLE t",
+        "WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d",
+    ] {
         let (err, text) = c.tool("run_query", json!({"connection": "open", "sql": sql})).await;
         assert!(err, "{sql} 应被拒绝：{text}");
     }
 
     // 执行过的（包括被拒绝的）都记进历史，来源为 mcp
     let h = s.store.history(&HistoryQuery::default()).unwrap();
-    assert_eq!(h.len(), 5);
+    assert_eq!(h.len(), 6);
     assert!(h.iter().all(|i| i.entry.source.as_deref() == Some("mcp") && i.entry.profile_name == "open"));
     let ok = h.iter().find(|i| i.entry.sql == "SELECT ROWS 250").unwrap();
     assert_eq!((ok.entry.rows, ok.entry.error.as_deref()), (Some(200), None));
