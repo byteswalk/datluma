@@ -250,7 +250,7 @@
   },
   "sqlite": {
     "file": "Database file",
-    "filePlaceholder": "Full path of the file, e.g. D:\\data\\app.db",
+    "filePlaceholder": "Full path of the file, e.g. /data/app.db or D:\\data\\app.db",
     "choose": "Choose…",
     "allFiles": "All files",
     "options": "Open",

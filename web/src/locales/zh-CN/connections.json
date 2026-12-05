@@ -250,7 +250,7 @@
   },
   "sqlite": {
     "file": "数据库文件",
-    "filePlaceholder": "文件的完整路径，如 D:\\data\\app.db",
+    "filePlaceholder": "文件的完整路径，如 /data/app.db 或 D:\\data\\app.db",
     "choose": "选择…",
     "allFiles": "所有文件",
     "options": "打开方式",

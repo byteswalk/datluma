@@ -215,7 +215,7 @@ export default function ConnectionDialog() {
       </Field>
       <Field label={t('connections.sqlite.file')} error={errors.database}>
         <Space.Compact style={{ width: '100%' }}>
-          <Input value={form.database} onChange={(e) => set('database', e.target.value)} placeholder={t('connections.sqlite.filePlaceholder')} />
+          <Input value={form.database} onChange={(e) => { const v = e.target.value; setForm((f) => pickedFile(f, v)) }} placeholder={t('connections.sqlite.filePlaceholder')} />
           {desktop && <Button onClick={() => void pickFile()}>{t('connections.sqlite.choose')}</Button>}
         </Space.Compact>
       </Field>
@@ -631,6 +631,9 @@ export default function ConnectionDialog() {
       open={connectionDialog !== null}
       title={editingId ? t('connections.dialog.titleEdit') : t('connections.dialog.titleNew')}
       width={760}
+      // 窗口矮时（如浏览器版开在小屏上）对话框整体留在窗口里，内容区自己滚动
+      centered
+      styles={{ body: { maxHeight: 'calc(100vh - 160px)', overflowY: 'auto', overflowX: 'hidden' } }}
       onCancel={closeConnection}
       destroyOnHidden
       footer={
