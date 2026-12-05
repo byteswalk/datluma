@@ -25,7 +25,7 @@
 
 2026-12-04 更新：MySQL、MariaDB、PostgreSQL、Oracle、SQL Server、金仓、openGauss 都测了现场常见的老版本，SQL Server 2008 R2 以后每个大版本都有测试库。其余国产库多数只测了一个版本。
 
-还没覆盖的：GBase 8a/8c、GoldenDB 只测了单节点或集中式，分布键相关的建表、读回 DDL、迁移没测。
+分布式部署 2026-12-04 补测：GBase 8a、GBase 8c 分布式（gbase8c-mpp）、GoldenDB 分布式租户的分布方式都能读回，导出 DDL、结构比对同步、建表时原样带上（说明 `docs/notes/gbase-8a-8c.md`、`docs/notes/goldendb.md`）。记为限制的：GBase 8c 分布式上外键列必须和分布列一致，照报服务器原文；GoldenDB 的分布式事务没验证。
 
 ## 差异在哪里
 
