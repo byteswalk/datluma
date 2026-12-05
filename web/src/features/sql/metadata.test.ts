@@ -105,5 +105,6 @@ describe('findName / defaultSchema', () => {
     expect(defaultSchema('postgres', 'admin', 'db')).toBe('public')
     expect(defaultSchema('oracle', 'datluma_test')).toBe('DATLUMA_TEST')
     expect(defaultSchema('db2', 'db2inst1', 'SAMPLE')).toBe('DB2INST1')
+    expect(defaultSchema('h2', 'sa', 'test')).toBe('PUBLIC')
   })
 })

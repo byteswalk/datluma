@@ -32,6 +32,10 @@
       "label": "IBM Db2 LUW",
       "note": "Db2 for Linux, UNIX and Windows (not z/OS or IBM i) through the official JDBC driver; needs db2jcc4.jar. Browse by schema after connecting"
     },
+    "h2": {
+      "label": "H2",
+      "note": "H2 2.x only (1.4.x is not supported); a TCP server or an embedded database file on this computer, with the bundled driver. Browse by schema after connecting"
+    },
     "sqlite": {
       "label": "SQLite",
       "note": "A database file on this computer, opened with the bundled SQLite."
@@ -110,6 +114,10 @@
       "label": "GBase 8s",
       "note": "Default port 9088; the server name is the instance GBASEDBTSERVER"
     },
+    "h2": {
+      "label": "H2",
+      "note": "H2 2.x; 1.4.x is not supported. Connects to a TCP server by default (port 9092; enter the database name on the server). Choose \"Local file\" to open a .mv.db file directly, only in the desktop app or a browser edition running on this computer. The h2.jar driver is bundled; the compatibility MODE is shown after connecting"
+    },
     "sqlite": {
       "label": "SQLite",
       "note": "A database file on this computer; only the desktop app or the browser edition running on this computer can open it."
@@ -127,6 +135,7 @@
     "sqlserver": "Default database",
     "informix": "Database",
     "db2": "Database",
+    "h2": "Database",
     "sqlite": "Database file",
     "jdbc": "JDBC URL"
   },
@@ -259,6 +268,14 @@
     "dir": "JDBC driver folder",
     "dirPlaceholder": "Leave empty to use the bundled driver",
     "goldendbDirPlaceholder": "Folder holding the gdb-mysql-connector-java driver jar"
+  },
+  "h2": {
+    "mode": "Connect to",
+    "server": "TCP server",
+    "file": "Local file",
+    "filePlaceholder": "Full path of the database file, e.g. D:\\data\\app.mv.db",
+    "databasePlaceholder": "Database name on the server, e.g. ~/test or app",
+    "dirPlaceholder": "Leave empty to use the bundled h2.jar"
   },
   "sqlite": {
     "file": "Database file",

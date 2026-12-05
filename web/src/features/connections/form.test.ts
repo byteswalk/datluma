@@ -8,6 +8,7 @@ import {
   driverLabel,
   emptyForm,
   fromProfile,
+  hostlessForm,
   pickedFile,
   profileKind,
   serverNotes,
@@ -184,10 +185,10 @@ describe('连接表单', () => {
   })
 
   it('驱动名称、字段名、校验信息按调用时的界面语言翻译', async () => {
-    expect(DRIVER_IDS.map(driverLabel)).toEqual(['MySQL 系', 'PostgreSQL 系', 'Oracle', '达梦 DM', 'SQL Server', 'GBase 8s', 'IBM Db2 LUW', 'SQLite', '通用 JDBC'])
+    expect(DRIVER_IDS.map(driverLabel)).toEqual(['MySQL 系', 'PostgreSQL 系', 'Oracle', '达梦 DM', 'SQL Server', 'GBase 8s', 'IBM Db2 LUW', 'H2', 'SQLite', '通用 JDBC'])
     try {
       await i18n.changeLanguage('en')
-      expect(DRIVER_IDS.map(driverLabel)).toEqual(['MySQL family', 'PostgreSQL family', 'Oracle', 'DM (Dameng)', 'SQL Server', 'GBase 8s', 'IBM Db2 LUW', 'SQLite', 'Generic JDBC'])
+      expect(DRIVER_IDS.map(driverLabel)).toEqual(['MySQL family', 'PostgreSQL family', 'Oracle', 'DM (Dameng)', 'SQL Server', 'GBase 8s', 'IBM Db2 LUW', 'H2', 'SQLite', 'Generic JDBC'])
       expect(databaseLabel('oracle')).toBe('Service Name')
       expect(validate(emptyForm()).name).toBe('Enter a connection name')
       expect(validate({ ...emptyForm(), extra: 'bad' }).extra).toBe('Unrecognized line: bad (expected key=value)')
@@ -268,6 +269,34 @@ describe('Db2', () => {
     const input = toProfileInput({ ...db2, database: ' DATLUMA ' })
     expect([input.driver, input.port, input.database]).toEqual(['db2', 50000, 'DATLUMA'])
     expect(input.options).toEqual({})
+  })
+})
+
+describe('H2', () => {
+  const h2 = { ...switchProduct(emptyForm(), 'h2'), name: 'h', host: 'h', user: 'sa', environment: 'dev' as const }
+
+  it('默认连 TCP 服务器：端口 9092，库名必填', () => {
+    expect([h2.driver, h2.port, h2.h2File]).toEqual(['h2', 9092, false])
+    expect(validate(h2).database).toBeTruthy()
+    expect(validate({ ...h2, database: '~/test' })).toEqual({})
+    const input = toProfileInput({ ...h2, database: ' app ' })
+    expect([input.host, input.port, input.database]).toEqual(['h', 9092, 'app'])
+    expect(input.options).toEqual({})
+  })
+
+  it('本机文件：不填主机，要文件和账号，带打开方式；读回来还是本机文件', () => {
+    const f = { ...h2, h2File: true, ssh: true, sshHost: '' }
+    expect(hostlessForm(f)).toBe(true)
+    const e = validate(f)
+    expect(e.database).toBeTruthy()
+    expect(e.sshHost).toBeUndefined()
+    expect(validate({ ...f, user: '' }).user).toBeTruthy()
+    const input = toProfileInput({ ...f, database: 'D:\\data\\app.mv.db', createFile: true, jdbcDir: 'D:\\h2' })
+    expect([input.host, input.port, input.user, input.database]).toEqual(['', 0, 'sa', 'D:\\data\\app.mv.db'])
+    expect(input.options).toEqual({ create: '1', jdbc_dir: 'D:\\h2' })
+    const back = fromProfile({ id: 'x', ...input }, false)
+    expect([back.h2File, back.createFile, back.jdbcDir]).toEqual([true, true, 'D:\\h2'])
+    expect(fromProfile({ id: 'y', ...toProfileInput({ ...h2, database: 'app' }) }, false).h2File).toBe(false)
   })
 })
 

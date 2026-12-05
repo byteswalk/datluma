@@ -53,6 +53,8 @@ export const VARIANT_ICONS: Record<string, DbIconDef> = {
   gbase8c: mark('8c', '#e60012'),
   // simple-icons 没有 IBM、Db2 的图形：用 IBM 蓝的字标
   db2: mark('Db2', '#0f62fe'),
+  // simple-icons 没有 H2：用官网的深蓝字标
+  h2: mark('H2', '#0b4f8a'),
   sqlite: logo(siSqlite, '#4fa9de'),
   jdbc: mark('JDBC', '#666666'),
 }
@@ -66,6 +68,7 @@ const DRIVER_ICONS: Record<DriverId, string> = {
   sqlserver: 'sqlserver',
   informix: 'gbase8s',
   db2: 'db2',
+  h2: 'h2',
   sqlite: 'sqlite',
   jdbc: 'jdbc',
 }

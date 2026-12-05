@@ -22,7 +22,8 @@ import {
   fromProfile,
   isFileDb,
   isGenericJdbc,
-  isHostless,
+  hostlessForm,
+  isH2File,
   needsCredentials,
   pickedFile,
   serverText,
@@ -209,7 +210,7 @@ export default function ConnectionDialog() {
   const pickFile = async () => {
     if (!desktop) return
     const filters = [
-      { name: 'SQLite', extensions: ['db', 'sqlite', 'sqlite3', 'db3'] },
+      form.driver === 'h2' ? { name: 'H2', extensions: ['db'] } : { name: 'SQLite', extensions: ['db', 'sqlite', 'sqlite3', 'db3'] },
       { name: t('connections.sqlite.allFiles'), extensions: ['*'] },
     ]
     // 从当前填的文件所在目录打开；勾了"不存在时新建"时也接受新文件名
@@ -218,14 +219,27 @@ export default function ConnectionDialog() {
     if (path) setForm((f) => pickedFile(f, path))
   }
 
+  const h2File = isH2File(form)
+  // H2：连 TCP 服务器还是本机的嵌入式库文件
+  const h2Mode = form.driver === 'h2' && (
+    <Field label={t('connections.h2.mode')}>
+      <Segmented
+        value={h2File ? 'file' : 'server'}
+        onChange={(v) => set('h2File', v === 'file')}
+        options={(['server', 'file'] as const).map((value) => ({ value, label: t(`connections.h2.${value}`) }))}
+      />
+    </Field>
+  )
+
   const fileGeneral = (
     <>
+      {h2Mode}
       <Field label={t('connections.general.name')} error={errors.name}>
-        <Input value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="app.db" />
+        <Input value={form.name} onChange={(e) => set('name', e.target.value)} placeholder={h2File ? 'app.mv.db' : 'app.db'} />
       </Field>
       <Field label={t('connections.sqlite.file')} error={errors.database}>
         <Space.Compact style={{ width: '100%' }}>
-          <Input value={form.database} onChange={(e) => { const v = e.target.value; setForm((f) => pickedFile(f, v)) }} placeholder={t('connections.sqlite.filePlaceholder')} />
+          <Input value={form.database} onChange={(e) => { const v = e.target.value; setForm((f) => pickedFile(f, v)) }} placeholder={t(h2File ? 'connections.h2.filePlaceholder' : 'connections.sqlite.filePlaceholder')} />
           {desktop && <Button onClick={() => void pickFile()}>{t('connections.sqlite.choose')}</Button>}
         </Space.Compact>
       </Field>
@@ -239,6 +253,24 @@ export default function ConnectionDialog() {
           </Checkbox>
         </Space>
       </Field>
+      {h2File && (
+        <>
+          <Field label={t('connections.general.user')} error={errors.user}>
+            <Input value={form.user} onChange={(e) => set('user', e.target.value)} autoComplete="off" placeholder="sa" />
+          </Field>
+          <Field label={t('connections.general.password')}>
+            <Input.Password
+              value={form.password}
+              onChange={(e) => set('password', e.target.value)}
+              autoComplete="new-password"
+              placeholder={editingId ? t('connections.general.passwordKeepPlaceholder') : undefined}
+            />
+            <Checkbox checked={form.savePassword} onChange={(e) => set('savePassword', e.target.checked)} style={{ marginTop: 4 }}>
+              {t('connections.general.savePassword')}
+            </Checkbox>
+          </Field>
+        </>
+      )}
       <Field label={t('connections.general.environment')} error={errors.environment}>
         <Radio.Group
           optionType="button"
@@ -309,8 +341,9 @@ export default function ConnectionDialog() {
     </>
   )
 
-  const general = isFileDb(form.driver) ? fileGeneral : isGenericJdbc(form.driver) ? jdbcGeneral : (
+  const general = isFileDb(form.driver) || h2File ? fileGeneral : isGenericJdbc(form.driver) ? jdbcGeneral : (
     <>
+      {h2Mode}
       {/* 型号放在最前：8s 缺驱动时下面的提示很长 */}
       {isGbase(form.product) && (
         <Field label={t('connections.gbase.model')}>
@@ -393,7 +426,9 @@ export default function ConnectionDialog() {
                 ? t('connections.obOracle.schemaPlaceholder')
                 : form.driver === 'oracle'
                   ? t('connections.general.oracleServicePlaceholder')
-                  : form.driver === 'db2' ? 'SAMPLE' : t('connections.general.optional')
+                  : form.driver === 'db2'
+                    ? 'SAMPLE'
+                    : form.driver === 'h2' ? t('connections.h2.databasePlaceholder') : t('connections.general.optional')
             }
           />
         )}
@@ -592,6 +627,11 @@ export default function ConnectionDialog() {
           />
         </Field>
       )}
+      {form.driver === 'h2' && (
+        <Field label={t('connections.client.dir')}>
+          <Input value={form.jdbcDir} onChange={(e) => set('jdbcDir', e.target.value)} placeholder={t('connections.h2.dirPlaceholder')} />
+        </Field>
+      )}
       {usesJdbc(form) && (
         <Field label={t('connections.client.dir')}>
           <Input value={form.jdbcDir} onChange={(e) => set('jdbcDir', e.target.value)} placeholder={t(form.product === 'goldendb' ? 'connections.client.goldendbDirPlaceholder' : 'connections.client.dirPlaceholder')} />
@@ -711,12 +751,12 @@ export default function ConnectionDialog() {
           <Tabs
             size="small"
             // 停在 SSL/TLS 页时换成本地文件库，这一页没有了，回到常规页（文件路径在那里）
-            activeKey={(tab === 'tls' || tab === 'ssh') && isHostless(form.driver) ? 'general' : tab}
+            activeKey={(tab === 'tls' || tab === 'ssh') && hostlessForm(form) ? 'general' : tab}
             onChange={setTab}
             items={[
               { key: 'general', label: t('connections.dialog.tabGeneral'), children: general },
               // 本地文件库没有网络连接，不显示 SSL/TLS 页
-              ...(isHostless(form.driver)
+              ...(hostlessForm(form)
                 ? []
                 : [
                     { key: 'tls', label: 'SSL/TLS', children: tls },

@@ -33,6 +33,8 @@ export function sqlDialect(driver: DriverId, variant?: string | null, compat?: C
       return { dialect: 'tsql', strict, grammar: 'T-SQL' }
     // Db2 没有自己的解析器：不带引号的名字转大写、FETCH FIRST、BEGIN … END 块都和 Oracle 接近，按 PL/SQL 宽松检查
     case 'db2':
+    // H2 同样把不带引号的名字转大写：按 PL/SQL 宽松检查，补全时按大写决定要不要加引号
+    case 'h2':
       return { dialect: 'plsql', strict: false, grammar: 'Oracle' }
     case 'informix':
     // SQLite 的写法（双引号名字、LIMIT、||）与 PG 接近

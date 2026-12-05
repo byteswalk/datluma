@@ -25,6 +25,7 @@ export function editorLanguage(driver: DriverId, compat?: Compat | null): 'mysql
     case 'sqlserver':
     case 'informix':
     case 'db2':
+    case 'h2':
     case 'sqlite':
     case 'jdbc':
       return 'sql'
@@ -54,6 +55,8 @@ export function formatterLanguage(driver: DriverId, variant?: string | null): Fo
     // sql-formatter 自带 Db2 LUW 的方言
     case 'db2':
       return 'db2'
+    // sql-formatter 没有 H2 的方言，按标准 SQL
+    case 'h2':
     case 'informix':
     case 'jdbc':
       return 'sql'
@@ -90,6 +93,7 @@ const VARIANT_NAMES: Record<string, string> = {
   gbase8s: 'GBase 8s',
   gbase8a: 'GBase 8a',
   db2: 'Db2',
+  h2: 'H2',
   sqlite: 'SQLite',
 }
 

@@ -16,15 +16,16 @@ export function namespaceCaps(driver: DriverId | undefined, variant: string | nu
     case 'dameng':
       return { ...none, schema: true, owner: true, owner_required: true }
     case 'db2':
+    case 'h2':
       return { ...none, schema: true, owner: true }
     default:
       return none
   }
 }
 
-/** 连接下有没有"服务器对象"（用户、角色）：SQLite 没有账号，通用 JDBC 不管账号。 */
+/** 连接下有没有"服务器对象"（用户、角色）：SQLite 没有账号，通用 JDBC 不管账号，H2 不做权限管理。 */
 export function hasServerObjects(driver: DriverId | undefined): boolean {
-  return driver !== undefined && driver !== 'sqlite' && driver !== 'jdbc'
+  return driver !== undefined && driver !== 'sqlite' && driver !== 'jdbc' && driver !== 'h2'
 }
 
 /** 有没有表空间：Oracle、达梦、PG 系、Db2 有；OceanBase 的 Oracle 租户只列名字，也算。 */

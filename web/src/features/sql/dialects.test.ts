@@ -37,6 +37,7 @@ describe('sqlDialect', () => {
 
   it('Db2 按 PL/SQL 宽松检查：名字转大写，补全时同样按大写决定要不要加引号', () => {
     expect(sqlDialect('db2', 'db2')).toEqual({ dialect: 'plsql', strict: false, grammar: 'Oracle' })
+    expect(sqlDialect('h2', 'h2')).toEqual({ dialect: 'plsql', strict: false, grammar: 'Oracle' })
   })
 
   it('变体未知时按驱动选解析器，按兼容档处理', () => {

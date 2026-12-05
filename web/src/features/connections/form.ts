@@ -51,6 +51,8 @@ export interface ConnectionForm {
   /** 只用于 SQLite：只读打开；文件不存在时新建。数据库文件的路径放在 database。 */
   readOnly: boolean
   createFile: boolean
+  /** 只用于 H2：连本机的嵌入式库文件（不填主机，文件路径放在 database，选项同 SQLite），否则连 TCP 服务器。 */
+  h2File: boolean
   /** AI 补注释时可以带几行样例数据（选项 ai_samples）。 */
   aiSamples: boolean
   /** 本机智能体可以通过 MCP 查这个连接（选项 mcp_access）。 */
@@ -85,7 +87,7 @@ export function usesJdbc(f: { driver: DriverId; client: ClientKind; product?: Pr
   )
 }
 
-export const DRIVER_IDS: DriverId[] = ['mysql', 'postgres', 'oracle', 'dameng', 'sqlserver', 'informix', 'db2', 'sqlite', 'jdbc']
+export const DRIVER_IDS: DriverId[] = ['mysql', 'postgres', 'oracle', 'dameng', 'sqlserver', 'informix', 'db2', 'h2', 'sqlite', 'jdbc']
 
 /** 驱动的显示名称（如「MySQL 系」）。 */
 export function driverLabel(driver: DriverId): string {
@@ -97,7 +99,7 @@ export function driverNote(driver: DriverId): string {
   return t(`connections.driver.${driver}.note`)
 }
 
-export const DEFAULT_PORTS: Record<DriverId, number> = { mysql: 3306, postgres: 5432, oracle: 1521, dameng: 5236, sqlserver: 1433, informix: 9088, db2: 50000, sqlite: 0, jdbc: 0 }
+export const DEFAULT_PORTS: Record<DriverId, number> = { mysql: 3306, postgres: 5432, oracle: 1521, dameng: 5236, sqlserver: 1433, informix: 9088, db2: 50000, h2: 9092, sqlite: 0, jdbc: 0 }
 
 /** 「数据库」一栏在各驱动下的含义。 */
 export function databaseLabel(driver: DriverId): string {
@@ -117,6 +119,16 @@ export function needsCredentials(f: Pick<ConnectionForm, 'driver' | 'sqlAuth'>):
 /** 库就是本机文件（SQLite）：没有主机、端口、账号。 */
 export function isFileDb(driver: DriverId): boolean {
   return driver === 'sqlite'
+}
+
+/** H2 的本机嵌入式库文件：和 SQLite 一样没有主机、端口，但要账号。 */
+export function isH2File(f: Pick<ConnectionForm, 'driver' | 'h2File'>): boolean {
+  return f.driver === 'h2' && f.h2File
+}
+
+/** 表单是不是没有主机和端口：本机文件、通用 JDBC、H2 的嵌入式文件。 */
+export function hostlessForm(f: Pick<ConnectionForm, 'driver' | 'h2File'>): boolean {
+  return isHostless(f.driver) || isH2File(f)
 }
 
 /** 用户自带驱动的 JDBC 连接：地址在 URL 里，没有主机、端口，不能走 SSH 隧道或代理，只能查询、浏览、导出。 */
@@ -175,6 +187,7 @@ export function emptyForm(id: ProductId = 'mysql'): ConnectionForm {
     dbLocale: '',
     readOnly: false,
     createFile: false,
+    h2File: false,
     aiSamples: false,
     mcpAccess: false,
     trustCert: false,
@@ -243,6 +256,7 @@ export function fromProfile(p: Profile, hasPassword: boolean): ConnectionForm {
     dbLocale: opts.db_locale ?? '',
     readOnly: opts.read_only === '1',
     createFile: opts.create === '1',
+    h2File: p.driver === 'h2' && !p.host.trim(),
     aiSamples: opts.ai_samples === '1',
     mcpAccess: opts.mcp_access === '1',
     trustCert: opts.trust_server_certificate === 'true',
@@ -264,7 +278,7 @@ export function fromProfile(p: Profile, hasPassword: boolean): ConnectionForm {
 
 /** 连接走 SSH 隧道或代理：要带上 SSH 密码、私钥口令或代理密码。 */
 export function usesNetworkSecret(f: ConnectionForm): boolean {
-  return !isHostless(f.driver) && (f.ssh || f.proxy !== 'none')
+  return !hostlessForm(f) && (f.ssh || f.proxy !== 'none')
 }
 
 export function toProfileInput(f: ConnectionForm): ProfileInput {
@@ -280,14 +294,14 @@ export function toProfileInput(f: ConnectionForm): ProfileInput {
     if (f.tls === 'verify' && f.tlsCa.trim()) options.tls_ca = f.tlsCa.trim()
   }
   if (f.driver === 'oracle' && f.oracleSid.trim()) options.sid = f.oracleSid.trim()
-  if (f.ssh && !isHostless(f.driver)) {
+  if (f.ssh && !hostlessForm(f)) {
     options.ssh = '1'
     options.ssh_host = f.sshHost.trim()
     options.ssh_port = String(f.sshPort)
     options.ssh_user = f.sshUser.trim()
     options.ssh_auth = f.sshAuth
     if (f.sshAuth === 'key') options.ssh_key = f.sshKey.trim()
-  } else if (f.proxy !== 'none' && !isHostless(f.driver)) {
+  } else if (f.proxy !== 'none' && !hostlessForm(f)) {
     options.proxy = f.proxy
     options.proxy_host = f.proxyHost.trim()
     options.proxy_port = String(f.proxyPort)
@@ -331,7 +345,9 @@ export function toProfileInput(f: ConnectionForm): ProfileInput {
       product: f.product,
     }
   }
-  if (isFileDb(f.driver)) {
+  // H2 可以换自己的驱动 jar 目录（默认用随包的）
+  if (f.driver === 'h2' && f.jdbcDir.trim()) options.jdbc_dir = f.jdbcDir.trim()
+  if (isFileDb(f.driver) || isH2File(f)) {
     if (f.readOnly) options.read_only = '1'
     if (f.createFile && !f.readOnly) options.create = '1'
     return {
@@ -339,7 +355,7 @@ export function toProfileInput(f: ConnectionForm): ProfileInput {
       driver: f.driver,
       host: '',
       port: 0,
-      user: '',
+      user: isH2File(f) ? f.user.trim() : '',
       database: f.database.trim() || null,
       options,
       environment: f.environment,
@@ -367,7 +383,7 @@ export function toProfileInput(f: ConnectionForm): ProfileInput {
 export function validate(f: ConnectionForm): Partial<Record<keyof ConnectionForm, string>> {
   const e: Partial<Record<keyof ConnectionForm, string>> = {}
   if (!f.name.trim()) e.name = t('connections.validate.nameRequired')
-  if (isFileDb(f.driver)) {
+  if (isFileDb(f.driver) || isH2File(f)) {
     if (!f.database.trim()) e.database = t('connections.validate.fileRequired')
   } else if (isGenericJdbc(f.driver)) {
     if (!f.jdbcUrl.trim().startsWith('jdbc:')) e.jdbcUrl = t('connections.validate.jdbcUrlRequired')
@@ -380,21 +396,23 @@ export function validate(f: ConnectionForm): Partial<Record<keyof ConnectionForm
   // 通用 JDBC 的账号可以不填（如嵌入式库）
   if (needsCredentials(f) && !isGenericJdbc(f.driver) && !f.user.trim()) e.user = t('connections.validate.userRequired')
   // “本机”只给本机地址（后端保存时同样检查）
-  if (f.environment === 'none' && !isHostless(f.driver) && f.host.trim() && !isLoopback(f.host)) {
+  if (f.environment === 'none' && !hostlessForm(f) && f.host.trim() && !isLoopback(f.host)) {
     e.environment = t('connections.validate.localNotLoopback', { host: f.host.trim() })
   }
-  if (f.ssh && !isHostless(f.driver)) {
+  if (f.ssh && !hostlessForm(f)) {
     if (!f.sshHost.trim()) e.sshHost = t('connections.validate.sshHostRequired')
     if (!Number.isInteger(f.sshPort) || f.sshPort < 1 || f.sshPort > 65535) e.sshPort = t('connections.validate.portRange')
     if (!f.sshUser.trim()) e.sshUser = t('connections.validate.sshUserRequired')
     if (f.sshAuth === 'key' && !f.sshKey.trim()) e.sshKey = t('connections.validate.sshKeyRequired')
-  } else if (f.proxy !== 'none' && !isHostless(f.driver)) {
+  } else if (f.proxy !== 'none' && !hostlessForm(f)) {
     if (!f.proxyHost.trim()) e.proxyHost = t('connections.validate.proxyHostRequired')
     if (!Number.isInteger(f.proxyPort) || f.proxyPort < 1 || f.proxyPort > 65535) e.proxyPort = t('connections.validate.portRange')
   }
   if (f.driver === 'informix' && !f.serverName.trim()) e.serverName = t('connections.validate.serverNameRequired')
   // Db2 的 JDBC URL 里库名必填（jdbc:db2://主机:端口/库名）
   if (f.driver === 'db2' && !f.database.trim()) e.database = t('connections.validate.databaseRequired')
+  // H2 服务器上的库名必填（jdbc:h2:tcp://主机:端口/库名）
+  if (f.driver === 'h2' && !f.h2File && !f.database.trim()) e.database = t('connections.validate.databaseRequired')
   if (f.driver === 'oracle' && f.product !== 'oceanbase_oracle' && !f.database.trim() && !f.oracleSid.trim()) {
     e.database = t('connections.validate.serviceOrSidRequired')
   }

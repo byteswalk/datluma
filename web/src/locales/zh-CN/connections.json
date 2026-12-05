@@ -32,6 +32,10 @@
       "label": "IBM Db2 LUW",
       "note": "Linux/Unix/Windows 版 Db2（不含 z/OS、IBM i），经官方 JDBC 驱动连接，需要 db2jcc4.jar；连接后按模式浏览"
     },
+    "h2": {
+      "label": "H2",
+      "note": "只支持 H2 2.x（不支持 1.4.x）；连 TCP 服务器或本机的嵌入式库文件，驱动随程序自带；连接后按模式浏览"
+    },
     "sqlite": {
       "label": "SQLite",
       "note": "本机的数据库文件，用程序自带的 SQLite 打开。"
@@ -110,6 +114,10 @@
       "label": "GBase 8s",
       "note": "默认端口 9088；服务器名是实例的 GBASEDBTSERVER"
     },
+    "h2": {
+      "label": "H2",
+      "note": "H2 2.x，不支持 1.4.x。默认连 TCP 服务器（端口 9092，数据库填服务器上的库名）；也可以选「本机文件」直接打开 .mv.db 文件，只有桌面版或只在本机运行的浏览器版能用。驱动 h2.jar 随程序自带，连上后显示兼容模式（MODE）"
+    },
     "sqlite": {
       "label": "SQLite",
       "note": "本机的数据库文件，只有在本机运行的桌面版或浏览器版能打开。"
@@ -127,6 +135,7 @@
     "sqlserver": "默认库",
     "informix": "数据库",
     "db2": "数据库",
+    "h2": "数据库",
     "sqlite": "数据库文件",
     "jdbc": "JDBC URL"
   },
@@ -259,6 +268,14 @@
     "dir": "JDBC 驱动目录",
     "dirPlaceholder": "留空时用内置的驱动",
     "goldendbDirPlaceholder": "放 gdb-mysql-connector-java 驱动 jar 的目录"
+  },
+  "h2": {
+    "mode": "连接方式",
+    "server": "TCP 服务器",
+    "file": "本机文件",
+    "filePlaceholder": "库文件的完整路径，如 D:\\data\\app.mv.db",
+    "databasePlaceholder": "服务器上的库名，如 ~/test 或 app",
+    "dirPlaceholder": "留空用程序自带的 h2.jar"
   },
   "sqlite": {
     "file": "数据库文件",

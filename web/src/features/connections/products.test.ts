@@ -6,9 +6,10 @@ import { PRODUCT_GROUPS, listIcon, listedProduct, matchesProduct, productVariant
 describe('产品入口', () => {
   it('列表搜索认名称、id 和常用简称，不分大小写', () => {
     const hits = (q: string) => PRODUCT_GROUPS.flatMap((g) => g.products).filter((id) => matchesProduct(id, q))
-    expect(hits('')).toHaveLength(16)
+    expect(hits('')).toHaveLength(17)
     expect(hits('金仓')).toEqual(['kingbase'])
     expect(hits('DB2')).toEqual(['db2'])
+    expect(hits('h2')).toEqual(['h2'])
     expect(hits('dm')).toContain('dameng')
     expect(hits('gauss')).toEqual(['gaussdb', 'opengauss'])
     expect(hits('8c')).toEqual(['gbase8s'])

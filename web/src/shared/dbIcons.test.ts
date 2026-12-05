@@ -22,6 +22,7 @@ const VARIANTS = [
   'gbase8s',
   'gbase8a',
   'db2',
+  'h2',
   // 产品，不是变体：新建连接的列表用
   'gbase',
   'gbase8c',
@@ -40,6 +41,7 @@ describe('数据库图标', () => {
     expect(dbIcon('postgres', 'gaussdb').kind).toBe('logo')
     expect(dbIcon('mysql', 'goldendb')).toEqual({ kind: 'mark', text: 'GDB', color: '#c8873a' })
     expect(dbIcon('db2')).toEqual({ kind: 'mark', text: 'Db2', color: '#0f62fe' })
+    expect(dbIcon('h2')).toEqual({ kind: 'mark', text: 'H2', color: '#0b4f8a' })
   })
 
   it('不知道变体时按驱动大类，认不出的变体也按驱动', () => {

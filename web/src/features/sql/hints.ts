@@ -2,7 +2,7 @@
 // - Oracle 和 Oracle 兼容模式（金仓、openGauss、达梦 COMPATIBLE_MODE=2）里空串就是 NULL：`= ''` 永不成立；
 // - `= NULL`、`<> NULL` 在所有库里都不成立，要用 IS NULL；
 // - MySQL 默认 `||` 是逻辑或，不是字符串拼接；
-// - 带双引号的标识符区分大小写：PG 系不带引号转小写，Oracle、达梦、Db2 转大写，引号里的大小写和这个相反时多半找不到对象。
+// - 带双引号的标识符区分大小写：PG 系不带引号转小写，Oracle、达梦、Db2、H2 转大写，引号里的大小写和这个相反时多半找不到对象。
 // 字符串和注释里的内容不检查。纯函数，单独测试。
 
 import type { Compat, DriverId } from '../../shared/api'
@@ -59,7 +59,7 @@ export function maskLiterals(sql: string, mysql: boolean): string {
 
 const ORACLE_LIKE = (ctx: HintContext) => ctx.driver === 'oracle' || ctx.compat === 'oracle'
 const PG_LIKE = (ctx: HintContext) => ctx.driver === 'postgres' && ctx.compat !== 'oracle'
-const UPPER_FOLD = (ctx: HintContext) => ctx.driver === 'oracle' || ctx.driver === 'dameng' || ctx.driver === 'db2'
+const UPPER_FOLD = (ctx: HintContext) => ctx.driver === 'oracle' || ctx.driver === 'dameng' || ctx.driver === 'db2' || ctx.driver === 'h2'
 
 /** 位置是不是在 SET 或 VALUES 里（`SET a = NULL` 是赋值，不是比较）：往前找最近的子句关键字。 */
 function assignment(masked: string, at: number): boolean {

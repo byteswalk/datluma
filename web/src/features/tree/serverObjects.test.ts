@@ -13,6 +13,7 @@ describe('新建库、模式的能力', () => {
     expect(namespaceCaps('sqlserver', null)).toMatchObject({ database: true, schema: true })
     expect(namespaceCaps('dameng', 'dameng')).toMatchObject({ schema: true, owner_required: true })
     expect(namespaceCaps('db2', 'db2')).toMatchObject({ database: false, schema: true, owner: true, owner_required: false })
+    expect(namespaceCaps('h2', 'h2')).toMatchObject({ database: false, schema: true, owner: true, owner_required: false })
   })
 
   it('Oracle、SQLite、GBase 8s 都不提供', () => {
@@ -26,10 +27,12 @@ describe('新建库、模式的能力', () => {
 describe('服务器对象', () => {
   it('SQLite 没有用户；表空间只有 Oracle、达梦、PG 系', () => {
     expect(hasServerObjects('sqlite')).toBe(false)
+    expect(hasServerObjects('h2')).toBe(false)
     expect(hasServerObjects('mysql')).toBe(true)
     expect(hasTablespaces('oracle')).toBe(true)
     expect(hasTablespaces('mysql')).toBe(false)
     expect(hasTablespaces('db2')).toBe(true)
+    expect(hasTablespaces('h2')).toBe(false)
   })
 
   it('表空间大小写成已用 / 总量', () => {

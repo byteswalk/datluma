@@ -120,6 +120,7 @@ describe('GBase 8s', () => {
 describe('Db2', () => {
   it('没有物化视图，别名列在同义词下', () => {
     expect(categoriesFor('db2').map((c) => c.kind)).toEqual(['tables', 'views', 'routines', 'sequences', 'synonyms'])
+    expect(categoriesFor('h2').map((c) => c.kind)).toEqual(['tables', 'views', 'routines', 'sequences', 'synonyms'])
   })
 })
 
