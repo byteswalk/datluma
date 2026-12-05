@@ -55,7 +55,12 @@ fn candidate(c: &Value, creds: Option<&Value>) -> Candidate {
         "sqlite" => (Some(DriverId::Sqlite), None),
         p if p.contains("dameng") || p == "dm" => (Some(DriverId::Dameng), Some("dameng")),
         p if p.contains("kingbase") => (Some(DriverId::Postgres), Some("kingbase")),
+        // DBeaver 26 的 provider 名（见各自插件的 plugin.xml）
+        "oceanbase_oracle" => (Some(DriverId::Oracle), Some("oceanbase_oracle")),
         p if p.contains("oceanbase") => (Some(DriverId::Mysql), Some("oceanbase")),
+        "tidb" => (Some(DriverId::Mysql), Some("tidb")),
+        "gaussdb" => (Some(DriverId::Postgres), Some("gaussdb")),
+        "gbase8s" => (Some(DriverId::Informix), Some("gbase8s")),
         _ => (None, None),
     };
     let conn_creds = creds.and_then(|v| v.get("#connection"));
@@ -99,7 +104,18 @@ fn candidate(c: &Value, creds: Option<&Value>) -> Candidate {
         out.skip = Some(msg!("conn_import.url_only"));
         return out;
     }
-    if driver == DriverId::Oracle {
+    // OceanBase 的 Oracle 模式租户走 JDBC，和新建连接时一样
+    if product == Some("oceanbase_oracle") {
+        input.options.insert("client".into(), "jdbc".into());
+        input.options.insert("jdbc_kind".into(), "oceanbase".into());
+    }
+    // GBase 8s（Informix 协议）还要服务名，DBeaver 有就带上，没有的导入后补填
+    if driver == DriverId::Informix
+        && let Some(server) = text(cfg.get("server"))
+    {
+        input.options.insert("server_name".into(), server);
+    }
+    if driver == DriverId::Oracle && product.is_none() {
         let sid = cfg.pointer("/provider-properties/@dbeaver-sid-service@").and_then(Value::as_str);
         if sid.is_some_and(|s| s.eq_ignore_ascii_case("SID"))
             && let Some(db) = input.database.take()
@@ -177,7 +193,15 @@ mod tests {
                 "maria": {"provider": "mysql", "driver": "mariaDB", "name": "m", "configuration": {"host": "h", "type": "test"}},
                 "url": {"provider": "mysql", "driver": "mysql8", "name": "u", "configuration": {"url": "jdbc:mysql://h/db"}},
                 "lite": {"provider": "sqlite", "driver": "sqlite_jdbc", "name": "l", "configuration": {"database": "/tmp/a.db"}},
-                "ch": {"provider": "clickhouse", "name": "c", "configuration": {"host": "h"}}
+                "ch": {"provider": "clickhouse", "name": "c", "configuration": {"host": "h"}},
+                // 以下照 DBeaver 26.3 用 -con 实际生成的 data-sources.json
+                "obo": {"provider": "oceanbase_oracle", "driver": "alipay_oceanbase_oracle", "name": "obo",
+                    "configuration": {"host": "ob", "port": "2881", "configurationType": "MANUAL", "type": "dev"}},
+                "tidb": {"provider": "tidb", "driver": "tidb", "name": "ti", "configuration": {"host": "t", "port": "4000"}},
+                "gauss": {"provider": "gaussdb", "driver": "gaussdb-jdbc", "name": "gs",
+                    "configuration": {"host": "g", "port": "8000", "database": "postgres"}},
+                "g8s": {"provider": "gbase8s", "driver": "gbase8s", "name": "g8s",
+                    "configuration": {"host": "g", "port": "9088", "database": "testdb", "server": "gbase01"}}
             }
         });
         let creds = json!({"pg-1": {"#connection": {"user": "app", "password": "pgpw"},
@@ -212,5 +236,26 @@ mod tests {
             (DriverId::Sqlite, Some("/tmp/a.db"))
         );
         assert!(by("c").skip.is_some());
+
+        let obo = by("obo");
+        assert_eq!(
+            (obo.input.driver, obo.input.product.as_deref()),
+            (DriverId::Oracle, Some("oceanbase_oracle"))
+        );
+        assert_eq!(
+            (obo.input.options["client"].as_str(), obo.input.options["jdbc_kind"].as_str()),
+            ("jdbc", "oceanbase")
+        );
+        assert_eq!(
+            (by("ti").input.driver, by("ti").input.product.as_deref()),
+            (DriverId::Mysql, Some("tidb"))
+        );
+        assert_eq!(
+            (by("gs").input.driver, by("gs").input.product.as_deref()),
+            (DriverId::Postgres, Some("gaussdb"))
+        );
+        let g8s = by("g8s");
+        assert_eq!((g8s.input.driver, g8s.input.product.as_deref()), (DriverId::Informix, Some("gbase8s")));
+        assert_eq!(g8s.input.options["server_name"], "gbase01");
     }
 }
