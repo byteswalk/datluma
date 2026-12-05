@@ -46,4 +46,14 @@
 
 ## 没有验证的
 
-- 用户的真实达梦库（DM8 0x7000c）上 `SF_GET_PARA_VALUE` 能不能调用、权限够不够没有实测。即使调用失败也只会按原生模式处理，不影响连接。
+## 真实库 DM8 0x7000c（2026-12-04）
+
+用户的业务库（2023-04 的版本，经公网 15236 走 JDBC）。用 SYSDBA 建了自己的账号 `DATLUMA_TEST` 和表空间 `DATLUMA_TEST`（数据文件 `F:\dmdbms\data\DAMENG\DATLUMA_TEST.DBF`，最大 2G），测试只在这个模式下做，没碰别的账号。连接串在本机 `test-env.ps1` 的 `DATLUMA_TEST_DMREAL_URL`。
+
+- 达梦整套实库测试 10 组里 9 组通过，权限管理（建用户、角色、授权、回收）通过。
+- 普通账号调 `SF_GET_PARA_VALUE(1, 'COMPATIBLE_MODE')` 能取到（0）。
+- 修了两处老版本的差异：
+  - 外键背后有一个 `INDEX_TYPE = 'VIRTUAL'`、`GENERATED = 'N'` 的系统索引，约束里也不写它的名字，以前被当成用户索引读出来，模型和比对一直报差异。两个索引查询都排除 `VIRTUAL`。
+  - `ALL_SOURCE` 里函数和过程的 `TYPE` 都是 `PROC`，按 `FUNCTION` 查不到，函数 DDL 报找不到。取源码时把 `PROC` 也认上。
+- 导出测试失败在测试语句本身：这个版本 `RPAD` 最多生成 4000 个字符，`RPAD(TO_CLOB('数'), 100000, '数')` 报 `-6108 字符串截断`，造不出 10 万字的大文本。导出本身在小数据上正常。
+

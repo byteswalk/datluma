@@ -203,6 +203,7 @@ JOIN (SELECT x.INDEX_OWNER AS OWN, x.INDEX_NAME AS INAME, x.COLUMN_NAME AS EXPR,
      ) ic ON ic.OWN = i.OWNER AND ic.INAME = i.INDEX_NAME
 WHERE i.OWNER = ?
   AND i.GENERATED = 'N'
+  AND i.INDEX_TYPE <> 'VIRTUAL'
   AND i.TABLE_NAME NOT LIKE 'BM$!_%' ESCAPE '!'
   AND i.TABLE_NAME NOT LIKE 'MTAB$!_%' ESCAPE '!'
   AND i.TABLE_NAME = ?
@@ -240,9 +241,10 @@ WHERE m.OWNER = ? AND m.MVIEW_NAME = ?
 
 -- [routine_source] [String("HR"), String("EMP"), String("FUNCTION")]
 -- DM's ALL_SOURCE has ONE row per object (LINE is NULL) whose TEXT is the whole CREATE OR REPLACE statement.
+-- Old servers (0x7000c) type functions and procedures alike as 'PROC'; the two share one namespace, so the name decides.
 SELECT CAST(COALESCE(s.LINE, 1) AS INT) AS "line", s.TEXT AS "text"
 FROM ALL_SOURCE s
-WHERE s.OWNER = ? AND s.NAME = ? AND s.TYPE = ?
+WHERE s.OWNER = ? AND s.NAME = ? AND s.TYPE IN (?, 'PROC')
 ORDER BY COALESCE(s.LINE, 1)
 
 -- [reserved_words] []

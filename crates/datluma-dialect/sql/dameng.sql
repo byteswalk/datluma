@@ -262,6 +262,7 @@ JOIN (SELECT x.INDEX_OWNER AS OWN, x.INDEX_NAME AS INAME, x.COLUMN_NAME AS EXPR,
      ) ic ON ic.OWN = i.OWNER AND ic.INAME = i.INDEX_NAME
 WHERE i.OWNER = {{ bind("schema") }}
   AND i.GENERATED = 'N'
+  AND i.INDEX_TYPE <> 'VIRTUAL'
   AND i.TABLE_NAME NOT LIKE 'BM$!_%' ESCAPE '!'
   AND i.TABLE_NAME NOT LIKE 'MTAB$!_%' ESCAPE '!'
 {% if table %}
@@ -271,7 +272,8 @@ ORDER BY i.TABLE_NAME, i.INDEX_NAME, ic.POS
 
 -- [indexes_basic]
 -- Function-based indexes are not listed: their expressions are unknown here. Old servers also mark the index behind a
--- primary key as GENERATED = 'N', so constraint indexes are excluded explicitly.
+-- primary key as GENERATED = 'N', so constraint indexes are excluded explicitly. Both queries skip VIRTUAL indexes:
+-- old servers (0x7000c) back each foreign key with one, marked GENERATED = 'N' and not named by the constraint.
 SELECT i.TABLE_NAME AS "table_name",
        i.INDEX_NAME AS "index_name",
        CASE WHEN i.UNIQUENESS = 'UNIQUE' THEN 'Y' ELSE 'N' END AS "is_unique",
@@ -292,6 +294,7 @@ WHERE i.OWNER = {{ bind("schema") }}
   AND i.GENERATED = 'N'
   AND i.INDEX_NAME NOT IN (SELECT c.INDEX_NAME FROM ALL_CONSTRAINTS c
                            WHERE c.OWNER = i.OWNER AND c.TABLE_NAME = i.TABLE_NAME AND c.INDEX_NAME IS NOT NULL)
+  AND i.INDEX_TYPE <> 'VIRTUAL'
   AND i.TABLE_NAME NOT LIKE 'BM$!_%' ESCAPE '!'
   AND i.TABLE_NAME NOT LIKE 'MTAB$!_%' ESCAPE '!'
 {% if table %}
@@ -338,9 +341,10 @@ WHERE v.OWNER = {{ bind("schema") }} AND v.VIEW_NAME = {{ bind("name") }}
 
 -- [routine_source]
 -- DM's ALL_SOURCE has ONE row per object (LINE is NULL) whose TEXT is the whole CREATE OR REPLACE statement.
+-- Old servers (0x7000c) type functions and procedures alike as 'PROC'; the two share one namespace, so the name decides.
 SELECT CAST(COALESCE(s.LINE, 1) AS INT) AS "line", s.TEXT AS "text"
 FROM ALL_SOURCE s
-WHERE s.OWNER = {{ bind("schema") }} AND s.NAME = {{ bind("name") }} AND s.TYPE = {{ bind("kind") }}
+WHERE s.OWNER = {{ bind("schema") }} AND s.NAME = {{ bind("name") }} AND s.TYPE IN ({{ bind("kind") }}, 'PROC')
 ORDER BY COALESCE(s.LINE, 1)
 
 -- [reserved_words]
