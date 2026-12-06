@@ -7,12 +7,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useApi } from '../../app/context'
-import { type AiTableComments, DEFAULT_DIAGRAM, type DocFormat, type DocumentProblem, errorText, schemaLabel } from '../../shared/api'
+import { type AiTableComments, DEFAULT_DIAGRAM, type DocChapterSpec, type DocFormat, type DocumentProblem, errorText, schemaLabel } from '../../shared/api'
 import { useSetting, useSettings } from '../../shared/settings'
 import { desktop } from '../../shared/shell'
 import { useAiEnabled } from '../ai/store'
 import { withVault } from '../connections/vault'
 import { LARGE } from '../er/limits'
+import { parseEdits, resolveTopics, topicsKey } from '../er/topics'
 import { useDocExport } from './dialog'
 import {
   type DocOptions,
@@ -99,6 +100,27 @@ function Dialog({ target }: { target: DocTarget }) {
 
   const cnNames = useSetting(CN_NAMES_KEY) === 'on'
 
+  /** 按业务主题分章：每个 schema 的默认图按 ER 图的业务主题拆开，每个主题一章、一张图（自动布局）。 */
+  const chapterPlan = (list: DiagramJob[]): { jobs: DiagramJob[]; chapters: DocChapterSpec[] } => {
+    const defaults = list.filter((j) => j.name === DEFAULT_DIAGRAM)
+    const scope = target.kind === 'database' ? target.profile : target.path
+    const out: DiagramJob[] = []
+    const chapters: DocChapterSpec[] = []
+    for (const j of defaults) {
+      const edits = parseEdits(useSettings.getState().values[topicsKey(`${scope} ${j.schema}`)])
+      resolveTopics(j.tables, edits, t('er.groups.other')).forEach((topic, i) => {
+        if (!topic.tables.length) return
+        const name = `topic-${i + 1}`
+        const title = defaults.length > 1 ? `${j.title} / ${topic.name}` : topic.name
+        const subset = j.tables.filter((x) => topic.tables.includes(x.table.name))
+        const large = subset.length > LARGE
+        out.push({ ...j, name, title, description: null, tables: subset, display: large ? 'names' : 'columns', positions: {}, namesOnly: large })
+        chapters.push({ title, schema: j.schema, tables: topic.tables, diagram: name })
+      })
+    }
+    return { jobs: out, chapters }
+  }
+
   /** 设计文档要画的图：每个 schema 的默认图，加选中的主题图。 */
   const jobs = async (): Promise<DiagramJob[]> => {
     if (target.kind === 'database') {
@@ -174,8 +196,14 @@ function Dialog({ target }: { target: DocTarget }) {
         if (!output) return
       }
       let images: Awaited<ReturnType<typeof import('./render').renderDiagrams>> = []
+      let chapters: DocChapterSpec[] | null = null
       if (o.kind === 'design') {
-        const list = await jobs()
+        let list = await jobs()
+        if (o.byTopic) {
+          const plan = chapterPlan(list)
+          list = plan.jobs
+          chapters = plan.chapters
+        }
         setDrawing({ done: 0, total: list.length })
         const { renderDiagrams } = await import('./render')
         images = await renderDiagrams(
@@ -203,7 +231,7 @@ function Dialog({ target }: { target: DocTarget }) {
           setInferring({ done: Math.min(names.length, i + AI_BATCH), total: names.length })
         }
       }
-      const id = await api.startDocument({ ...buildRequest(target, o, schemas, tables, images, output), ai_comments })
+      const id = await api.startDocument({ ...buildRequest(target, o, schemas, tables, images, output), ai_comments, chapters })
       close()
       void track(id, o.title.trim() || draft.info.title || t('document.title'), output)
     } catch (e) {
@@ -295,6 +323,18 @@ function Dialog({ target }: { target: DocTarget }) {
             onChange={(e) => set({ format: e.target.value as DocFormat })}
           />
         </Form.Item>
+        {o.kind === 'design' && (
+          <Form.Item label={t('document.organize')} extra={o.byTopic ? t('document.byTopicHint') : undefined}>
+            <Segmented
+              value={o.byTopic ? 'topic' : 'schema'}
+              options={[
+                { value: 'schema', label: t('document.bySchema') },
+                { value: 'topic', label: t('document.byTopic') },
+              ]}
+              onChange={(v) => set({ byTopic: v === 'topic' })}
+            />
+          </Form.Item>
+        )}
         {o.kind === 'dictionary' && o.format === 'xlsx' && (
           <Form.Item label={t('document.layout')}>
             <Segmented
@@ -331,7 +371,7 @@ function Dialog({ target }: { target: DocTarget }) {
             />
           </Form.Item>
         )}
-        {o.kind === 'design' && isModel && (
+        {o.kind === 'design' && isModel && !o.byTopic && (
           <Form.Item label={t('document.diagrams')} extra={t('document.diagramsHint')}>
             <Select
               mode="multiple"

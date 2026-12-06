@@ -10,6 +10,81 @@
 </tbody>
 </table>
 {% endmacro %}
+{% macro table_detail(tb, h) %}
+<h{{ h }} id="{{ tb.anchor }}">{{ tb.schema }}.{{ tb.name }}</h{{ h }}>
+{% if tb.comment %}<p>{{ tb.comment }}</p>{% endif %}
+{% if tb.partition %}<p>{{ t('doc.partition') }}: <code>{{ tb.partition }}</code></p>{% endif %}
+<table>
+<thead><tr><th class="num">{{ t('doc.col.no') }}</th><th>{{ t('doc.col.column') }}</th><th>{{ t('doc.col.type') }}</th><th>{{ t('doc.col.nullable') }}</th><th>{{ t('doc.col.default') }}</th><th>{{ t('doc.col.flags') }}</th><th>{{ t('doc.col.comment') }}</th></tr></thead>
+<tbody>
+{% for c in tb.columns %}
+<tr><td class="num">{{ c.ordinal }}</td><td>{{ c.name }}</td><td><code>{{ c.data_type }}</code></td><td>{{ t('doc.yes') if c.nullable else t('doc.no') }}</td><td>{{ c.default|v }}</td><td>{% for f in c.flags %}{{ t('doc.flag.' ~ f) }}{{ ', ' if not loop.last }}{% endfor %}</td><td>{{ c.comment|v }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% if tb.indexes %}
+<h{{ h + 1 }}>{{ t('doc.sec.indexes') }}</h{{ h + 1 }}>
+<table>
+<thead><tr><th>{{ t('doc.col.name') }}</th><th>{{ t('doc.col.index_columns') }}</th><th>{{ t('doc.col.unique') }}</th><th>{{ t('doc.col.method') }}</th></tr></thead>
+<tbody>
+{% for i in tb.indexes %}
+<tr><td>{{ i.name }}</td><td>{{ i.columns }}</td><td>{{ t('doc.yes') if i.unique else t('doc.no') }}</td><td>{{ i.method|v }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% if tb.constraints %}
+<h{{ h + 1 }}>{{ t('doc.sec.constraints') }}</h{{ h + 1 }}>
+<table>
+<thead><tr><th>{{ t('doc.col.kind') }}</th><th>{{ t('doc.col.name') }}</th><th>{{ t('doc.col.detail') }}</th></tr></thead>
+<tbody>
+{% for k in tb.constraints %}
+<tr><td>{{ t('doc.kind.' ~ k.kind) }}</td><td>{{ k.name|v }}</td><td><code>{{ k.detail }}</code></td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% if tb.foreign_keys %}
+<h{{ h + 1 }}>{{ t('doc.sec.foreign_keys') }}</h{{ h + 1 }}>
+{{ keys_table(tb.foreign_keys) }}
+{% endif %}
+{% if tb.logical_keys %}
+<h{{ h + 1 }}>{{ t('doc.sec.logical_keys') }}</h{{ h + 1 }}>
+{{ keys_table(tb.logical_keys) }}
+{% endif %}
+{% if tb.triggers %}
+<h{{ h + 1 }}>{{ t('doc.sec.triggers') }}</h{{ h + 1 }}>
+<table>
+<thead><tr><th>{{ t('doc.col.name') }}</th><th>{{ t('doc.col.timing') }}</th><th>{{ t('doc.col.events') }}</th></tr></thead>
+<tbody>
+{% for g in tb.triggers %}
+<tr><td>{{ g.name }}</td><td>{{ g.timing|v }}</td><td>{{ g.events }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% if tb.referenced_by %}
+<h{{ h + 1 }}>{{ t('doc.sec.referenced_by') }}</h{{ h + 1 }}>
+<table>
+<thead><tr><th>{{ t('doc.col.table') }}</th><th>{{ t('doc.col.index_columns') }}</th><th>{{ t('doc.col.references') }}</th><th>{{ t('doc.col.kind') }}</th><th>{{ t('doc.col.name') }}</th></tr></thead>
+<tbody>
+{% for r in tb.referenced_by %}
+<tr><td>{% if r.anchor %}<a href="#{{ r.anchor }}">{{ r.schema }}.{{ r.table }}</a>{% else %}{{ r.schema }}.{{ r.table }}{% endif %}</td><td>{{ r.columns }}</td><td>{{ r.ref_columns }}</td><td>{{ t('doc.kind.' ~ r.kind) }}</td><td>{{ r.name|v }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% endmacro %}
+{% macro table_list(tables) %}
+<table>
+<thead><tr><th class="num">{{ t('doc.col.no') }}</th><th>{{ t('doc.col.table') }}</th><th>{{ t('doc.col.comment') }}</th><th class="num">{{ t('doc.col.columns') }}</th></tr></thead>
+<tbody>
+{% for tb in tables %}
+<tr><td class="num">{{ loop.index }}</td><td><a href="#{{ tb.anchor }}">{{ tb.name }}</a></td><td>{{ tb.comment|v }}</td><td class="num">{{ tb.columns|length }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endmacro %}
 <!doctype html>
 <html lang="{{ lang }}">
 <head>
@@ -63,9 +138,16 @@ a { color: #1f5fbf; text-decoration: none; }
 {% if diagrams %}<li><a href="#diagrams">{{ t('doc.diagrams') }}</a></li>{% endif %}
 {% if relations %}<li><a href="#relations">{{ t('doc.relations') }}</a></li>{% endif %}
 {% endif %}
+{% if chapters %}
+{% for ch in chapters %}<li><a href="#c{{ loop.index }}">{{ ch.title or t('doc.chapter.other') }}</a></li>
+{% endfor %}
+{% if stats.views %}<li><a href="#views">{{ t('doc.views') }}</a></li>{% endif %}
+{% else %}
 <li><a href="#tables">{{ t('doc.tables') }}</a></li>
 {% if stats.views %}<li><a href="#views">{{ t('doc.views') }}</a></li>{% endif %}
 <li><a href="#details">{{ t('doc.details') }}</a></li>
+{% endif %}
+{% if others.sequences or others.routines or others.triggers %}<li><a href="#others">{{ t('doc.others') }}</a></li>{% endif %}
 {% if unreadable %}<li><a href="#unreadable">{{ t('doc.unreadable') }}</a></li>{% endif %}
 </ul>
 </nav>
@@ -107,19 +189,27 @@ a { color: #1f5fbf; text-decoration: none; }
 </table>
 {% endif %}
 {% endif %}
+{% if chapters %}
+{% for ch in chapters %}
+
+<h2 id="c{{ loop.index }}">{{ ch.title or t('doc.chapter.other') }}</h2>
+{% if ch.diagram %}
+<h3>{{ t('doc.diagrams') }}</h3>
+<figure><img src="{{ ch.diagram.src|safe }}" alt="{{ ch.title }}" width="{{ ch.diagram.width }}"></figure>
+{% if ch.diagram.names_only %}<p class="note">{{ t('doc.names_only') }}</p>{% endif %}
+{% endif %}
+<h3>{{ t('doc.tables') }}</h3>
+{{ table_list(ch.tables) }}{% for tb in ch.tables %}
+{{ table_detail(tb, 4) }}{% endfor %}
+{% endfor %}
+{% if chapters_shared %}<p class="note">{{ t('doc.chapter.shared') }}</p>{% endif %}
+{% else %}
 
 <h2 id="tables">{{ t('doc.tables') }}</h2>
 {% for s in schemas %}
 <h3>{{ s.name }}</h3>
-<table>
-<thead><tr><th class="num">{{ t('doc.col.no') }}</th><th>{{ t('doc.col.table') }}</th><th>{{ t('doc.col.comment') }}</th><th class="num">{{ t('doc.col.columns') }}</th></tr></thead>
-<tbody>
-{% for tb in s.tables %}
-<tr><td class="num">{{ loop.index }}</td><td><a href="#{{ tb.anchor }}">{{ tb.name }}</a></td><td>{{ tb.comment|v }}</td><td class="num">{{ tb.columns|length }}</td></tr>
-{% endfor %}
-</tbody>
-</table>
-{% endfor %}
+{{ table_list(s.tables) }}{% endfor %}
+{% endif %}
 {% if stats.views %}
 
 <h2 id="views">{{ t('doc.views') }}</h2>
@@ -142,75 +232,51 @@ a { color: #1f5fbf; text-decoration: none; }
 {% endfor %}
 {% endfor %}
 {% endif %}
+{% if not chapters %}
 
 <h2 id="details">{{ t('doc.details') }}</h2>
 {% for s in schemas %}
 {% for tb in s.tables %}
-<h3 id="{{ tb.anchor }}">{{ s.name }}.{{ tb.name }}</h3>
-{% if tb.comment %}<p>{{ tb.comment }}</p>{% endif %}
-{% if tb.partition %}<p>{{ t('doc.partition') }}: <code>{{ tb.partition }}</code></p>{% endif %}
-<table>
-<thead><tr><th class="num">{{ t('doc.col.no') }}</th><th>{{ t('doc.col.column') }}</th><th>{{ t('doc.col.type') }}</th><th>{{ t('doc.col.nullable') }}</th><th>{{ t('doc.col.default') }}</th><th>{{ t('doc.col.flags') }}</th><th>{{ t('doc.col.comment') }}</th></tr></thead>
-<tbody>
-{% for c in tb.columns %}
-<tr><td class="num">{{ c.ordinal }}</td><td>{{ c.name }}</td><td><code>{{ c.data_type }}</code></td><td>{{ t('doc.yes') if c.nullable else t('doc.no') }}</td><td>{{ c.default|v }}</td><td>{% for f in c.flags %}{{ t('doc.flag.' ~ f) }}{{ ', ' if not loop.last }}{% endfor %}</td><td>{{ c.comment|v }}</td></tr>
+{{ table_detail(tb, 3) }}{% endfor %}
 {% endfor %}
-</tbody>
-</table>
-{% if tb.indexes %}
-<h4>{{ t('doc.sec.indexes') }}</h4>
+{% endif %}
+{% if others.sequences or others.routines or others.triggers %}
+
+<h2 id="others">{{ t('doc.others') }}</h2>
+{% if others.sequences %}
+<h3>{{ t('doc.others.sequences') }}</h3>
 <table>
-<thead><tr><th>{{ t('doc.col.name') }}</th><th>{{ t('doc.col.index_columns') }}</th><th>{{ t('doc.col.unique') }}</th><th>{{ t('doc.col.method') }}</th></tr></thead>
+<thead><tr><th>{{ t('doc.col.schema') }}</th><th>{{ t('doc.col.name') }}</th><th>{{ t('doc.col.start') }}</th><th>{{ t('doc.col.increment') }}</th><th>{{ t('doc.col.cycle') }}</th></tr></thead>
 <tbody>
-{% for i in tb.indexes %}
-<tr><td>{{ i.name }}</td><td>{{ i.columns }}</td><td>{{ t('doc.yes') if i.unique else t('doc.no') }}</td><td>{{ i.method|v }}</td></tr>
+{% for q in others.sequences %}
+<tr><td>{{ q.schema }}</td><td>{{ q.name }}</td><td>{{ q.start|v }}</td><td>{{ q.increment|v }}</td><td>{{ t('doc.yes') if q.cycle else t('doc.no') }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
 {% endif %}
-{% if tb.constraints %}
-<h4>{{ t('doc.sec.constraints') }}</h4>
+{% if others.routines %}
+<h3>{{ t('doc.others.routines') }}</h3>
 <table>
-<thead><tr><th>{{ t('doc.col.kind') }}</th><th>{{ t('doc.col.name') }}</th><th>{{ t('doc.col.detail') }}</th></tr></thead>
+<thead><tr><th>{{ t('doc.col.schema') }}</th><th>{{ t('doc.col.name') }}</th><th>{{ t('doc.col.kind') }}</th></tr></thead>
 <tbody>
-{% for k in tb.constraints %}
-<tr><td>{{ t('doc.kind.' ~ k.kind) }}</td><td>{{ k.name|v }}</td><td><code>{{ k.detail }}</code></td></tr>
+{% for r in others.routines %}
+<tr><td>{{ r.schema }}</td><td>{{ r.name }}</td><td>{{ t('doc.routine.' ~ r.kind) }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
 {% endif %}
-{% if tb.foreign_keys %}
-<h4>{{ t('doc.sec.foreign_keys') }}</h4>
-{{ keys_table(tb.foreign_keys) }}
-{% endif %}
-{% if tb.logical_keys %}
-<h4>{{ t('doc.sec.logical_keys') }}</h4>
-{{ keys_table(tb.logical_keys) }}
-{% endif %}
-{% if tb.triggers %}
-<h4>{{ t('doc.sec.triggers') }}</h4>
+{% if others.triggers %}
+<h3>{{ t('doc.others.triggers') }}</h3>
 <table>
-<thead><tr><th>{{ t('doc.col.name') }}</th><th>{{ t('doc.col.timing') }}</th><th>{{ t('doc.col.events') }}</th></tr></thead>
+<thead><tr><th>{{ t('doc.col.name') }}</th><th>{{ t('doc.col.table') }}</th><th>{{ t('doc.col.timing') }}</th><th>{{ t('doc.col.events') }}</th></tr></thead>
 <tbody>
-{% for g in tb.triggers %}
-<tr><td>{{ g.name }}</td><td>{{ g.timing|v }}</td><td>{{ g.events }}</td></tr>
+{% for g in others.triggers %}
+<tr><td>{{ g.name }}</td><td><a href="#{{ g.anchor }}">{{ g.schema }}.{{ g.table }}</a></td><td>{{ g.timing|v }}</td><td>{{ g.events }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
 {% endif %}
-{% if tb.referenced_by %}
-<h4>{{ t('doc.sec.referenced_by') }}</h4>
-<table>
-<thead><tr><th>{{ t('doc.col.table') }}</th><th>{{ t('doc.col.index_columns') }}</th><th>{{ t('doc.col.references') }}</th><th>{{ t('doc.col.kind') }}</th><th>{{ t('doc.col.name') }}</th></tr></thead>
-<tbody>
-{% for r in tb.referenced_by %}
-<tr><td>{% if r.anchor %}<a href="#{{ r.anchor }}">{{ r.schema }}.{{ r.table }}</a>{% else %}{{ r.schema }}.{{ r.table }}{% endif %}</td><td>{{ r.columns }}</td><td>{{ r.ref_columns }}</td><td>{{ t('doc.kind.' ~ r.kind) }}</td><td>{{ r.name|v }}</td></tr>
-{% endfor %}
-</tbody>
-</table>
 {% endif %}
-{% endfor %}
-{% endfor %}
 {% if unreadable %}
 
 <h2 id="unreadable">{{ t('doc.unreadable') }}</h2>

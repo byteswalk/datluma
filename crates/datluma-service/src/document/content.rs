@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use datluma_core::schema::{Column, ForeignKey, Table, View};
+use datluma_core::schema::{Column, ForeignKey, Routine, RoutineKind, Sequence, Table, View};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{FileError, LogicalKey};
@@ -50,6 +50,72 @@ pub struct DocContent {
     pub unreadable: Vec<DocUnreadable>,
     /// 设计文档中是否放进视图的定义。
     pub view_definitions: bool,
+    /// 设计文档按业务主题分章时的各章（空为按 schema 组织）：ER 图、表清单、表明细都分到各章里。
+    pub chapters: Vec<DocChapter>,
+    /// 有表出现在多个主题中、只归入了第一个。
+    pub chapters_shared: bool,
+    /// 设计文档的其他对象（来源是库时）：序列、过程和函数、触发器。
+    pub others: DocOthers,
+}
+
+impl DocContent {
+    /// 全部 ER 图：没分章的和各章的。
+    pub fn all_diagrams(&self) -> impl Iterator<Item = &DocDiagram> {
+        self.diagrams.iter().chain(self.chapters.iter().filter_map(|c| c.diagram.as_ref()))
+    }
+
+    pub fn all_diagrams_mut(&mut self) -> impl Iterator<Item = &mut DocDiagram> {
+        self.diagrams.iter_mut().chain(self.chapters.iter_mut().filter_map(|c| c.diagram.as_mut()))
+    }
+}
+
+/// 按业务主题分的一章。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DocChapter {
+    pub title: String,
+    pub diagram: Option<DocDiagram>,
+    pub tables: Vec<DocTable>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct DocOthers {
+    pub sequences: Vec<DocSequence>,
+    pub routines: Vec<DocRoutine>,
+    pub triggers: Vec<DocTableTrigger>,
+}
+
+impl DocOthers {
+    pub fn is_empty(&self) -> bool {
+        self.sequences.is_empty() && self.routines.is_empty() && self.triggers.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DocSequence {
+    pub schema: String,
+    pub name: String,
+    pub start: Option<String>,
+    pub increment: Option<String>,
+    pub cycle: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DocRoutine {
+    pub schema: String,
+    pub name: String,
+    /// `procedure`、`function` 或 `package`；文字由 `t('doc.routine.<种类>')` 取。
+    pub kind: &'static str,
+}
+
+/// 触发器清单中的一行（表明细中另有每张表的触发器）。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DocTableTrigger {
+    pub schema: String,
+    pub table: String,
+    pub anchor: String,
+    pub name: String,
+    pub timing: Option<String>,
+    pub events: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -213,6 +279,19 @@ pub struct SourceSchema {
     pub views: Vec<View>,
     /// 模型中读不出的表：表名和原因。
     pub errors: Vec<(String, FileError)>,
+    /// 序列、过程和函数（来源是库且为设计文档时才读）。
+    pub sequences: Vec<Sequence>,
+    pub routines: Vec<Routine>,
+}
+
+/// 一章的划分（界面按业务主题算好）：章名和这一章的表；`diagram` 是这一章 ER 图的图名。
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ChapterSpec {
+    pub title: String,
+    pub schema: String,
+    pub tables: Vec<String>,
+    #[serde(default)]
+    pub diagram: Option<String>,
 }
 
 /// 一张表和它的逻辑外键（来源是库时没有逻辑外键）。
@@ -230,6 +309,8 @@ pub struct BuildOptions {
     /// 只放这些表（只选了一个 schema 时可用）；None 为全部。
     pub tables: Option<Vec<String>>,
     pub view_definitions: bool,
+    /// 设计文档按业务主题分章；None 为按 schema。
+    pub chapters: Option<Vec<ChapterSpec>>,
 }
 
 fn join(cols: &[String]) -> String {
@@ -465,6 +546,12 @@ pub fn build(opts: BuildOptions, sources: Vec<SourceSchema>, diagrams: Vec<DocDi
         }
     }
     stats.schemas = schemas.len();
+    let mut diagrams = if design { diagrams } else { vec![] };
+    let (chapters, chapters_shared) = match (&opts.chapters, design) {
+        (Some(specs), true) => chapters(specs, &schemas, &mut diagrams),
+        _ => (vec![], false),
+    };
+    let others = if design { others(&sources, &schemas) } else { DocOthers::default() };
     let unreadable = sources
         .iter()
         .flat_map(|s| {
@@ -481,11 +568,103 @@ pub fn build(opts: BuildOptions, sources: Vec<SourceSchema>, diagrams: Vec<DocDi
         info: opts.info,
         stats,
         schemas,
-        diagrams: if design { diagrams } else { vec![] },
+        diagrams,
         relations,
         unreadable,
         view_definitions: opts.view_definitions,
+        chapters,
+        chapters_shared,
+        others,
     }
+}
+
+/// 按主题分章：每张表只进第一个列出它的主题。
+/// 章的 ER 图从 `diagrams` 中按 schema 和图名取出。返回各章和是否有表出现在多个主题中。
+fn chapters(specs: &[ChapterSpec], schemas: &[DocSchema], diagrams: &mut Vec<DocDiagram>) -> (Vec<DocChapter>, bool) {
+    let mut placed: BTreeMap<(String, String), ()> = BTreeMap::new();
+    let mut shared = false;
+    let mut out = Vec::new();
+    for spec in specs {
+        let Some(schema) = schemas.iter().find(|s| s.name == spec.schema) else { continue };
+        let mut tables = Vec::new();
+        for name in &spec.tables {
+            let Some(t) = schema.tables.iter().find(|t| &t.name == name) else { continue };
+            if placed.insert((t.schema.clone(), t.name.clone()), ()).is_some() {
+                shared = true;
+                continue;
+            }
+            tables.push(t.clone());
+        }
+        if tables.is_empty() {
+            continue;
+        }
+        let diagram = spec.diagram.as_ref().and_then(|name| {
+            let i = diagrams.iter().position(|d| d.schema == spec.schema && &d.name == name)?;
+            Some(diagrams.remove(i))
+        });
+        out.push(DocChapter { title: spec.title.clone(), diagram, tables });
+    }
+    // 界面没分到的表（比如界面打开后库里新加的表）另成一章，章名为空、文档里写"其他"
+    let rest: Vec<DocTable> = schemas
+        .iter()
+        .flat_map(|s| &s.tables)
+        .filter(|t| !placed.contains_key(&(t.schema.clone(), t.name.clone())))
+        .cloned()
+        .collect();
+    if !rest.is_empty() {
+        out.push(DocChapter { title: String::new(), diagram: None, tables: rest });
+    }
+    (out, shared)
+}
+
+/// 其他对象：序列、过程和函数（来自来源），触发器（汇总文档中各表的触发器）。
+fn others(sources: &[SourceSchema], schemas: &[DocSchema]) -> DocOthers {
+    let mut o = DocOthers::default();
+    for s in sources {
+        let mut seqs: Vec<&Sequence> = s.sequences.iter().collect();
+        seqs.sort_by(|a, b| a.name.cmp(&b.name));
+        o.sequences.extend(seqs.into_iter().map(|q| DocSequence {
+            schema: s.name.clone(),
+            name: q.name.clone(),
+            start: q.start.clone(),
+            increment: q.increment.clone(),
+            cycle: q.cycle,
+        }));
+        // 包体和包同名，只列包
+        let mut routines: Vec<(&'static str, &str)> = s
+            .routines
+            .iter()
+            .filter_map(|r| {
+                let kind = match r.kind {
+                    RoutineKind::Procedure => "procedure",
+                    RoutineKind::Function => "function",
+                    RoutineKind::Package => "package",
+                    RoutineKind::PackageBody => return None,
+                };
+                Some((kind, r.name.as_str()))
+            })
+            .collect();
+        routines.sort();
+        routines.dedup();
+        o.routines.extend(routines.into_iter().map(|(kind, name)| DocRoutine {
+            schema: s.name.clone(),
+            name: name.to_string(),
+            kind,
+        }));
+    }
+    for s in schemas {
+        for t in &s.tables {
+            o.triggers.extend(t.triggers.iter().map(|g| DocTableTrigger {
+                schema: t.schema.clone(),
+                table: t.name.clone(),
+                anchor: t.anchor.clone(),
+                name: g.name.clone(),
+                timing: g.timing.clone(),
+                events: g.events.clone(),
+            }));
+        }
+    }
+    o
 }
 
 /// PNG 的像素尺寸（读文件头）；不是 PNG 时为 None。
@@ -617,6 +796,7 @@ pub(crate) mod tests {
                     "broken".into(),
                     FileError { path: "tables/shop/broken.yaml".into(), message: "line 3: bad".into() },
                 )],
+                ..Default::default()
             },
             SourceSchema { name: "crm".into(), tables: vec![st(regions, vec![])], ..Default::default() },
         ]
@@ -635,6 +815,7 @@ pub(crate) mod tests {
             },
             tables: None,
             view_definitions: true,
+            chapters: None,
         }
     }
 
@@ -676,6 +857,71 @@ pub(crate) mod tests {
             c.stats,
             DocStats { schemas: 2, tables: 4, columns: 13, foreign_keys: 2, logical_keys: 1, views: 0 }
         );
+    }
+
+    /// 分章用的划分：订单（订单、明细）、客户（客户、又列了订单）；crm.regions 没分到。
+    pub fn chapter_specs() -> Vec<ChapterSpec> {
+        vec![
+            ChapterSpec {
+                title: "订单".into(),
+                schema: "shop".into(),
+                tables: vec!["orders".into(), "items".into(), "gone".into()],
+                diagram: Some("t1".into()),
+            },
+            ChapterSpec {
+                title: "客户".into(),
+                schema: "shop".into(),
+                tables: vec!["customers".into(), "orders".into()],
+                diagram: None,
+            },
+        ]
+    }
+
+    #[test]
+    fn chapters_and_other_objects() {
+        use datluma_core::schema::{Routine, RoutineKind, Sequence};
+        let mut o = opts(DocKind::Design);
+        o.chapters = Some(chapter_specs());
+        let mut src = sample();
+        src[0].sequences = vec![Sequence {
+            name: "seq_order".into(),
+            start: Some("1".into()),
+            increment: Some("1".into()),
+            min_value: None,
+            max_value: None,
+            cycle: false,
+            cache: None,
+        }];
+        let r = |name: &str, kind| Routine { name: name.into(), kind, source: None };
+        src[0].routines = vec![
+            r("pkg_order", RoutineKind::PackageBody),
+            r("pkg_order", RoutineKind::Package),
+            r("calc", RoutineKind::Function),
+        ];
+        let d = DocDiagram { schema: "shop".into(), name: "t1".into(), ..super::super::template::tests::diagram() };
+        let c = build(o, src, vec![d]);
+        let names: Vec<(&str, Vec<&str>)> = c
+            .chapters
+            .iter()
+            .map(|ch| (ch.title.as_str(), ch.tables.iter().map(|t| t.name.as_str()).collect()))
+            .collect();
+        // 表只进第一个主题；没分到的另成一章（章名为空）；不存在的表略过
+        assert_eq!(names, [("订单", vec!["orders", "items"]), ("客户", vec!["customers"]), ("", vec!["regions"])]);
+        assert!(c.chapters_shared);
+        assert_eq!(c.chapters[0].diagram.as_ref().map(|d| d.name.as_str()), Some("t1"));
+        assert!(c.diagrams.is_empty());
+        assert_eq!(c.all_diagrams().count(), 1);
+        // 锚点和被引用照常
+        assert_eq!(c.chapters[0].tables[0].referenced_by.len(), 1);
+        assert_eq!(c.others.sequences[0].name, "seq_order");
+        let routines: Vec<_> = c.others.routines.iter().map(|r| (r.kind, r.name.as_str())).collect();
+        assert_eq!(routines, [("function", "calc"), ("package", "pkg_order")]);
+        assert_eq!(c.others.triggers[0].name, "trg_orders");
+        // 数据字典不分章、不列其他对象
+        let mut o = opts(DocKind::Dictionary);
+        o.chapters = Some(chapter_specs());
+        let c = build(o, sample(), vec![]);
+        assert!(c.chapters.is_empty() && c.others.is_empty());
     }
 
     #[test]

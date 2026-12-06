@@ -92,7 +92,7 @@ pub fn render(
     env.add_template_owned(format.name(), template.unwrap_or(format.builtin()).to_string())
         .map_err(|e| template_error(&e))?;
     let mut content = content.clone();
-    for d in &mut content.diagrams {
+    for d in content.all_diagrams_mut() {
         d.src = match format {
             TextFormat::Html => {
                 format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&d.png))
@@ -111,12 +111,12 @@ pub fn render(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::content::tests::{opts, sample};
+pub(crate) mod tests {
+    use super::super::content::tests::{chapter_specs, opts, sample};
     use super::super::content::{DocDiagram, DocKind, build};
     use super::*;
 
-    fn diagram() -> DocDiagram {
+    pub(crate) fn diagram() -> DocDiagram {
         DocDiagram {
             schema: "shop".into(),
             name: "_all".into(),
@@ -143,6 +143,20 @@ mod tests {
             "design_md_en",
             render(&c, TextFormat::Markdown, None, Lang::En, "shop_images").unwrap()
         );
+    }
+
+    #[test]
+    fn chapter_markdown_snapshot() {
+        let mut o = opts(DocKind::Design);
+        o.chapters = Some(chapter_specs());
+        let d = DocDiagram { name: "t1".into(), file: "01-shop-t1.png".into(), ..diagram() };
+        let c = build(o, sample(), vec![d]);
+        let md = render(&c, TextFormat::Markdown, None, Lang::ZhCn, "img").unwrap();
+        assert!(md.contains("![订单](img/01-shop-t1.png)"));
+        insta::assert_snapshot!("design_chapters_md_zh", md);
+        let html = render(&c, TextFormat::Html, None, Lang::ZhCn, "").unwrap();
+        assert!(html.contains(r#"<h2 id="c3">其他</h2>"#), "{html}");
+        assert!(html.contains("data:image/png;base64,AQID"));
     }
 
     #[test]
@@ -203,7 +217,7 @@ mod tests {
         let keys = super::super::labels::keys();
         // 用 `'doc.kind.' ~ 变量` 拼出来的键按前缀算
         let prefixes: Vec<&String> =
-            used.iter().filter(|k| k.ends_with("kind") || k.ends_with("flag")).collect();
+            used.iter().filter(|k| k.ends_with("kind") || k.ends_with("flag") || k.ends_with("routine")).collect();
         for k in &keys {
             let dynamic = prefixes.iter().any(|p| k.starts_with(&format!("{p}.")));
             assert!(used.contains(k) || dynamic, "词条 {k} 没有被使用");

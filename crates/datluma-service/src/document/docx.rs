@@ -11,7 +11,7 @@ use quick_xml::events::Event;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use super::content::{DocContent, DocKey, DocKind, DocTable};
+use super::content::{DocContent, DocKey, DocKind, DocOthers, DocTable};
 use super::labels::label;
 
 const BUILTIN_PARTS: [(&str, &str); 7] = [
@@ -528,6 +528,74 @@ fn write_table(b: &mut Body, t: &DocTable) {
     }
 }
 
+fn write_table_list(b: &mut Body, tables: &[DocTable]) {
+    let headers = ["doc.col.no", "doc.col.table", "doc.col.comment", "doc.col.columns"].map(|k| b.t(k));
+    let rows = tables
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            vec![
+                text((i + 1).to_string()),
+                Cell::Xml(b.link(&t.name, Some(&t.anchor))),
+                opt(&t.comment),
+                text(t.columns.len().to_string()),
+            ]
+        })
+        .collect();
+    b.table(&headers, &[2, 6, 8, 2], rows);
+}
+
+/// 其他对象：序列、过程和函数、触发器，只列清单。
+fn write_others(b: &mut Body, o: &DocOthers) {
+    b.heading(1, &b.t("doc.others"), None);
+    if !o.sequences.is_empty() {
+        b.heading(2, &b.t("doc.others.sequences"), None);
+        let headers = ["doc.col.schema", "doc.col.name", "doc.col.start", "doc.col.increment", "doc.col.cycle"]
+            .map(|k| b.t(k));
+        let rows = o
+            .sequences
+            .iter()
+            .map(|q| {
+                vec![
+                    text(&q.schema),
+                    text(&q.name),
+                    opt(&q.start),
+                    opt(&q.increment),
+                    text(b.t(if q.cycle { "doc.yes" } else { "doc.no" })),
+                ]
+            })
+            .collect();
+        b.table(&headers, &[3, 6, 3, 3, 2], rows);
+    }
+    if !o.routines.is_empty() {
+        b.heading(2, &b.t("doc.others.routines"), None);
+        let headers = ["doc.col.schema", "doc.col.name", "doc.col.kind"].map(|k| b.t(k));
+        let rows = o
+            .routines
+            .iter()
+            .map(|r| vec![text(&r.schema), text(&r.name), text(b.t(&format!("doc.routine.{}", r.kind)))])
+            .collect();
+        b.table(&headers, &[3, 8, 3], rows);
+    }
+    if !o.triggers.is_empty() {
+        b.heading(2, &b.t("doc.others.triggers"), None);
+        let headers = ["doc.col.name", "doc.col.table", "doc.col.timing", "doc.col.events"].map(|k| b.t(k));
+        let rows = o
+            .triggers
+            .iter()
+            .map(|g| {
+                vec![
+                    text(&g.name),
+                    Cell::Xml(b.link(&format!("{}.{}", g.schema, g.table), Some(&g.anchor))),
+                    opt(&g.timing),
+                    text(&g.events),
+                ]
+            })
+            .collect();
+        b.table(&headers, &[5, 5, 3, 4], rows);
+    }
+}
+
 fn write_body(b: &mut Body, c: &DocContent) {
     let title_style = b.style("title").to_string();
     let _ = writeln!(
@@ -613,24 +681,33 @@ fn write_body(b: &mut Body, c: &DocContent) {
             b.table(&headers, &[4, 3, 4, 3, 2, 3], rows);
         }
     }
-    b.heading(1, &b.t("doc.tables"), None);
-    for s in &c.schemas {
-        b.heading(2, &s.name, None);
-        let headers = ["doc.col.no", "doc.col.table", "doc.col.comment", "doc.col.columns"].map(|k| b.t(k));
-        let rows = s
-            .tables
-            .iter()
-            .enumerate()
-            .map(|(i, t)| {
-                vec![
-                    text((i + 1).to_string()),
-                    Cell::Xml(b.link(&t.name, Some(&t.anchor))),
-                    opt(&t.comment),
-                    text(t.columns.len().to_string()),
-                ]
-            })
-            .collect();
-        b.table(&headers, &[2, 6, 8, 2], rows);
+    if c.chapters.is_empty() {
+        b.heading(1, &b.t("doc.tables"), None);
+        for s in &c.schemas {
+            b.heading(2, &s.name, None);
+            write_table_list(b, &s.tables);
+        }
+    } else {
+        // 按业务主题分章：主题为一级标题，章内的 ER 图、表清单、各表为二级
+        for ch in &c.chapters {
+            let title = if ch.title.is_empty() { b.t("doc.chapter.other") } else { ch.title.clone() };
+            b.heading(1, &title, None);
+            if let Some(d) = &ch.diagram {
+                b.heading(2, &b.t("doc.diagrams"), None);
+                b.image(&d.png, d.width, d.height, &title);
+                if d.names_only {
+                    b.para(Some("caption"), &b.t("doc.names_only"));
+                }
+            }
+            b.heading(2, &b.t("doc.tables"), None);
+            write_table_list(b, &ch.tables);
+            for t in &ch.tables {
+                write_table(b, t);
+            }
+        }
+        if c.chapters_shared {
+            b.para(Some("caption"), &b.t("doc.chapter.shared"));
+        }
     }
     if c.stats.views > 0 {
         b.heading(1, &b.t("doc.views"), None);
@@ -662,11 +739,16 @@ fn write_body(b: &mut Body, c: &DocContent) {
             }
         }
     }
-    b.heading(1, &b.t("doc.details"), None);
-    for s in &c.schemas {
-        for t in &s.tables {
-            write_table(b, t);
+    if c.chapters.is_empty() {
+        b.heading(1, &b.t("doc.details"), None);
+        for s in &c.schemas {
+            for t in &s.tables {
+                write_table(b, t);
+            }
         }
+    }
+    if !c.others.is_empty() {
+        write_others(b, &c.others);
     }
     if !c.unreadable.is_empty() {
         b.heading(1, &b.t("doc.unreadable"), None);
@@ -800,7 +882,7 @@ pub(crate) fn assemble(
 
 #[cfg(test)]
 mod tests {
-    use super::super::content::tests::{opts, sample};
+    use super::super::content::tests::{chapter_specs, opts, sample};
     use super::super::content::{DocDiagram, build};
     use super::*;
 
@@ -843,6 +925,22 @@ mod tests {
             height: 1000,
             png: vec![0x89, b'P', b'N', b'G'],
         }
+    }
+
+    #[test]
+    fn chapters_by_topic() {
+        let mut o = opts(DocKind::Design);
+        o.chapters = Some(chapter_specs());
+        let d = DocDiagram { name: "t1".into(), ..diagram() };
+        let c = build(o, sample(), vec![d]);
+        let parts = unzip(&write(&c, None, Lang::ZhCn).unwrap());
+        let doc = &parts["word/document.xml"];
+        let heading1 = |text: &str| doc.contains(&format!("<w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t xml:space=\"preserve\">{text}</w:t>"));
+        // 各章为一级标题，没分到的表在"其他"；不再有总的"表清单""表明细"
+        assert!(heading1("订单") && heading1("客户") && heading1("其他") && heading1("其他对象"), "{doc}");
+        assert!(!heading1("表明细"));
+        assert!(parts["word/media/datluma_image1.png"].ends_with("PNG"));
+        assert!(doc.contains("有的表同时属于多个主题"));
     }
 
     #[test]

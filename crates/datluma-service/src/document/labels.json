@@ -438,5 +438,53 @@
   "doc.appendix.non_identifying": {
     "zh-CN": "非标识关系",
     "en": "Non-identifying"
+  },
+  "doc.chapter.other": {
+    "zh-CN": "其他",
+    "en": "Other"
+  },
+  "doc.chapter.shared": {
+    "zh-CN": "有的表同时属于多个主题，只放在第一个主题中。",
+    "en": "Some tables belong to several topics; each is placed in the first one only."
+  },
+  "doc.others": {
+    "zh-CN": "其他对象",
+    "en": "Other Objects"
+  },
+  "doc.others.sequences": {
+    "zh-CN": "序列",
+    "en": "Sequences"
+  },
+  "doc.others.routines": {
+    "zh-CN": "过程和函数",
+    "en": "Procedures and Functions"
+  },
+  "doc.others.triggers": {
+    "zh-CN": "触发器",
+    "en": "Triggers"
+  },
+  "doc.col.start": {
+    "zh-CN": "起始值",
+    "en": "Start"
+  },
+  "doc.col.increment": {
+    "zh-CN": "步长",
+    "en": "Increment"
+  },
+  "doc.col.cycle": {
+    "zh-CN": "循环",
+    "en": "Cycle"
+  },
+  "doc.routine.procedure": {
+    "zh-CN": "过程",
+    "en": "Procedure"
+  },
+  "doc.routine.function": {
+    "zh-CN": "函数",
+    "en": "Function"
+  },
+  "doc.routine.package": {
+    "zh-CN": "包",
+    "en": "Package"
   }
 }

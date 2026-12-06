@@ -48,7 +48,7 @@ a { color: #1f5fbf; text-decoration: none; }
 <li><a href="#overview">概述</a></li>
 <li><a href="#diagrams">ER 图</a></li><li><a href="#relations">表间关系</a></li><li><a href="#tables">表清单</a></li>
 <li><a href="#views">视图</a></li><li><a href="#details">表明细</a></li>
-<li><a href="#unreadable">无法读取的表</a></li></ul>
+<li><a href="#others">其他对象</a></li><li><a href="#unreadable">无法读取的表</a></li></ul>
 </nav>
 
 <h2 id="overview">概述</h2>
@@ -224,6 +224,15 @@ a { color: #1f5fbf; text-decoration: none; }
 <thead><tr><th>表名</th><th>列</th><th>引用</th><th>类别</th><th>名称</th></tr></thead>
 <tbody>
 <tr><td><a href="#t1">shop.customers</a></td><td>region_id</td><td>id</td><td>外键</td><td>fk_region</td></tr>
+</tbody>
+</table>
+
+<h2 id="others">其他对象</h2>
+<h3>触发器</h3>
+<table>
+<thead><tr><th>名称</th><th>表名</th><th>时机</th><th>事件</th></tr></thead>
+<tbody>
+<tr><td>trg_orders</td><td><a href="#t3">shop.orders</a></td><td>BEFORE</td><td>INSERT, UPDATE</td></tr>
 </tbody>
 </table>
 

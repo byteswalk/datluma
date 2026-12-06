@@ -177,6 +177,14 @@ SELECT id FROM orders
 |---|---|---|---|---|
 | [shop.customers](#t1) | region_id | id | Foreign key | fk_region |
 
+## Other Objects
+
+### Triggers
+
+| Name | Table | Timing | Events |
+|---|---|---|---|
+| trg_orders | [shop.orders](#t3) | BEFORE | INSERT, UPDATE |
+
 ## Unreadable Tables
 
 | Schema | Table | File | Reason |

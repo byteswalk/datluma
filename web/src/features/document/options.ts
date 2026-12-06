@@ -33,6 +33,8 @@ export interface DocOptions {
   /** docx 的样式来源；空为内置。 */
   reference: string
   viewDefinitions: boolean
+  /** 设计文档按业务主题分章（主题取 ER 图的业务主题）。 */
+  byTopic: boolean
   /** 数据字典 xlsx 的版式：标准三张表，或政务交付的附录 A–D。 */
   xlsxLayout: 'standard' | 'appendix'
   appName: string
@@ -54,6 +56,7 @@ export const DEFAULT_OPTIONS: DocOptions = {
   template: '',
   reference: '',
   viewDefinitions: true,
+  byTopic: false,
   xlsxLayout: 'standard',
   appName: '',
   department: '',

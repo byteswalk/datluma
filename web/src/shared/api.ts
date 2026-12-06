@@ -1595,6 +1595,14 @@ export interface DocAppendix {
   data_source: string
 }
 
+/** 设计文档按业务主题分的一章：章名、这一章的表、这一章 ER 图的图名。 */
+export interface DocChapterSpec {
+  title: string
+  schema: string
+  tables: string[]
+  diagram?: string | null
+}
+
 export interface DocumentRequest {
   source: DocSource
   tables?: string[] | null
@@ -1605,6 +1613,8 @@ export interface DocumentRequest {
   reference?: string | null
   view_definitions: boolean
   diagrams: DocDiagramImage[]
+  /** 按业务主题分章；不给时按 schema 组织。 */
+  chapters?: DocChapterSpec[] | null
   output?: string | null
   /** AI 推断的注释：只填进文档里空着的注释并标明。 */
   ai_comments?: AiTableComments[]

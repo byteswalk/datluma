@@ -12,7 +12,7 @@ use zip::{CompressionMethod, ZipWriter};
 
 use super::appendix::{self, AppendixOptions};
 use super::content::{
-    BuildOptions, DocDiagram, DocInfo, DocKind, SourceSchema, SourceTable, build, png_size,
+    BuildOptions, ChapterSpec, DocDiagram, DocInfo, DocKind, SourceSchema, SourceTable, build, png_size,
 };
 use super::template::{TextFormat, check, render};
 use super::{docx, xlsx};
@@ -105,6 +105,9 @@ pub struct DocumentRequest {
     pub view_definitions: bool,
     #[serde(default)]
     pub diagrams: Vec<DiagramImage>,
+    /// 设计文档按业务主题分章（界面按 ER 图的业务主题算好）；不给时按 schema 组织。
+    #[serde(default)]
+    pub chapters: Option<Vec<ChapterSpec>>,
     /// 桌面版：写到这个路径；没有时写到任务目录，完成后下载。
     #[serde(default)]
     pub output: Option<PathBuf>,
@@ -242,12 +245,21 @@ impl Service {
                 let p = self.scoped_profile(profile, catalog.as_deref())?;
                 // 跳过元数据缓存，以库中最新的结构为准
                 let args = MetaArgs { schema: Some(schema.clone()), ..Default::default() };
-                for key in MetaKey::TABLE_DETAIL.into_iter().chain([MetaKey::Views]) {
+                for key in MetaKey::TABLE_DETAIL.into_iter().chain([MetaKey::Views, MetaKey::Sequences, MetaKey::Routines]) {
                     self.metadata.cache().forget(&p.id, key, &args);
                 }
                 let tables = self.metadata.tables(&p, schema, None).await?;
                 let views =
                     if design { self.metadata.views(&p, schema, MetaKey::Views).await? } else { vec![] };
+                // 其他对象只列清单；库不支持或没有权限时略过
+                let (sequences, routines) = if design {
+                    (
+                        self.metadata.sequences(&p, schema).await.unwrap_or_default(),
+                        self.metadata.routines(&p, schema).await.unwrap_or_default(),
+                    )
+                } else {
+                    (vec![], vec![])
+                };
                 // 库图上建的本机逻辑外键也写进文档
                 let mut local = self.er_local(profile, catalog.as_deref(), schema).map(|l| l.keys).unwrap_or_default();
                 out.push(SourceSchema {
@@ -261,6 +273,8 @@ impl Service {
                         .collect(),
                     views,
                     errors: vec![],
+                    sequences,
+                    routines,
                 });
                 done();
             }
@@ -364,6 +378,7 @@ impl Service {
                         info,
                         tables: req.tables.clone(),
                         view_definitions: req.view_definitions,
+                        chapters: req.chapters.clone(),
                     },
                     sources,
                     diagrams,
@@ -388,7 +403,7 @@ impl Service {
                 };
                 // markdown 的图片放在旁边的目录中
                 let pictures: Vec<(String, &[u8])> = if req.format == DocFormat::Markdown {
-                    content.diagrams.iter().map(|d| (d.file.clone(), d.png.as_slice())).collect()
+                    content.all_diagrams().map(|d| (d.file.clone(), d.png.as_slice())).collect()
                 } else {
                     vec![]
                 };
@@ -463,6 +478,7 @@ mod tests {
             reference: None,
             view_definitions: true,
             diagrams: vec![],
+            chapters: None,
             output: None,
             ai_comments: vec![],
             appendix: None,
