@@ -7,8 +7,8 @@ use axum::response::IntoResponse;
 use datluma_core::{Error, msg};
 use datluma_lint::{RuleInfo, Ruleset, TableHit};
 use datluma_service::{
-    LintRequest, LintRun, LintRunSummary, LintTableRequest, ReportFormat, ReviewInput, RulesetSummary,
-    WaiveInput,
+    CommentFixRequest, CommentScript, LintRequest, LintRun, LintRunSummary, LintTableRequest, ReportFormat,
+    ReviewInput, RulesetSummary, WaiveInput,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -126,6 +126,15 @@ pub async fn waive(
     Ok(Json(s.service.waive_lint_issue(&id, &clause, input)?))
 }
 
+/// 批量补注释的整改脚本（规范检查做深 T3）。
+pub async fn comment_script(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<CommentFixRequest>,
+) -> ApiResult<Json<CommentScript>> {
+    Ok(Json(s.service.lint_comment_script(&id, req).await?))
+}
+
 #[derive(Deserialize)]
 pub struct UnwaiveQuery {
     object: String,
@@ -145,6 +154,9 @@ pub struct ReportQuery {
     format: Option<String>,
     #[serde(default)]
     reviewer: Option<String>,
+    /// 合并报告时其余记录的编号，逗号分隔（路径里的记录在最前）。
+    #[serde(default)]
+    runs: Option<String>,
 }
 
 pub async fn report(
@@ -155,7 +167,13 @@ pub async fn report(
     let fmt = q.format.as_deref().unwrap_or("html");
     let format =
         ReportFormat::parse(fmt).ok_or_else(|| Error::invalid(msg!("api.bad_format", format = fmt)))?;
-    let (bytes, name) = s.service.lint_report(&id, q.reviewer, format)?;
+    let mut ids = vec![id];
+    for more in q.runs.as_deref().unwrap_or_default().split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        if !ids.iter().any(|i| i == more) {
+            ids.push(more.to_string());
+        }
+    }
+    let (bytes, name) = s.service.lint_report(&ids, q.reviewer, format)?;
     let disposition = format!("attachment; filename=\"{name}\"");
     Ok((
         [

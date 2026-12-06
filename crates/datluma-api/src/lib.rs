@@ -103,9 +103,15 @@ pub fn api_routes() -> Router<AppState> {
         .route("/profiles/{id}/schemas", get(routes::schemas))
         .route("/profiles/{id}/schemas/{schema}/objects", get(routes::objects))
         .route("/profiles/{id}/schemas/{schema}/tables", get(routes::tables))
-        .route("/profiles/{id}/schemas/{schema}/er-local", get(diagrams::er_local).put(diagrams::save_er_local))
+        .route(
+            "/profiles/{id}/schemas/{schema}/er-local",
+            get(diagrams::er_local).put(diagrams::save_er_local),
+        )
         .route("/profiles/{id}/schemas/{schema}/er-local/keys/{table}", post(diagrams::add_er_key))
-        .route("/profiles/{id}/schemas/{schema}/er-local/keys/{table}/{index}", delete(diagrams::delete_er_key))
+        .route(
+            "/profiles/{id}/schemas/{schema}/er-local/keys/{table}/{index}",
+            delete(diagrams::delete_er_key),
+        )
         .route("/profiles/{id}/schemas/{schema}/search", get(routes::search))
         .route("/profiles/{id}/schemas/{schema}/views", get(routes::views))
         .route("/profiles/{id}/schemas/{schema}/sequences", get(routes::sequences))
@@ -179,6 +185,7 @@ pub fn api_routes() -> Router<AppState> {
         .route("/lint/runs/{id}/clauses/{clause}", put(lint::review))
         .route("/lint/runs/{id}/clauses/{clause}/waivers", post(lint::waive).delete(lint::unwaive))
         .route("/lint/runs/{id}/report", get(lint::report))
+        .route("/lint/runs/{id}/comment-script", post(lint::comment_script))
         .route("/documents", post(documents::start))
         .route("/documents/check", post(documents::check))
         .route("/documents/spec", post(documents::spec))

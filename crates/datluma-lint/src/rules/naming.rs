@@ -83,10 +83,10 @@ pub(super) const RULES: &[RuleDef] = &[
 /// 自定义规则：名字必须匹配或不得匹配正则。
 pub(super) const PATTERN_RULE: &str = "name.pattern";
 
-struct Named {
-    object: String,
-    table: Option<String>,
-    name: String,
+pub(super) struct Named {
+    pub object: String,
+    pub table: Option<String>,
+    pub name: String,
 }
 
 fn of_table(t: &Table) -> Named {
@@ -122,7 +122,7 @@ fn others(ctx: &Ctx) -> Vec<Named> {
     views.chain(sequences).chain(routines).map(of_object).collect()
 }
 
-fn names(ctx: &Ctx, target: &str) -> Vec<Named> {
+pub(super) fn names(ctx: &Ctx, target: &str) -> Vec<Named> {
     let tables = ctx.tables();
     let table_names = || tables.iter().map(of_table).collect::<Vec<_>>();
     let columns = || {
@@ -145,7 +145,7 @@ fn names(ctx: &Ctx, target: &str) -> Vec<Named> {
     }
 }
 
-fn report(named: Vec<Named>, bad: impl Fn(&str) -> Option<Msg>) -> Check {
+pub(super) fn report(named: Vec<Named>, bad: impl Fn(&str) -> Option<Msg>) -> Check {
     Check::Findings(
         named
             .into_iter()

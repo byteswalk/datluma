@@ -5,7 +5,15 @@
     "title": "Design lint",
     "target": "Target",
     "pick": "Choose a ruleset",
-    "run": "Run check"
+    "run": "Run check",
+    "script_title": "Check a SQL script",
+    "pasted": "Pasted script",
+    "too_large": "The script is larger than 5 MB; split it first",
+    "no_script": "Pick a file or paste a script first",
+    "dialect": "Dialect",
+    "pick_file": "Choose file…",
+    "paste": "Or paste the DDL here",
+    "script_hint": "Only structure statements are parsed (tables, indexes, comments, constraints, sequences, views, routines, triggers); nothing is executed. Clauses that need storage details report unknown."
   },
   "task": {
     "running": "Checking ({{read}}/{{total}})",
@@ -34,7 +42,11 @@
       "checklist": "Excel checklist"
     },
     "ai_menu": "AI: how to fix",
-    "ai_link": "Ask AI"
+    "ai_link": "Ask AI",
+    "batch_hint": "One of a multi-schema check; the report merges all {{count}} runs of the batch",
+    "script_parse": "Script: {{statements}} statements, {{recognized}} used, {{skipped}} skipped (DML, grants…), {{failed}} not recognized",
+    "script_failed": "Show unrecognized statements (first {{count}})",
+    "line": "line {{line}}"
   },
   "report": {
     "reviewer": "Reviewer",
@@ -80,8 +92,9 @@
     "ruleset": "Ruleset",
     "empty": "No lint runs yet",
     "compare": "Compare",
-    "compare_hint": "Tick two runs to compare them",
-    "delete_confirm": "Delete this lint run?"
+    "compare_hint": "Tick two runs to compare; tick several to merge them into one report",
+    "delete_confirm": "Delete this lint run?",
+    "merge_report": "Merged report"
   },
   "diff": {
     "title": "Lint comparison",
@@ -137,7 +150,8 @@
     "fields": "Required columns",
     "suffixes": "Suffixes",
     "step": "Step",
-    "bytes_per_char": "Bytes per character"
+    "bytes_per_char": "Bytes per character",
+    "target_db": "Target database"
   },
   "param_choice": {
     "all": "All",
@@ -156,6 +170,52 @@
     "view": "View",
     "auto": "Auto",
     "upper": "Upper case",
-    "lower": "Lower case"
+    "lower": "Lower case",
+    "dameng": "Dameng",
+    "kingbase_oracle": "KingbaseES (Oracle mode)",
+    "kingbase_pg": "KingbaseES (PG mode)",
+    "opengauss": "openGauss",
+    "oceanbase": "OceanBase (MySQL mode)",
+    "oceanbase_oracle": "OceanBase (Oracle mode)",
+    "gbase8a": "GBase 8a"
+  },
+  "dialect": {
+    "mysql": "MySQL",
+    "mariadb": "MariaDB",
+    "tidb": "TiDB",
+    "oceanbase": "OceanBase (MySQL mode)",
+    "gbase8a": "GBase 8a",
+    "postgres": "PostgreSQL",
+    "kingbase": "KingbaseES",
+    "opengauss": "openGauss",
+    "highgo": "HighGo",
+    "oracle": "Oracle",
+    "oceanbase_oracle": "OceanBase (Oracle mode)",
+    "dameng": "Dameng",
+    "sqlserver": "SQL Server",
+    "db2": "Db2",
+    "sqlite": "SQLite"
+  },
+  "fix": {
+    "open_dialog": "Add comments…",
+    "title": "Add missing comments",
+    "hint": "Tick the tables and columns, fill in comments and generate a fix script. Nothing is executed automatically.",
+    "ai": "Infer with AI",
+    "inferring": "Inferring {{done}}/{{total}}",
+    "table": "Table",
+    "column": "Column",
+    "table_comment": "(table comment)",
+    "comment": "Comment",
+    "cancel": "Cancel",
+    "generate": "Generate script",
+    "apply_model": "Write to model",
+    "applied": "Updated {{count}} tables",
+    "result": "{{count}} statements",
+    "missing": "Not found in the current structure, skipped: {{names}}",
+    "back": "Back",
+    "copy": "Copy",
+    "copied": "Copied",
+    "save": "Save as .sql",
+    "open": "Open in a query tab"
   }
 }

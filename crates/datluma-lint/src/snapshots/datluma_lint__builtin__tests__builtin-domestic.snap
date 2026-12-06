@@ -1,0 +1,86 @@
+---
+source: crates/datluma-lint/src/builtin.rs
+expression: "serde_json::to_string_pretty(&set).unwrap()"
+---
+{
+  "id": "domestic",
+  "name": "Domestic Database Readiness",
+  "builtin": true,
+  "clauses": [
+    {
+      "id": "target.reserved",
+      "section": "naming",
+      "text": "Object names are not reserved words in the target database",
+      "enabled": true,
+      "severity": "error",
+      "rules": [
+        {
+          "id": "target.reserved",
+          "params": {
+            "target_db": "dameng"
+          }
+        }
+      ]
+    },
+    {
+      "id": "target.case_fold",
+      "section": "naming",
+      "text": "Case-sensitive object names keep their spelling in the target database",
+      "enabled": true,
+      "severity": "warning",
+      "rules": [
+        {
+          "id": "target.case_fold",
+          "params": {
+            "target_db": "dameng"
+          }
+        }
+      ]
+    },
+    {
+      "id": "target.migrate",
+      "section": "column",
+      "text": "Column types, name lengths, defaults and check constraints map to the target database without loss",
+      "enabled": true,
+      "severity": "error",
+      "rules": [
+        {
+          "id": "target.migrate",
+          "params": {
+            "target_db": "dameng"
+          }
+        }
+      ]
+    },
+    {
+      "id": "target.empty_string",
+      "section": "column",
+      "text": "From Oracle-like sources, review how NOT NULL text columns treat empty strings in the target",
+      "enabled": true,
+      "severity": "info",
+      "rules": [
+        {
+          "id": "target.empty_string",
+          "params": {
+            "target_db": "dameng"
+          }
+        }
+      ]
+    },
+    {
+      "id": "target.objects",
+      "section": "design",
+      "text": "Do not use object types the target database lacks (synonyms, packages, materialized views)",
+      "enabled": true,
+      "severity": "warning",
+      "rules": [
+        {
+          "id": "target.objects",
+          "params": {
+            "target_db": "dameng"
+          }
+        }
+      ]
+    }
+  ]
+}

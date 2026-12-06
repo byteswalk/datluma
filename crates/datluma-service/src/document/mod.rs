@@ -17,7 +17,7 @@ pub use content::{
     DocReference, DocRelation, DocSchema, DocStats, DocTable, DocTrigger, DocUnreadable, DocView,
     SourceSchema, SourceTable, build, png_size,
 };
-pub(crate) use docx::{Cell, assemble};
+pub(crate) use docx::{Body, Cell, assemble};
 pub use docx::{builtin_reference, check_reference, write as write_docx};
 pub use job::{DiagramImage, DocFormat, DocSource, DocumentProblem, DocumentRequest};
 pub use labels::label;

@@ -38,6 +38,7 @@ export function buildMenus(s: MenuState): MenuGroup[] {
     { key: 'new-model', label: t('app.menu.file.newModel') },
     { key: 'compare', label: t('app.menu.file.compare') },
     { key: 'lint', label: t('app.menu.file.lint') },
+    { key: 'lint-script', label: t('app.menu.file.lintScript') },
     { key: 'lint-runs', label: t('app.menu.file.lintRuns') },
     'divider',
   ]

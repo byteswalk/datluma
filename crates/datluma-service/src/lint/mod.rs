@@ -1,6 +1,8 @@
 //! 设计规范检查（M7a 设计文档）：规范库的增删改查、发起检查、保存结果、人工结论、导出报告。
 //! 规则引擎在 `datluma-lint`，本模块负责取结构、起任务、存本地库。
 
+pub mod ddl;
+mod fix;
 mod job;
 mod report;
 mod report_office;
@@ -9,6 +11,7 @@ mod store;
 use datluma_lint::{ClauseResult, Section, Severity, Verdict};
 use serde::{Deserialize, Serialize};
 
+pub use fix::{CommentFix, CommentFixRequest, CommentScript};
 pub use job::ReportFormat;
 
 /// 检查对象：模型的一个 schema，或连接的一个 schema。与比对、文档导出一致。
@@ -25,6 +28,12 @@ pub enum LintSource {
         catalog: Option<String>,
         schema: String,
     },
+    /// DDL 脚本（规范检查做深 T1）：不连库，按方言解析。`name` 是文件名或"粘贴的脚本"，只用于显示。
+    Script {
+        dialect: datluma_dialect::Variant,
+        name: String,
+        text: String,
+    },
 }
 
 /// 发起检查：选规范、选对象。
@@ -32,6 +41,9 @@ pub enum LintSource {
 pub struct LintRequest {
     pub ruleset: String,
     pub source: LintSource,
+    /// 连接来源时一次检查多个模式（同一连接）；空为只查 `source` 里的模式。
+    #[serde(default)]
+    pub schemas: Vec<String>,
 }
 
 /// 设计器实时提示：检查一张还没保存的表。
@@ -97,6 +109,12 @@ pub struct LintRun {
     /// 检查到的表数。0 时通过率没有意义，界面和报告要提示。早期记录没有。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub table_count: Option<usize>,
+    /// 一次检查多个模式时的批次编号，同批的记录相同。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch: Option<String>,
+    /// 脚本来源的解析概况和各表所在行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<ScriptInfo>,
     /// 条款说明，与 `results` 一一对应。
     pub clauses: Vec<ClauseMeta>,
     pub results: Vec<ClauseResult>,
@@ -108,6 +126,14 @@ impl LintRun {
     }
 }
 
+/// 脚本来源的解析概况。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScriptInfo {
+    pub parse: ddl::ScriptParse,
+    /// 表名 → 建表语句所在行。
+    pub lines: std::collections::BTreeMap<String, usize>,
+}
+
 /// 检查记录列表里的一条。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LintRunSummary {
@@ -115,6 +141,8 @@ pub struct LintRunSummary {
     pub created_at: i64,
     pub target: String,
     pub ruleset_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub batch: Option<String>,
 }
 
 /// 条款结论属于"待人工填写"的两种。

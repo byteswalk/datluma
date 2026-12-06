@@ -154,3 +154,39 @@ export function groupBySection(run: LintRun): SectionGroup[] {
   }
   return SECTION_ORDER.filter((s) => groups.has(s)).map((section) => ({ section, rows: groups.get(section)! }))
 }
+
+/** 批量补注释的一行。 */
+export interface CommentItem {
+  key: string
+  table: string
+  column: string | null
+  comment: string
+}
+
+/** 缺注释、注释等于字段名的条款（各内置规范都用这两个编号）。 */
+export const COMMENT_CLAUSES = ['table.comment', 'column.comment']
+
+/** 从检查结果里取出要补注释的表和列：问题对象是“表”或“表.列”，同一对象只出现一次。 */
+export function commentItems(run: LintRun): CommentItem[] {
+  const out: CommentItem[] = []
+  const seen = new Set<string>()
+  for (const r of run.results) {
+    if (!COMMENT_CLAUSES.includes(r.clause)) continue
+    for (const i of r.issues) {
+      const table = i.table ?? i.object.split('.')[0]
+      const column = i.object.length > table.length + 1 && i.object.startsWith(`${table}.`) ? i.object.slice(table.length + 1) : null
+      const key = column ? `${table}.${column}` : table
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ key, table, column, comment: '' })
+    }
+  }
+  return out
+}
+
+/** 同一批次的记录，按时间从早到晚；不是批次时只有自己。 */
+export function batchOf(run: LintRun, runs: LintRunSummary[]): string[] {
+  if (!run.batch) return [run.id]
+  const same = runs.filter((r) => r.batch === run.batch).sort((a, b) => a.created_at - b.created_at)
+  return same.length ? same.map((r) => r.id) : [run.id]
+}

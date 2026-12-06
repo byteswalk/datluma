@@ -96,7 +96,8 @@
       "compare": "结构比对…",
       "lint": "规范检查",
       "lintRuns": "检查记录",
-      "importConnections": "导入连接…"
+      "importConnections": "导入连接…",
+      "lintScript": "检查 SQL 脚本…"
     },
     "view": {
       "title": "查看",

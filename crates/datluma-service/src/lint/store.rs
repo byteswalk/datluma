@@ -127,7 +127,8 @@ impl Store {
     pub(crate) fn lint_run_summaries(&self) -> Result<Vec<LintRunSummary>> {
         self.with(|c| {
             let mut stmt = c.prepare(
-                "SELECT id, created_at, target, ruleset_name FROM lint_runs ORDER BY created_at DESC",
+                "SELECT id, created_at, target, ruleset_name, json_extract(body, '$.batch') FROM lint_runs
+                 ORDER BY created_at DESC",
             )?;
             let rows = stmt
                 .query_map([], |r| {
@@ -136,6 +137,7 @@ impl Store {
                         created_at: r.get(1)?,
                         target: r.get(2)?,
                         ruleset_name: r.get(3)?,
+                        batch: r.get(4)?,
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;

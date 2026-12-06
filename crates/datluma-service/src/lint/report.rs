@@ -71,6 +71,7 @@ fn section_label(s: Section, lang: Lang) -> String {
 pub(super) fn labels(lang: Lang) -> Value {
     json!({
         "title": msg!("lint.report.title").render(lang),
+        "scope": msg!("lint.report.scope").render(lang),
         "object": msg!("lint.report.object").render(lang),
         "ruleset": msg!("lint.report.ruleset").render(lang),
         "generated": msg!("lint.report.generated").render(lang),
@@ -186,19 +187,33 @@ impl<'a> Report<'a> {
     }
 }
 
-pub(super) fn html(report: &Report) -> Result<String> {
+pub(super) fn html(parts: &[Report]) -> Result<String> {
+    let first = &parts[0];
+    let mut names: Vec<&str> = parts.iter().map(|p| p.ruleset_name).collect();
+    names.dedup();
+    let items: Vec<Value> = parts
+        .iter()
+        .map(|p| {
+            json!({
+                "target": p.target,
+                "table_count": p.table_count,
+                "pass_rate": p.pass_rate(),
+                "summary": p.summary,
+                "rows": p.rows,
+                "has_issues": p.rows.iter().any(|r| !r.issues.is_empty()),
+                "has_manual": p.rows.iter().any(|r| r.manual),
+                "has_waived": p.rows.iter().any(|r| !r.waived.is_empty()),
+            })
+        })
+        .collect();
     let ctx = json!({
-        "lb": labels(report.lang),
-        "target": report.target,
-        "ruleset_name": report.ruleset_name,
-        "generated": report.generated,
-        "reviewer": report.reviewer,
-        "table_count": report.table_count,
-        "summary": report.summary,
-        "rows": report.rows,
-        "has_issues": report.rows.iter().any(|r| !r.issues.is_empty()),
-        "has_manual": report.rows.iter().any(|r| r.manual),
-        "has_waived": report.rows.iter().any(|r| !r.waived.is_empty()),
+        "lb": labels(first.lang),
+        "multi": parts.len() > 1,
+        "target": parts.iter().map(|p| p.target).collect::<Vec<_>>().join("、"),
+        "ruleset_name": names.join("、"),
+        "generated": first.generated,
+        "reviewer": first.reviewer,
+        "parts": items,
     });
 
     let mut env = Environment::new();

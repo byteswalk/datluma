@@ -54,6 +54,7 @@ import { useQueryActions } from '../features/editor/actions'
 import { type EditorCommand, sendCommand } from '../features/editor/commands'
 import { useTabs } from '../features/editor/tabs'
 import { useImportDialogs } from '../features/import/dialog'
+import { useLintStart } from '../features/lint/dialog'
 import { useModelDialogs } from '../features/model/dialogs'
 import { useSearchDialog } from '../features/tree/SearchDialog'
 import { useHost, withoutHidden } from '../shared/host'
@@ -197,6 +198,7 @@ export default function TitleBar() {
     else if (key === 'new-model') useModelDialogs.getState().openCreate()
     else if (key === 'compare') useTabs.getState().openCompare({ source: null, target: null })
     else if (key === 'lint') useTabs.getState().openLintLibrary(t('lint.lib.title'))
+    else if (key === 'lint-script') useLintStart.getState().openScript()
     else if (key === 'lint-runs') useTabs.getState().openLintRuns(t('lint.runs.title'))
     else if (kind === 'sql') sendCommand(arg as EditorCommand)
     else if (key === 'settings') ui.setSettingsOpen(true)

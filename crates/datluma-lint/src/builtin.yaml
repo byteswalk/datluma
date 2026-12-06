@@ -980,3 +980,51 @@
       manual_note:
         zh-CN: 需人工确认
         en: Needs manual confirmation
+
+# ============================================================
+# 国产化适配：检查源库结构迁到国产库会不会出问题。目标库是各条款规则的参数 target_db，复制后按项目改。
+- id: domestic
+  name:
+    zh-CN: 国产化适配
+    en: Domestic Database Readiness
+  clauses:
+    - id: target.reserved
+      section: naming
+      text:
+        zh-CN: 对象名不是目标库的保留字
+        en: Object names are not reserved words in the target database
+      severity: error
+      rules:
+        - { id: target.reserved, params: { target_db: dameng } }
+    - id: target.case_fold
+      section: naming
+      text:
+        zh-CN: 区分大小写的对象名迁到目标库后写法不变
+        en: Case-sensitive object names keep their spelling in the target database
+      severity: warning
+      rules:
+        - { id: target.case_fold, params: { target_db: dameng } }
+    - id: target.migrate
+      section: column
+      text:
+        zh-CN: 字段类型、名称长度、默认值、检查约束在目标库有对应写法，迁移时无损
+        en: Column types, name lengths, defaults and check constraints map to the target database without loss
+      severity: error
+      rules:
+        - { id: target.migrate, params: { target_db: dameng } }
+    - id: target.empty_string
+      section: column
+      text:
+        zh-CN: 源库为 Oracle 系时，确认非空字符列在目标库对空串的处理
+        en: From Oracle-like sources, review how NOT NULL text columns treat empty strings in the target
+      severity: info
+      rules:
+        - { id: target.empty_string, params: { target_db: dameng } }
+    - id: target.objects
+      section: design
+      text:
+        zh-CN: 不使用目标库没有的对象类型（同义词、包、物化视图）
+        en: Do not use object types the target database lacks (synonyms, packages, materialized views)
+      severity: warning
+      rules:
+        - { id: target.objects, params: { target_db: dameng } }

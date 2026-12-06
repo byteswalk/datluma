@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use datluma_core::schema::Schema;
 use datluma_core::{Error, Result, current_lang, msg};
+use datluma_dialect::Dialect;
 use datluma_dialect::meta::{self, MetaArgs, MetaKey};
 use datluma_lint::{
     ClauseResult, Exception, LintInput, RuleInfo, Ruleset, TableHit, apply, builtin, builtin_ids, check,
@@ -14,7 +15,7 @@ use super::report::{self, Report};
 use super::report_office;
 use super::{
     ClauseMeta, LintRequest, LintRun, LintRunSummary, LintSource, LintTableRequest, ReviewInput,
-    RulesetSummary, WaiveInput, is_reviewable,
+    RulesetSummary, ScriptInfo, WaiveInput, ddl, is_reviewable,
 };
 use crate::service::Service;
 use crate::task::{TaskKind, TaskPhase};
@@ -254,6 +255,7 @@ impl Service {
                 (self.metadata.dialect(&profile).await?, schema)
             }
             LintSource::Model { model, schema } => (self.models.dialect(model)?, schema),
+            LintSource::Script { .. } => return Err(Error::invalid(msg!("lint.script_no_designer"))),
         };
         // 草稿里的逻辑类型由前端占位，要按原生类型算出来，类型规则才准
         let mut table = req.table;
@@ -262,58 +264,76 @@ impl Service {
     }
 
     /// 发起检查，返回任务编号。结果存进 `lint_runs`，任务状态里给出记录编号。
+    /// 一次查多个模式（连接来源选了几个模式，或脚本里有几个模式）时每个模式一条记录，记同一个批次号。
     pub async fn start_lint(self: &Arc<Self>, req: LintRequest) -> Result<String> {
         let lang = current_lang();
         let set = self.lint_ruleset(&req.ruleset)?;
+        let sources = expand_sources(&req)?;
         let enabled = set.clauses.iter().filter(|c| c.enabled).count();
         let task = self.tasks.create(TaskKind::Lint)?;
         let mut id = String::new();
         task.update(|s| {
             id = s.id.clone();
             s.phase = TaskPhase::Scanning;
-            s.progress.total = enabled as u64;
+            s.progress.total = (enabled * sources.len()) as u64;
         });
         let service = self.clone();
         tokio::spawn(async move {
             let run = async {
-                let (input, target) = service.load_lint_input(&req.source).await?;
-                let model_path = match &req.source {
-                    LintSource::Model { model, .. } => Some(service.models.summary_of(model)?.path),
-                    LintSource::Database { .. } => None,
-                };
-                if task.cancelled() {
-                    return Err(Error::Cancelled);
+                let mut loaded = Vec::new();
+                for source in &sources {
+                    loaded.extend(service.load_lint_input(source).await?);
+                    if task.cancelled() {
+                        return Err(Error::Cancelled);
+                    }
                 }
-                task.update(|s| s.phase = TaskPhase::Executing);
-                let family = datluma_lint::family_key(input.family).to_string();
-                let table_count = input.schema.tables.len();
-                let results = check(&input, &set, lang, || task.update(|s| s.progress.read += 1));
-                let clauses: Vec<ClauseMeta> = results
-                    .iter()
-                    .filter_map(|r| set.clauses.iter().find(|c| c.id == r.clause))
-                    .map(|c| ClauseMeta {
-                        id: c.id.clone(),
-                        section: c.section,
-                        text: c.text.clone(),
-                        severity: c.severity,
-                    })
-                    .collect();
-                let record = LintRun {
-                    id: uuid::Uuid::new_v4().simple().to_string(),
-                    created_at: chrono::Utc::now().timestamp_millis(),
-                    target,
-                    ruleset_id: set.id.clone(),
-                    ruleset_name: set.name.clone(),
-                    family,
-                    source: Some(req.source.clone()),
-                    model_path,
-                    table_count: Some(table_count),
-                    clauses,
-                    results,
-                };
-                service.store.save_lint_run(&record)?;
                 task.update(|s| {
-                    s.lint_run = Some(record.id.clone());
+                    s.phase = TaskPhase::Executing;
+                    s.progress.total = (enabled * loaded.len()) as u64;
+                });
+                let batch = (loaded.len() > 1).then(|| uuid::Uuid::new_v4().simple().to_string());
+                let mut first = None;
+                for item in loaded {
+                    if task.cancelled() {
+                        return Err(Error::Cancelled);
+                    }
+                    let model_path = match &item.source {
+                        LintSource::Model { model, .. } => Some(service.models.summary_of(model)?.path),
+                        _ => None,
+                    };
+                    let family = datluma_lint::family_key(item.input.family).to_string();
+                    let table_count = item.input.schema.tables.len();
+                    let results = check(&item.input, &set, lang, || task.update(|s| s.progress.read += 1));
+                    let clauses: Vec<ClauseMeta> = results
+                        .iter()
+                        .filter_map(|r| set.clauses.iter().find(|c| c.id == r.clause))
+                        .map(|c| ClauseMeta {
+                            id: c.id.clone(),
+                            section: c.section,
+                            text: c.text.clone(),
+                            severity: c.severity,
+                        })
+                        .collect();
+                    let record = LintRun {
+                        id: uuid::Uuid::new_v4().simple().to_string(),
+                        created_at: chrono::Utc::now().timestamp_millis(),
+                        target: item.target,
+                        ruleset_id: set.id.clone(),
+                        ruleset_name: set.name.clone(),
+                        family,
+                        source: Some(item.source),
+                        model_path,
+                        table_count: Some(table_count),
+                        batch: batch.clone(),
+                        script: item.script,
+                        clauses,
+                        results,
+                    };
+                    service.store.save_lint_run(&record)?;
+                    first.get_or_insert(record.id);
+                }
+                task.update(|s| {
+                    s.lint_run = first;
                     s.phase = TaskPhase::Finished;
                 });
                 Ok(())
@@ -324,8 +344,8 @@ impl Service {
         Ok(id)
     }
 
-    /// 取结构，连同对象的显示名。
-    async fn load_lint_input(&self, source: &LintSource) -> Result<(LintInput, String)> {
+    /// 取结构，连同对象的显示名。脚本来源按脚本里的模式分成几份。
+    pub(super) async fn load_lint_input(&self, source: &LintSource) -> Result<Vec<Loaded>> {
         match source {
             LintSource::Database { profile, catalog, schema } => {
                 let profile = self.scoped_profile(profile, catalog.as_deref())?;
@@ -366,7 +386,7 @@ impl Service {
                     LintInput { schema: model, family: dialect.family(), objects_known: true, storage };
                 let place = catalog.as_ref().map_or_else(|| schema.clone(), |c| format!("{c}.{schema}"));
                 let target = format!("{} · {place}", profile.input.name);
-                Ok((input, target))
+                Ok(vec![Loaded { input, target, source: source.clone(), script: None }])
             }
             LintSource::Model { model, schema } => {
                 let st = self.models.schema_tables(model, schema)?;
@@ -376,29 +396,82 @@ impl Service {
                 let model_schema = Schema { name: schema.clone(), tables, ..Default::default() };
                 let input = LintInput { schema: model_schema, family, objects_known: false, storage: None };
                 let target = format!("{name} · {schema}");
-                Ok((input, target))
+                Ok(vec![Loaded { input, target, source: source.clone(), script: None }])
+            }
+            LintSource::Script { dialect, name, text } => {
+                let dialect = Dialect::new(*dialect);
+                let mut parsed = ddl::parse_script(&dialect, text);
+                if parsed.schemas.is_empty() {
+                    parsed.schemas.insert(String::new(), Schema::default());
+                }
+                let mut out = Vec::new();
+                for (schema_name, schema) in std::mem::take(&mut parsed.schemas) {
+                    let lines = parsed.lines.remove(&schema_name).unwrap_or_default();
+                    let target = if schema_name.is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{name} · {schema_name}")
+                    };
+                    let input =
+                        LintInput { schema, family: dialect.family(), objects_known: true, storage: None };
+                    let script = Some(ScriptInfo { parse: parsed.parse.clone(), lines });
+                    out.push(Loaded { input, target, source: source.clone(), script });
+                }
+                Ok(out)
             }
         }
     }
 
-    /// 导出报告，返回字节和下载文件名。
+    /// 导出报告，返回字节和下载文件名。给几条记录就合并成一份（一次检查多个模式，或在检查记录里勾选几次）。
     pub fn lint_report(
         &self,
-        run_id: &str,
+        run_ids: &[String],
         reviewer: Option<String>,
         format: ReportFormat,
     ) -> Result<(Vec<u8>, String)> {
-        let run = self.store.lint_run_record(run_id)?;
-        let report = Report::new(&run, reviewer.as_deref(), current_lang());
+        let runs = run_ids.iter().map(|id| self.store.lint_run_record(id)).collect::<Result<Vec<_>>>()?;
+        let first = runs.first().ok_or_else(|| Error::invalid(msg!("lint.run_missing", id = "")))?;
+        let lang = current_lang();
+        let parts: Vec<Report> = runs.iter().map(|r| Report::new(r, reviewer.as_deref(), lang)).collect();
         let bytes = match format {
-            ReportFormat::Html => report::html(&report)?.into_bytes(),
-            ReportFormat::Docx => report_office::docx(&report)?,
-            ReportFormat::Xlsx => report_office::xlsx(&report)?,
-            ReportFormat::Checklist => report_office::checklist(&report)?,
+            ReportFormat::Html => report::html(&parts)?.into_bytes(),
+            ReportFormat::Docx => report_office::docx(&parts)?,
+            ReportFormat::Xlsx => report_office::xlsx(&parts)?,
+            ReportFormat::Checklist => report_office::checklist(&parts)?,
         };
-        let short: String = run.id.chars().take(8).collect();
+        let short: String = first.id.chars().take(8).collect();
         Ok((bytes, format.file_name(&short)))
     }
+}
+
+/// 一次检查要查的来源：连接来源选了多个模式时展开成每个模式一个；脚本检查长度。
+fn expand_sources(req: &LintRequest) -> Result<Vec<LintSource>> {
+    match &req.source {
+        LintSource::Database { profile, catalog, .. } if !req.schemas.is_empty() => Ok(req
+            .schemas
+            .iter()
+            .map(|s| LintSource::Database {
+                profile: profile.clone(),
+                catalog: catalog.clone(),
+                schema: s.clone(),
+            })
+            .collect()),
+        LintSource::Script { text, .. } if text.len() > ddl::SCRIPT_MAX => {
+            Err(Error::invalid(msg!("lint.script_too_large", max = ddl::SCRIPT_MAX / 1024 / 1024)))
+        }
+        LintSource::Script { text, .. } if text.trim().is_empty() => {
+            Err(Error::invalid(msg!("lint.script_empty")))
+        }
+        s => Ok(vec![s.clone()]),
+    }
+}
+
+/// 取到的一份结构。
+pub(super) struct Loaded {
+    pub input: LintInput,
+    pub target: String,
+    pub source: LintSource,
+    pub script: Option<ScriptInfo>,
 }
 
 fn lint_clause_mut<'a>(run: &'a mut LintRun, clause: &str) -> Result<&'a mut ClauseResult> {

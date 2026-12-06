@@ -59,6 +59,7 @@ pub const SECTIONS: &[Section] = &[
 ];
 
 /// 人写章节的编号。
+#[cfg(test)]
 pub fn text_sections() -> impl Iterator<Item = &'static str> {
     SECTIONS.iter().filter_map(|s| match s {
         Section::Text(_, id) => Some(*id),
@@ -84,8 +85,9 @@ impl Service {
                 let path = self.spec_path(model)?;
                 match std::fs::read_to_string(&path) {
                     Ok(t) => {
-                        return serde_saphyr::from_str(&t)
-                            .map_err(|e| Error::invalid(msg!("document.bad_spec", path = path.display(), error = e)));
+                        return serde_saphyr::from_str(&t).map_err(|e| {
+                            Error::invalid(msg!("document.bad_spec", path = path.display(), error = e))
+                        });
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(SpecText::default()),
                     Err(e) => return Err(io_failed(&path, e)),
@@ -115,7 +117,8 @@ impl Service {
             }
             DocSource::Database { profile, catalog, schema } => {
                 self.profile(profile)?;
-                let text = serde_json::to_string(spec).map_err(|_| Error::internal(msg!("er_local.bad_data")))?;
+                let text =
+                    serde_json::to_string(spec).map_err(|_| Error::internal(msg!("er_local.bad_data")))?;
                 self.er_write(profile, catalog.as_deref().unwrap_or(""), schema, "spec", &text)
             }
         }
@@ -130,7 +133,12 @@ mod tests {
     fn spec_text_round_trips_through_yaml() {
         let mut s = SpecText::default();
         s.sections.insert("identification".into(), "第一段\n续行\n\n第二段".into());
-        s.revisions.push(Revision { version: "1.0".into(), date: "2026-12-05".into(), author: "张三".into(), note: "初稿".into() });
+        s.revisions.push(Revision {
+            version: "1.0".into(),
+            date: "2026-12-05".into(),
+            author: "张三".into(),
+            note: "初稿".into(),
+        });
         let text = serde_saphyr::to_string(&s).unwrap();
         assert_eq!(serde_saphyr::from_str::<SpecText>(&text).unwrap(), s);
         assert_eq!(serde_saphyr::from_str::<SpecText>("{}").unwrap(), SpecText::default());

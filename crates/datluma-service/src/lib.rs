@@ -8,9 +8,9 @@ mod compare;
 mod connimport;
 mod datacompare;
 mod design;
-mod erlocal;
 /// 文档导出（M4c）。
 pub mod document;
+mod erlocal;
 mod export;
 /// 测试用的假驱动，供本 crate 和 `datluma-api` 的测试使用（feature `testing`）。
 #[cfg(any(test, feature = "testing"))]
@@ -58,12 +58,14 @@ pub use datacompare::{
 pub use design::{
     DesignPreview, DesignRequest, DesignTable, DropTableRequest, PreviewStatement, RebuildInfo,
 };
+pub use erlocal::LocalEr;
 pub use export::{
     EXPORT_LOB_LIMIT, ExportFormat, ExportManager, ExportOptions, ExportRequest, ExportSource, ExportState,
     ExportStatus, ExportWarnings, MAX_RUNNING_EXPORTS,
 };
 pub use fakedata::{
-    AiFakeColumn, FakeBatchRequest, FakeBatchSuggestion, FakeBatchTable, FakeColumn, FakePreview, FakeRequest, Generator,
+    AiFakeColumn, FakeBatchRequest, FakeBatchSuggestion, FakeBatchTable, FakeColumn, FakePreview,
+    FakeRequest, Generator,
 };
 pub use favorite::{Favorite, FavoriteKind, FavoriteMove, FavoritePatch, NewFavorite};
 pub use history::{
@@ -76,8 +78,8 @@ pub use import::{
     infer_type, new_table, preview_file,
 };
 pub use lint::{
-    ClauseMeta, LintRequest, LintRun, LintRunSummary, LintSource, LintTableRequest, ReportFormat,
-    ReviewInput, RulesetSummary, WaiveInput,
+    ClauseMeta, CommentFix, CommentFixRequest, CommentScript, LintRequest, LintRun, LintRunSummary,
+    LintSource, LintTableRequest, ReportFormat, ReviewInput, RulesetSummary, ScriptInfo, WaiveInput,
 };
 pub use mask::{MaskKind, MaskedColumn, Masker, mask_text, mask_value};
 pub use metadata::{METADATA_POOL_SIZE, MetadataCache, MetadataService, SearchHit};
@@ -85,7 +87,6 @@ pub use migrate::{
     DataOptions, MigrationEnd, MigrationMode, MigrationPhase, MigrationPlan, MigrationPreview,
     MigrationProgress, MigrationSummary, Mismatch, OtherObject, TableState, TableView, Verify,
 };
-pub use erlocal::LocalEr;
 pub use model::{
     DEFAULT_DIAGRAM, Diagram, DiagramDisplay, DiagramSummary, DiagramTable, DiagramTables, DiagramView,
     DiagramWarning, FileError, LogicalKey, ModelDatabase, ModelDesignPreview, ModelDesignRequest, ModelInfo,

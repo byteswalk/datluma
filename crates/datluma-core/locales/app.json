@@ -640,6 +640,22 @@
     "zh-CN": "这种参数类型不能传给 JDBC：%{value}",
     "en": "This parameter type cannot be sent to JDBC: %{value}"
   },
+  "lint.script_no_designer": {
+    "zh-CN": "脚本来源没有表设计器",
+    "en": "Script sources have no table designer"
+  },
+  "lint.script_too_large": {
+    "zh-CN": "脚本超过 %{max} MB，请拆分后再检查",
+    "en": "The script is larger than %{max} MB; split it before checking"
+  },
+  "lint.script_empty": {
+    "zh-CN": "脚本是空的",
+    "en": "The script is empty"
+  },
+  "lint.fix_no_source": {
+    "zh-CN": "这次检查的来源已不可用，无法生成整改脚本",
+    "en": "The source of this check is no longer available, so no fix script can be generated"
+  },
   "lint.clause_duplicate": {
     "zh-CN": "条款编号重复：%{id}",
     "en": "Duplicate clause id: %{id}"
@@ -747,6 +763,50 @@
   "lint.fix.ordered_key": {
     "zh-CN": "改用有序或趋势增长的字段作主键",
     "en": "Use an ordered or increasing key"
+  },
+  "lint.issue.target_reserved": {
+    "zh-CN": "名称是目标库（%{target}）的保留字",
+    "en": "Name is a reserved word in the target (%{target})"
+  },
+  "lint.issue.target_case": {
+    "zh-CN": "名称在源库区分大小写，迁到目标库（%{target}）后按惯例会写成 %{name}",
+    "en": "Name is case-sensitive in the source; in the target (%{target}) it would conventionally become %{name}"
+  },
+  "lint.issue.target_empty_string": {
+    "zh-CN": "非空字符列：源库把空串当 NULL，迁到目标库（%{target}）后可以写入空串",
+    "en": "NOT NULL text column: the source treats empty strings as NULL, the target (%{target}) accepts them"
+  },
+  "lint.issue.target_synonym": {
+    "zh-CN": "目标库（%{target}）没有同义词",
+    "en": "The target (%{target}) has no synonyms"
+  },
+  "lint.issue.target_package": {
+    "zh-CN": "目标库（%{target}）没有包",
+    "en": "The target (%{target}) has no packages"
+  },
+  "lint.issue.target_mview": {
+    "zh-CN": "目标库（%{target}）没有物化视图",
+    "en": "The target (%{target}) has no materialized views"
+  },
+  "lint.unknown.target_source": {
+    "zh-CN": "通用 JDBC 来源不知道源库方言，无法按迁移判断",
+    "en": "The dialect of a generic JDBC source is unknown"
+  },
+  "lint.fix.target_case": {
+    "zh-CN": "改为目标库的惯用大小写，或在应用里统一带引号引用",
+    "en": "Use the target's usual case, or always quote the name in the application"
+  },
+  "lint.fix.target_migrate": {
+    "zh-CN": "按提示改用目标库支持的写法，或在迁移方案里设置类型规则、覆盖",
+    "en": "Use what the target supports, or set type rules and overrides in the migration plan"
+  },
+  "lint.fix.target_empty_string": {
+    "zh-CN": "确认应用是否会写入空串；需要时加检查约束（列 <> ''）",
+    "en": "Check whether the application writes empty strings; add a CHECK (col <> '') if needed"
+  },
+  "lint.fix.target_objects": {
+    "zh-CN": "改为直接引用对象，或在目标库用视图、函数代替",
+    "en": "Reference the objects directly, or replace them with views or functions in the target"
   },
   "lint.fix.rename": {
     "zh-CN": "改名以符合规范",
@@ -1139,6 +1199,10 @@
   "lint.report.table_count": {
     "zh-CN": "表数量",
     "en": "Tables"
+  },
+  "lint.report.scope": {
+    "zh-CN": "检查范围",
+    "en": "Scope"
   },
   "lint.report.title": {
     "zh-CN": "数据库设计规范检查报告",

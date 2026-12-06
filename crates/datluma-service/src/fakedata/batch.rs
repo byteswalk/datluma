@@ -120,7 +120,12 @@ pub(crate) fn order(names: &[String], parents: &[Vec<String>]) -> Result<Vec<usi
 
 /// 一张表的引用列分组：同一个外键的列一组；对不上外键的引用列各自一组。
 /// 返回每组（父 schema、父表、父表的列）和各引用列所在的组、位置。
-fn groups(schema: &str, t: &Table, keys: &[Key], columns: &[FakeColumn]) -> (Vec<(String, String, Vec<String>)>, RefSlots) {
+fn groups(
+    schema: &str,
+    t: &Table,
+    keys: &[Key],
+    columns: &[FakeColumn],
+) -> (Vec<(String, String, Vec<String>)>, RefSlots) {
     let mut out: Vec<(String, String, Vec<String>)> = Vec::new();
     let mut slots = RefSlots::new();
     let mut by_key: BTreeMap<usize, usize> = BTreeMap::new();
@@ -170,7 +175,13 @@ impl Service {
     }
 
     /// 读一组父表的键（去掉含 NULL 的行）。
-    async fn read_pool(&self, profile: &crate::profile::Profile, schema: &str, table: &str, cols: &[String]) -> Result<Pool> {
+    async fn read_pool(
+        &self,
+        profile: &crate::profile::Profile,
+        schema: &str,
+        table: &str,
+        cols: &[String],
+    ) -> Result<Pool> {
         let dialect = self.metadata.dialect(profile).await?;
         let list: Vec<String> = cols.iter().map(|c| dialect.quote_ident(c)).collect();
         let not_null: Vec<String> = list.iter().map(|c| format!("{c} IS NOT NULL")).collect();
@@ -185,7 +196,7 @@ impl Service {
             .iter()
             .filter_map(|r| r.iter().take(cols.len()).map(value_text).collect::<Option<Vec<String>>>())
             .collect();
-        Ok(Pool { columns: cols.to_vec(), rows })
+        Ok(Pool { rows })
     }
 
     /// 开始多表生成：检查后返回总任务的 id。
@@ -197,11 +208,15 @@ impl Service {
             return Err(Error::invalid(msg!("fake.bad_rows", max = MAX_ROWS)));
         }
         let profile = self.scoped_profile(&req.profile_id, req.catalog.as_deref())?;
-        let local = self.er_local(&req.profile_id, req.catalog.as_deref(), &req.schema).map(|l| l.keys).unwrap_or_default();
+        let local = self
+            .er_local(&req.profile_id, req.catalog.as_deref(), &req.schema)
+            .map(|l| l.keys)
+            .unwrap_or_default();
         // 每张表：结构、查询取值换成列表、引用分组；先编译一遍检查参数和非空
         let mut items = Vec::new();
         for bt in &req.tables {
-            let (_, t) = self.fake_table(&req.profile_id, req.catalog.as_deref(), &req.schema, &bt.table).await?;
+            let (_, t) =
+                self.fake_table(&req.profile_id, req.catalog.as_deref(), &req.schema, &bt.table).await?;
             let columns = self.resolve_queries(&profile, &bt.columns).await?;
             let keys = keys_of(&t, local.get(&bt.table).map(Vec::as_slice).unwrap_or_default());
             let (groups, slots) = groups(&req.schema, &t, &keys, &columns);
@@ -209,7 +224,8 @@ impl Service {
             items.push((bt.rows, t, columns, groups, slots));
         }
         let names: Vec<String> = items.iter().map(|i| i.1.name.clone()).collect();
-        let parents: Vec<Vec<String>> = items.iter().map(|i| i.3.iter().map(|g| g.1.clone()).collect()).collect();
+        let parents: Vec<Vec<String>> =
+            items.iter().map(|i| i.3.iter().map(|g| g.1.clone()).collect()).collect();
         let order = order(&names, &parents)?;
         let task = self.tasks.create(TaskKind::Fake)?;
         let mut id = String::new();
@@ -229,14 +245,18 @@ impl Service {
                     for (schema, parent, cols) in groups {
                         let pool = service.read_pool(&profile, schema, parent, cols).await?;
                         if pool.rows.is_empty() {
-                            return Err(Error::invalid(msg!("fake.reference_empty", table = &table.name, parent = parent)));
+                            return Err(Error::invalid(msg!(
+                                "fake.reference_empty",
+                                table = &table.name,
+                                parent = parent
+                            )));
                         }
                         pools.push(pool);
                     }
-                    let child = service
-                        .fake_one(&req, table, columns, slots, pools, *rows)
-                        .await
-                        .map_err(|e| Error::invalid(msg!("fake.batch_failed", table = &table.name, error = e)))?;
+                    let child =
+                        service.fake_one(&req, table, columns, slots, pools, *rows).await.map_err(|e| {
+                            Error::invalid(msg!("fake.batch_failed", table = &table.name, error = e))
+                        })?;
                     // 等这张表的导入任务结束；总任务取消时一并取消
                     let mut cancelled = false;
                     let st = loop {
@@ -257,7 +277,11 @@ impl Service {
                         TaskState::Cancelled => return Err(Error::Cancelled),
                         _ => {
                             let error = st.error.map(|e| e.to_string()).unwrap_or_default();
-                            return Err(Error::invalid(msg!("fake.batch_failed", table = &table.name, error = error)));
+                            return Err(Error::invalid(msg!(
+                                "fake.batch_failed",
+                                table = &table.name,
+                                error = error
+                            )));
                         }
                     }
                     written += st.progress.rows_written;
@@ -321,7 +345,11 @@ impl Service {
             schema: req.schema.clone(),
             table: table.name.clone(),
             create: None,
-            mapping: names.into_iter().enumerate().map(|(source, target)| ColumnMapping { source, target }).collect(),
+            mapping: names
+                .into_iter()
+                .enumerate()
+                .map(|(source, target)| ColumnMapping { source, target })
+                .collect(),
             mode: WriteMode::Append,
             transaction: Transaction::Batch,
             batch_size: crate::import::DEFAULT_BATCH,
@@ -397,17 +425,20 @@ mod tests {
         assert_eq!(cols[0].null_ratio, 0);
         assert_eq!(cols[3].generator, Generator::Bool);
         let (g, slots) = groups("s", &t, &keys, &cols);
-        assert_eq!(g, vec![
-            ("s".into(), "ry".into(), names(&["a", "b"])),
-            ("other".into(), "bm".into(), names(&["id"])),
-        ]);
+        assert_eq!(
+            g,
+            vec![
+                ("s".into(), "ry".into(), names(&["a", "b"])),
+                ("other".into(), "bm".into(), names(&["id"])),
+            ]
+        );
         assert_eq!(slots["ry_b"], (0, 1));
         assert_eq!(slots["bm"], (1, 0));
         // 同一外键的两列取父表同一行
         let mut p = plan_with(&t, &cols, Some(&slots)).unwrap();
         let pools = vec![
-            Pool { columns: names(&["a", "b"]), rows: vec![names(&["1", "10"]), names(&["2", "20"])] },
-            Pool { columns: names(&["id"]), rows: vec![names(&["7"])] },
+            Pool { rows: vec![names(&["1", "10"]), names(&["2", "20"])] },
+            Pool { rows: vec![names(&["7"])] },
         ];
         let mut rng = rand::rng();
         let row: Vec<_> = p.iter_mut().map(|c| c.next(0, &mut rng, &pools, &[1, 0]).unwrap()).collect();

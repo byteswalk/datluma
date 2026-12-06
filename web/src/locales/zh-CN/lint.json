@@ -5,7 +5,15 @@
     "title": "规范检查",
     "target": "检查对象",
     "pick": "选择规范",
-    "run": "开始检查"
+    "run": "开始检查",
+    "script_title": "检查 SQL 脚本",
+    "pasted": "粘贴的脚本",
+    "too_large": "脚本超过 5 MB，请拆分后再检查",
+    "no_script": "请先选择文件或粘贴脚本",
+    "dialect": "方言",
+    "pick_file": "选择文件…",
+    "paste": "或在这里粘贴建表脚本",
+    "script_hint": "只解析结构语句（建表、索引、注释、约束、序列、视图、过程、触发器），不连库、不执行；依赖存储信息的条款报无法判断。"
   },
   "task": {
     "running": "检查中（{{read}}/{{total}}）",
@@ -34,7 +42,11 @@
       "checklist": "Excel 自查表"
     },
     "ai_menu": "AI 修复建议",
-    "ai_link": "AI 建议"
+    "ai_link": "AI 建议",
+    "batch_hint": "这是一次多模式检查中的一份，导出报告时合并同批的 {{count}} 份",
+    "script_parse": "脚本解析：共 {{statements}} 条语句，识别 {{recognized}} 条，跳过 {{skipped}} 条（DML、授权等），未识别 {{failed}} 条",
+    "script_failed": "查看未识别的语句（前 {{count}} 条）",
+    "line": "第 {{line}} 行"
   },
   "report": {
     "reviewer": "检查人",
@@ -80,8 +92,9 @@
     "ruleset": "所用规范",
     "empty": "还没有检查记录",
     "compare": "对比",
-    "compare_hint": "勾选两次检查进行对比",
-    "delete_confirm": "删除这条检查记录？"
+    "compare_hint": "勾选两次可对比；勾选几次可合并导出一份报告",
+    "delete_confirm": "删除这条检查记录？",
+    "merge_report": "合并导出报告"
   },
   "diff": {
     "title": "检查对比",
@@ -137,7 +150,8 @@
     "fields": "必备字段",
     "suffixes": "后缀",
     "step": "步长",
-    "bytes_per_char": "每字符字节数"
+    "bytes_per_char": "每字符字节数",
+    "target_db": "目标库"
   },
   "param_choice": {
     "all": "全部",
@@ -156,6 +170,52 @@
     "view": "视图",
     "auto": "自动",
     "upper": "大写",
-    "lower": "小写"
+    "lower": "小写",
+    "dameng": "达梦",
+    "kingbase_oracle": "人大金仓（Oracle 模式）",
+    "kingbase_pg": "人大金仓（PG 模式）",
+    "opengauss": "openGauss",
+    "oceanbase": "OceanBase（MySQL 模式）",
+    "oceanbase_oracle": "OceanBase（Oracle 模式）",
+    "gbase8a": "GBase 8a"
+  },
+  "dialect": {
+    "mysql": "MySQL",
+    "mariadb": "MariaDB",
+    "tidb": "TiDB",
+    "oceanbase": "OceanBase（MySQL 模式）",
+    "gbase8a": "GBase 8a",
+    "postgres": "PostgreSQL",
+    "kingbase": "人大金仓",
+    "opengauss": "openGauss",
+    "highgo": "瀚高",
+    "oracle": "Oracle",
+    "oceanbase_oracle": "OceanBase（Oracle 模式）",
+    "dameng": "达梦",
+    "sqlserver": "SQL Server",
+    "db2": "Db2",
+    "sqlite": "SQLite"
+  },
+  "fix": {
+    "open_dialog": "批量补注释…",
+    "title": "批量补注释",
+    "hint": "勾选要补的表和列，填写注释，生成整改脚本。脚本不会自动执行。",
+    "ai": "AI 推断",
+    "inferring": "推断中 {{done}}/{{total}}",
+    "table": "表",
+    "column": "字段",
+    "table_comment": "（表注释）",
+    "comment": "注释",
+    "cancel": "取消",
+    "generate": "生成脚本",
+    "apply_model": "写回模型",
+    "applied": "已写回 {{count}} 张表",
+    "result": "共 {{count}} 条语句",
+    "missing": "这些对象在当前结构里找不到，已跳过：{{names}}",
+    "back": "返回修改",
+    "copy": "复制",
+    "copied": "已复制",
+    "save": "另存为 .sql",
+    "open": "在查询标签中打开"
   }
 }

@@ -12,7 +12,17 @@ import { desktop } from '../../shared/shell'
 import { useAiDialog, useAiEnabled } from '../ai/store'
 import { useQueryActions } from '../editor/actions'
 import { type QueryTab, useTabs } from '../editor/tabs'
-import { download, effectiveVerdict, groupBySection, reviewable, summarize, verdictTone } from './logic'
+import CommentFixDialog from './CommentFixDialog'
+import {
+  COMMENT_CLAUSES,
+  batchOf,
+  download,
+  effectiveVerdict,
+  groupBySection,
+  reviewable,
+  summarize,
+  verdictTone,
+} from './logic'
 
 const TONE: Record<string, string> = { ok: '#2a7d4f', bad: '#c0392b', warn: '#b8860b', muted: '#999' }
 const REPORT_FORMATS = ['html', 'docx', 'xlsx', 'checklist'] as const
@@ -25,6 +35,8 @@ interface WaiveActions {
   onOpenTable?: (table: string) => void
   /** AI 给出修复建议；未启用 AI 或来源不是库时为 undefined。 */
   onAi?: (clause: string, issue: LintIssue) => void
+  /** 脚本来源时表所在的行。 */
+  lineOf?: (table: string) => number | undefined
 }
 
 /** 在表设计器里打开检查对象中的一张表。 */
@@ -56,9 +68,11 @@ export default function RunView({ tab }: { tab: QueryTab }) {
   const [reviewer, setReviewer] = useState('')
   const [waiving, setWaiving] = useState<{ clause: string; object: string } | null>(null)
   const [waiveReason, setWaiveReason] = useState('')
+  const [fixing, setFixing] = useState(false)
 
   const key = ['lint', 'run', runId]
   const { data: run, isLoading, error } = useQuery({ queryKey: key, queryFn: () => api.lintRun(runId), enabled: !!runId })
+  const runs = useQuery({ queryKey: ['lint', 'runs'], queryFn: () => api.lintRuns(), enabled: !!run?.batch })
 
   const review = useMutation({
     mutationFn: ({ clause, verdict, note }: { clause: string; verdict: LintVerdict; note: string }) =>
@@ -102,13 +116,16 @@ export default function RunView({ tab }: { tab: QueryTab }) {
     ['issues', s.issues],
     ['waived', s.waived],
   ]
+  const hasCommentIssues = run.results.some((r) => COMMENT_CLAUSES.includes(r.clause) && r.issues.length > 0)
+  const batch = batchOf(run, runs.data ?? [])
   const actions: WaiveActions = {
     onWaive: (clause, object) => {
       setWaiveReason('')
       setWaiving({ clause, object })
     },
     onUnwaive: (clause, object) => unwaive.mutate({ clause, object }),
-    onOpenTable: run.source ? (table) => openTable(run, table) : undefined,
+    onOpenTable: run.source && run.source.kind !== 'script' ? (table) => openTable(run, table) : undefined,
+    lineOf: run.script ? (table) => run.script?.lines[table] : undefined,
     onAi:
       ai && run.source?.kind === 'database'
         ? (clause, issue) => {
@@ -151,15 +168,29 @@ export default function RunView({ tab }: { tab: QueryTab }) {
               menu={{
                 items: REPORT_FORMATS.map((f) => ({ key: f, label: t(`lint.run.format.${f}`) })),
                 onClick: ({ key }) => {
-                  download(api.lintReportUrl(runId, key, reviewer || undefined))
+                  const [first, ...more] = batchOf(run, runs.data ?? [])
+                  download(api.lintReportUrl(first, key, reviewer || undefined, more))
                   if (desktop) message.success(t('lint.downloaded'))
                 },
               }}
             >
               <Button size="small">{t('lint.run.report')}</Button>
             </Dropdown>
+            {hasCommentIssues && (
+              <Button size="small" onClick={() => setFixing(true)}>
+                {t('lint.fix.open_dialog')}
+              </Button>
+            )}
           </Space>
         </div>
+
+        {run.batch && batch.length > 1 && (
+          <div className="muted" style={{ fontSize: 12 }}>
+            {t('lint.run.batch_hint', { count: batch.length })}
+          </div>
+        )}
+
+        {run.script && <ScriptParse info={run.script} />}
 
         {run.table_count === 0 && <Alert type="warning" showIcon title={t('lint.run.no_tables')} />}
 
@@ -206,7 +237,41 @@ export default function RunView({ tab }: { tab: QueryTab }) {
           onChange={(e) => setWaiveReason(e.target.value)}
         />
       </Modal>
+      {fixing && <CommentFixDialog run={run} open={fixing} onClose={() => setFixing(false)} />}
     </div>
+  )
+}
+
+/** 脚本来源的解析概况；未识别的语句可展开看前几条。 */
+function ScriptParse({ info }: { info: NonNullable<LintRun['script']> }) {
+  const { t } = useTranslation()
+  const p = info.parse
+  return (
+    <Alert
+      type={p.failed_count ? 'warning' : 'info'}
+      showIcon
+      title={t('lint.run.script_parse', {
+        statements: p.statements,
+        recognized: p.recognized,
+        skipped: p.skipped,
+        failed: p.failed_count,
+      })}
+      description={
+        p.failed.length ? (
+          <details>
+            <summary style={{ cursor: 'pointer' }}>{t('lint.run.script_failed', { count: p.failed.length })}</summary>
+            {p.failed.map((f, i) => (
+              <div key={i} style={{ marginTop: 6, fontSize: 12 }}>
+                <div>
+                  {t('lint.run.line', { line: f.line })} · <span className="muted">{f.error}</span>
+                </div>
+                <code style={{ whiteSpace: 'pre-wrap' }}>{f.text}</code>
+              </div>
+            ))}
+          </details>
+        ) : undefined
+      }
+    />
   )
 }
 
@@ -301,14 +366,24 @@ function Issues({ result, actions }: { result: LintClauseResult; actions: WaiveA
                   title: t('lint.report.object_col'),
                   dataIndex: 'object',
                   width: 260,
-                  render: (v: string, r) =>
-                    r.table && actions.onOpenTable ? (
-                      <a onClick={() => r.table && actions.onOpenTable?.(r.table)}>
+                  render: (v: string, r) => {
+                    const line = r.table ? actions.lineOf?.(r.table) : undefined
+                    const name =
+                      r.table && actions.onOpenTable ? (
+                        <a onClick={() => r.table && actions.onOpenTable?.(r.table)}>
+                          <code>{v}</code>
+                        </a>
+                      ) : (
                         <code>{v}</code>
-                      </a>
+                      )
+                    return line ? (
+                      <span>
+                        {name} <span className="muted" style={{ fontSize: 12 }}>{t('lint.run.line', { line })}</span>
+                      </span>
                     ) : (
-                      <code>{v}</code>
-                    ),
+                      name
+                    )
+                  },
                 },
                 { title: t('lint.report.message'), dataIndex: 'message' },
                 {

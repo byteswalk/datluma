@@ -97,7 +97,8 @@
       "compare": "Compare Schemas…",
       "lint": "Design lint",
       "lintRuns": "Lint history",
-      "importConnections": "Import connections…"
+      "importConnections": "Import connections…",
+      "lintScript": "Check SQL script…"
     },
     "view": {
       "title": "View",

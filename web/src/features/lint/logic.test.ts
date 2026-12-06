@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
 import type { LintClauseResult, LintRun } from '../../shared/api'
-import { diffRuns, effectiveVerdict, groupBySection, inOrder, reviewable, summarize, verdictTone } from './logic'
+import {
+  batchOf,
+  commentItems,
+  diffRuns,
+  effectiveVerdict,
+  groupBySection,
+  inOrder,
+  reviewable,
+  summarize,
+  verdictTone,
+} from './logic'
 
 function result(clause: string, verdict: LintClauseResult['verdict'], issues = 0): LintClauseResult {
   return {
@@ -129,5 +139,35 @@ describe('groupBySection', () => {
     const groups = groupBySection(run)
     expect(groups.map((g) => g.section)).toEqual(['naming', 'column'])
     expect(groups[0].rows[0].meta?.text).toBe('name')
+  })
+})
+
+describe('commentItems', () => {
+  it('取表和列，去重，跳过别的条款', () => {
+    const issue = (object: string, table: string) => ({ object, table, message: '' })
+    const run = {
+      results: [
+        { clause: 'table.comment', verdict: 'fail', issues: [issue('T1', 'T1')] },
+        { clause: 'column.comment', verdict: 'fail', issues: [issue('T1.C1', 'T1'), issue('T1.C1', 'T1'), issue('T2.A.B', 'T2')] },
+        { clause: 'naming.reserved', verdict: 'fail', issues: [issue('T3', 'T3')] },
+      ],
+    } as unknown as LintRun
+    expect(commentItems(run).map((i) => [i.table, i.column])).toEqual([
+      ['T1', null],
+      ['T1', 'C1'],
+      ['T2', 'A.B'],
+    ])
+  })
+})
+
+describe('batchOf', () => {
+  it('同批次按时间排，非批次只有自己', () => {
+    const runs = [
+      { id: 'b', created_at: 2, target: '', ruleset_name: '', batch: 'x' },
+      { id: 'a', created_at: 1, target: '', ruleset_name: '', batch: 'x' },
+      { id: 'c', created_at: 3, target: '', ruleset_name: '' },
+    ]
+    expect(batchOf({ id: 'b', batch: 'x' } as LintRun, runs)).toEqual(['a', 'b'])
+    expect(batchOf({ id: 'c' } as LintRun, runs)).toEqual(['c'])
   })
 })

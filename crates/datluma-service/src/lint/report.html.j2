@@ -24,18 +24,39 @@
   .unknown, .manual { color: #a70; }
   .not_applicable { color: #999; }
   .sug { color: #555; }
+  h1.part { margin-top: 3rem; border-top: 2px solid #333; padding-top: 1rem; }
   .obj { font-family: ui-monospace, Consolas, monospace; }
 </style>
 </head>
 <body>
 <h1>{{ lb.title }}</h1>
 <div class="meta">
-  <div>{{ lb.object }}：{{ target }}</div>
+  <div>{{ lb.scope if multi else lb.object }}：{{ target }}</div>
   <div>{{ lb.ruleset }}：{{ ruleset_name }}</div>
   <div>{{ lb.generated }}：{{ generated }}</div>
-  {% if table_count is not none %}<div>{{ lb.table_count }}：{{ table_count }}</div>{% endif %}
   {% if reviewer %}<div>{{ lb.reviewer }}：{{ reviewer }}</div>{% endif %}
 </div>
+
+{% if multi %}
+<h2>{{ lb.summary }}</h2>
+<table>
+  <thead><tr><th>{{ lb.object }}</th><th>{{ lb.table_count }}</th><th>{{ lb.pass_rate }}</th><th>{{ lb.fail }}</th><th>{{ lb.issues }}</th></tr></thead>
+  <tbody>
+  {% for p in parts %}
+    <tr><td>{{ p.target }}</td><td>{{ p.table_count if p.table_count is not none else "" }}</td><td>{{ p.pass_rate if p.pass_rate else "-" }}</td><td>{{ p.summary.fail }}</td><td>{{ p.summary.issues }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% for p in parts %}
+{% set summary = p.summary %}{% set rows = p.rows %}{% set has_issues = p.has_issues %}{% set has_manual = p.has_manual %}{% set has_waived = p.has_waived %}
+{% if multi %}
+<h1 class="part">{{ p.target }}</h1>
+{% if p.table_count is not none %}<div class="meta">{{ lb.table_count }}：{{ p.table_count }}</div>{% endif %}
+{% elif p.table_count is not none %}
+<div class="meta">{{ lb.table_count }}：{{ p.table_count }}</div>
+{% endif %}
 
 {% if summary.pass_rate is not none %}
 <div class="rate">{{ lb.pass_rate }}：{{ summary.pass_rate }}%</div>
@@ -119,5 +140,6 @@
   </tbody>
 </table>
 {% endif %}
+{% endfor %}
 </body>
 </html>

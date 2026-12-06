@@ -30,6 +30,7 @@ csv.workspace = true
 fake.workspace = true
 rand.workspace = true
 rand_regex.workspace = true
+regex.workspace = true
 datluma-ai.workspace = true
 datluma-core.workspace = true
 datluma-dialect.workspace = true

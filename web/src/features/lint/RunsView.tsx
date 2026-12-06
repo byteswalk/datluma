@@ -1,14 +1,17 @@
-// 检查记录：列出历史检查，打开、删除，选两次做对比。
+// 检查记录：列出历史检查，打开、删除，选两次做对比，勾选几次合并导出一份报告。
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { App, Button, Empty, Space, Spin, Table } from 'antd'
+import { App, Button, Dropdown, Empty, Space, Spin, Table } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useApi } from '../../app/context'
 import type { LintRunSummary } from '../../shared/api'
 import { useTabs } from '../editor/tabs'
-import { formatTime, inOrder } from './logic'
+import { desktop } from '../../shared/shell'
+import { download, formatTime, inOrder } from './logic'
+
+const REPORT_FORMATS = ['html', 'docx', 'xlsx', 'checklist'] as const
 
 export default function RunsView() {
   const api = useApi()
@@ -43,6 +46,22 @@ export default function RunsView() {
         <Button size="small" disabled={selected.length !== 2} onClick={compare}>
           {t('lint.runs.compare')}
         </Button>
+        <Dropdown
+          trigger={['click']}
+          disabled={selected.length < 2}
+          menu={{
+            items: REPORT_FORMATS.map((f) => ({ key: f, label: t(`lint.run.format.${f}`) })),
+            onClick: ({ key }) => {
+              const [first, ...more] = inOrder(runs, selected).map((r) => r.id)
+              download(api.lintReportUrl(first, key, undefined, more))
+              if (desktop) message.success(t('lint.downloaded'))
+            },
+          }}
+        >
+          <Button size="small" disabled={selected.length < 2}>
+            {t('lint.runs.merge_report')}
+          </Button>
+        </Dropdown>
         <span style={{ color: '#888', fontSize: 12 }}>{t('lint.runs.compare_hint')}</span>
       </Space>
       <Table<LintRunSummary>
@@ -54,7 +73,6 @@ export default function RunsView() {
           selectedRowKeys: selected,
           onChange: (keys) => setSelected(keys as string[]),
           hideSelectAll: true,
-          getCheckboxProps: (r) => ({ disabled: selected.length >= 2 && !selected.includes(r.id) }),
         }}
         columns={[
           { title: t('lint.runs.time'), width: 170, render: (_, r) => formatTime(r.created_at) },

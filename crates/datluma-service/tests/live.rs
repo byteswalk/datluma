@@ -593,7 +593,7 @@ async fn generic_jdbc_db2_metadata() {
     .unwrap();
     let ruleset = s.create_lint_ruleset(set).unwrap();
     let source = datluma_service::LintSource::Database { profile: live.profile_id.clone(), catalog: None, schema };
-    let st = wait_task(s, &s.start_lint(datluma_service::LintRequest { ruleset, source }).await.unwrap()).await;
+    let st = wait_task(s, &s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap()).await;
     let run = s.lint_run(st.lint_run.as_deref().expect("没有检查记录")).unwrap();
     for t in ["GJ_ORD", "GJ_CUST"] {
         live.run(id, &format!("DROP TABLE {t}")).await;
@@ -909,7 +909,7 @@ async fn db2_lint() {
         catalog: None,
         schema: live.schema.clone(),
     };
-    let task = s.start_lint(datluma_service::LintRequest { ruleset, source }).await.unwrap();
+    let task = s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap();
     let st = wait_task(s, &task).await;
     let run = s.lint_run(st.lint_run.as_deref().expect("没有检查记录")).unwrap();
     for t in ["\"m11_lower\"", "M11_UPPER"] {
@@ -1026,7 +1026,7 @@ async fn h2_lint() {
         catalog: None,
         schema: live.schema.clone(),
     };
-    let task = s.start_lint(datluma_service::LintRequest { ruleset, source }).await.unwrap();
+    let task = s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap();
     let st = wait_task(s, &task).await;
     let run = s.lint_run(st.lint_run.as_deref().expect("没有检查记录")).unwrap();
     for t in ["\"m11_lower\"", "M11_UPPER"] {
@@ -3334,7 +3334,7 @@ async fn mysql_lint_reads_storage_facts() {
         catalog: None,
         schema: live.schema.clone(),
     };
-    let task = s.start_lint(datluma_service::LintRequest { ruleset, source }).await.unwrap();
+    let task = s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap();
     let st = wait_task(s, &task).await;
     let run = s.lint_run(st.lint_run.as_deref().expect("没有检查记录")).unwrap();
     for t in [&bad, &auto] {
@@ -3706,7 +3706,7 @@ async fn gbase8a_lint() {
         catalog: None,
         schema: live.schema.clone(),
     };
-    let task = s.start_lint(datluma_service::LintRequest { ruleset, source }).await.unwrap();
+    let task = s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap();
     let st = wait_task(s, &task).await;
     assert_eq!(st.state, TaskState::Done, "{st:?}");
     let run = s.lint_run(st.lint_run.as_deref().expect("没有检查记录")).unwrap();
@@ -4106,7 +4106,7 @@ mod sqlite {
             catalog: None,
             schema: "main".into(),
         };
-        let task = s.start_lint(datluma_service::LintRequest { ruleset, source }).await.unwrap();
+        let task = s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap();
         let st = wait_task(s, &task).await;
         let run = s.lint_run(st.lint_run.as_deref().expect("没有检查记录")).unwrap();
         let result = |rule: &str| run.results.iter().find(|r| r.clause == rule).unwrap();
@@ -4389,4 +4389,220 @@ async fn goldendb_distribution() {
     drop_all().await;
     s.sessions.close(id, false).await.unwrap();
     s.delete_profile(&live.profile_id).await.unwrap();
+}
+
+/// 规范检查做深 T1、T3：同一份 DDL 在库里执行后按连接检查，再按脚本检查，两边各条款对这几张表报的问题一致
+/// （脚本报无法判断的存储类条款除外）；再按缺字段注释的问题生成整改脚本，执行后重新检查，问题消失。
+async fn lint_script_flow(env: &str, ddl: &[&str]) {
+    let Some(live) = setup(env).await else { return };
+    let live = &live;
+    let s = &live.service;
+    let id = s.open_session(&live.profile_id).await.unwrap().id;
+    let drop_all = || async {
+        for t in ["ls_emp", "ls_log", "ls_dept"] {
+            live.submit(id, ExecRequest::new(format!("DROP TABLE {t}"))).await;
+        }
+    };
+    drop_all().await;
+    for stmt in ddl {
+        live.run(id, stmt).await;
+    }
+    let ruleset = "strict-oltp".to_string();
+    let db_source = datluma_service::LintSource::Database {
+        profile: live.profile_id.clone(),
+        catalog: live.catalog(),
+        schema: live.schema.clone(),
+    };
+    let lint = |source: datluma_service::LintSource| {
+        let ruleset = ruleset.clone();
+        async move {
+            let task = s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap();
+            let st = wait_task(s, &task).await;
+            assert_eq!(st.state, TaskState::Done, "{st:?}");
+            s.lint_run(st.lint_run.as_deref().unwrap()).unwrap()
+        }
+    };
+    let db = lint(db_source.clone()).await;
+    let text = ddl.iter().map(|d| format!("{d};")).collect::<Vec<_>>().join("\n");
+    let script = lint(datluma_service::LintSource::Script { dialect: live.variant, name: "t.sql".into(), text }).await;
+    let info = script.script.as_ref().unwrap();
+    assert_eq!(info.parse.failed_count, 0, "{env}: {:?}", info.parse.failed);
+
+    let ours = |o: &str| o.to_ascii_lowercase().starts_with("ls_");
+    let issues = |run: &datluma_service::LintRun, clause: &str| -> BTreeSet<String> {
+        run.results
+            .iter()
+            .find(|r| r.clause == clause)
+            .map(|r| r.issues.iter().map(|i| i.object.to_ascii_lowercase()).filter(|o| ours(o)).collect())
+            .unwrap_or_default()
+    };
+    let mut diffs = Vec::new();
+    for r in &script.results {
+        use datluma_lint::Verdict;
+        let d = db.results.iter().find(|x| x.clause == r.clause).unwrap();
+        if matches!(r.verdict, Verdict::Unknown | Verdict::Manual | Verdict::NotApplicable)
+            || matches!(d.verdict, Verdict::Unknown | Verdict::Manual | Verdict::NotApplicable)
+        {
+            continue;
+        }
+        let (a, b) = (issues(&db, &r.clause), issues(&script, &r.clause));
+        if a != b {
+            diffs.push(format!("{}: db={a:?} script={b:?}", r.clause));
+        }
+    }
+
+    // 整改脚本：给缺注释的列补注释
+    let missing: Vec<datluma_service::CommentFix> = db
+        .results
+        .iter()
+        .filter(|r| r.clause == "column.comment")
+        .flat_map(|r| &r.issues)
+        .filter(|i| ours(&i.object))
+        .filter_map(|i| i.object.split_once('.'))
+        .map(|(t, c)| datluma_service::CommentFix { table: t.into(), column: Some(c.into()), comment: "整改注释".into() })
+        .collect();
+    assert!(!missing.is_empty(), "{env}: 没有缺注释的列");
+    let fix = s
+        .lint_comment_script(&db.id, datluma_service::CommentFixRequest { items: missing.clone(), apply_model: false })
+        .await
+        .unwrap();
+    assert_eq!(fix.missing, Vec::<String>::new(), "{env}");
+    let family = Dialect::new(live.variant).family();
+    for stmt in datluma_dialect::split_statements(&fix.script, family) {
+        live.run(id, &stmt.text).await;
+    }
+    let after = lint(db_source).await;
+    let left = issues(&after, "column.comment");
+    drop_all().await;
+    for f in &missing {
+        let key = format!("{}.{}", f.table, f.column.as_deref().unwrap()).to_ascii_lowercase();
+        assert!(!left.contains(&key), "{env}: {key} 补注释后仍报：{}", fix.script);
+    }
+    assert!(diffs.is_empty(), "{env}: 连接与脚本的结论不一致：\n{}", diffs.join("\n"));
+}
+
+#[tokio::test]
+async fn pg_lint_script() {
+    lint_script_flow(
+        "DATLUMA_TEST_PG_URL",
+        &[
+            "CREATE TABLE ls_dept (id INT NOT NULL, name VARCHAR(50) NOT NULL, CONSTRAINT pk_ls_dept PRIMARY KEY (id))",
+            "COMMENT ON TABLE ls_dept IS '部门'",
+            "COMMENT ON COLUMN ls_dept.name IS '部门名称'",
+            "CREATE TABLE ls_emp (id INT NOT NULL, dept_id INT, emp_name VARCHAR(20), salary NUMERIC(10,2), \
+             created DATE, CONSTRAINT pk_ls_emp PRIMARY KEY (id), \
+             CONSTRAINT fk_ls_emp_dept FOREIGN KEY (dept_id) REFERENCES ls_dept (id))",
+            "CREATE INDEX idx_ls_emp_dept ON ls_emp (dept_id)",
+            "COMMENT ON COLUMN ls_emp.emp_name IS '姓名'",
+            "CREATE TABLE ls_log (msg VARCHAR(200))",
+        ],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn mysql_lint_script() {
+    lint_script_flow(
+        "DATLUMA_TEST_MYSQL_URL",
+        &[
+            "CREATE TABLE ls_dept (id INT NOT NULL, name VARCHAR(50) NOT NULL COMMENT '部门名称', CONSTRAINT pk_ls_dept PRIMARY KEY (id)) COMMENT='部门'",
+            "CREATE TABLE ls_emp (id INT NOT NULL AUTO_INCREMENT, dept_id INT, emp_name VARCHAR(20) COMMENT '姓名', \
+             salary DECIMAL(10,2), created DATE, PRIMARY KEY (id), KEY idx_ls_emp_dept (dept_id), \
+             CONSTRAINT fk_ls_emp_dept FOREIGN KEY (dept_id) REFERENCES ls_dept (id)) ENGINE=InnoDB",
+            "CREATE TABLE ls_log (msg VARCHAR(200))",
+        ],
+    )
+    .await;
+}
+
+const ORACLE_LINT_DDL: &[&str] = &[
+    "CREATE TABLE ls_dept (id NUMBER(10) NOT NULL, name VARCHAR2(50) NOT NULL, CONSTRAINT pk_ls_dept PRIMARY KEY (id))",
+    "COMMENT ON TABLE ls_dept IS '部门'",
+    "COMMENT ON COLUMN ls_dept.name IS '部门名称'",
+    "CREATE TABLE ls_emp (id NUMBER(10) NOT NULL, dept_id NUMBER(10), emp_name VARCHAR2(20), salary NUMBER(10,2), \
+     created DATE, CONSTRAINT pk_ls_emp PRIMARY KEY (id), \
+     CONSTRAINT fk_ls_emp_dept FOREIGN KEY (dept_id) REFERENCES ls_dept (id))",
+    "CREATE INDEX idx_ls_emp_dept ON ls_emp (dept_id)",
+    "COMMENT ON COLUMN ls_emp.emp_name IS '姓名'",
+    "CREATE TABLE ls_log (msg VARCHAR2(200))",
+];
+
+#[tokio::test]
+async fn oracle_lint_script() {
+    lint_script_flow("DATLUMA_TEST_ORACLE_URL", ORACLE_LINT_DDL).await;
+}
+
+#[tokio::test]
+async fn dameng_lint_script() {
+    lint_script_flow("DATLUMA_TEST_DM_URL", ORACLE_LINT_DDL).await;
+}
+
+#[tokio::test]
+async fn kingbase_lint_script() {
+    lint_script_flow(
+        "DATLUMA_TEST_KINGBASE_URL",
+        &[
+            "CREATE TABLE ls_dept (id INT NOT NULL, name VARCHAR(50) NOT NULL, CONSTRAINT pk_ls_dept PRIMARY KEY (id))",
+            "COMMENT ON TABLE ls_dept IS '部门'",
+            "COMMENT ON COLUMN ls_dept.name IS '部门名称'",
+            "CREATE TABLE ls_emp (id INT NOT NULL, dept_id INT, emp_name VARCHAR(20), salary NUMERIC(10,2), \
+             created DATE, CONSTRAINT pk_ls_emp PRIMARY KEY (id), \
+             CONSTRAINT fk_ls_emp_dept FOREIGN KEY (dept_id) REFERENCES ls_dept (id))",
+            "CREATE INDEX idx_ls_emp_dept ON ls_emp (dept_id)",
+            "COMMENT ON COLUMN ls_emp.emp_name IS '姓名'",
+            "CREATE TABLE ls_log (msg VARCHAR(200))",
+        ],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn sqlserver_lint_script() {
+    lint_script_flow(
+        "DATLUMA_TEST_SQLSERVER_URL",
+        &[
+            "CREATE TABLE ls_dept (id INT NOT NULL, name NVARCHAR(50) NOT NULL, CONSTRAINT pk_ls_dept PRIMARY KEY (id))",
+            "CREATE TABLE ls_emp (id INT IDENTITY(1,1) NOT NULL, dept_id INT, emp_name NVARCHAR(20), \
+             salary DECIMAL(10,2), created DATE, CONSTRAINT pk_ls_emp PRIMARY KEY (id), \
+             CONSTRAINT fk_ls_emp_dept FOREIGN KEY (dept_id) REFERENCES ls_dept (id))",
+            "CREATE INDEX idx_ls_emp_dept ON ls_emp (dept_id)",
+            "CREATE TABLE ls_log (msg NVARCHAR(200))",
+        ],
+    )
+    .await;
+}
+
+/// 规范检查做深 T4：一次检查两个模式，两条记录同一批次；合并报告里两个模式都在。
+#[tokio::test]
+async fn pg_lint_multi_schema() {
+    let Some(live) = setup("DATLUMA_TEST_PG_URL").await else { return };
+    let s = &live.service;
+    let id = s.open_session(&live.profile_id).await.unwrap().id;
+    live.submit(id, ExecRequest::new("DROP SCHEMA IF EXISTS ls_b CASCADE")).await;
+    live.run(id, "CREATE SCHEMA ls_b").await;
+    live.run(id, "CREATE TABLE ls_b.t1 (id INT PRIMARY KEY)").await;
+    let source = datluma_service::LintSource::Database {
+        profile: live.profile_id.clone(),
+        catalog: None,
+        schema: live.schema.clone(),
+    };
+    let req = datluma_service::LintRequest {
+        ruleset: "general".into(),
+        source,
+        schemas: vec![live.schema.clone(), "ls_b".into()],
+    };
+    let st = wait_task(s, &s.start_lint(req).await.unwrap()).await;
+    assert_eq!(st.state, TaskState::Done, "{st:?}");
+    let first = s.lint_run(st.lint_run.as_deref().unwrap()).unwrap();
+    let batch = first.batch.clone().expect("没有批次");
+    let ids: Vec<String> =
+        s.lint_runs().unwrap().into_iter().filter(|r| r.batch.as_deref() == Some(&batch)).map(|r| r.id).collect();
+    assert_eq!(ids.len(), 2);
+    let (html, _) = s.lint_report(&ids, None, datluma_service::ReportFormat::Html).unwrap();
+    let html = String::from_utf8(html).unwrap();
+    live.run(id, "DROP SCHEMA ls_b CASCADE").await;
+    assert!(html.contains("ls_b") && html.contains(&live.schema), "合并报告缺模式");
+    for f in [datluma_service::ReportFormat::Docx, datluma_service::ReportFormat::Xlsx, datluma_service::ReportFormat::Checklist] {
+        assert!(s.lint_report(&ids, None, f).unwrap().0.len() > 1000);
+    }
 }

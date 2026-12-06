@@ -1186,6 +1186,10 @@ export interface LintRun {
   model_path?: string | null
   /** 检查到的表数；早期记录没有。 */
   table_count?: number | null
+  /** 一次检查多个模式时的批次编号。 */
+  batch?: string | null
+  /** 脚本来源的解析概况和各表所在行。 */
+  script?: LintScriptInfo | null
   clauses: LintClauseMeta[]
   results: LintClauseResult[]
 }
@@ -1203,16 +1207,46 @@ export interface LintRunSummary {
   created_at: number
   target: string
   ruleset_name: string
+  batch?: string | null
 }
 
-/** 检查对象：模型或连接的一个 schema。 */
+/** 检查对象：模型或连接的一个 schema，或一段 DDL 脚本。 */
 export type LintSource =
   | { kind: 'model'; model: string; schema: string }
   | { kind: 'database'; profile: string; catalog?: string | null; schema: string }
+  | { kind: 'script'; dialect: string; name: string; text: string }
 
 export interface LintRequest {
   ruleset: string
   source: LintSource
+  /** 连接来源时一次检查多个模式。 */
+  schemas?: string[]
+}
+
+export interface LintScriptFailure {
+  line: number
+  text: string
+  error: string
+}
+
+export interface LintScriptInfo {
+  parse: { statements: number; recognized: number; skipped: number; failed_count: number; failed: LintScriptFailure[] }
+  /** 表名 → 建表语句所在行。 */
+  lines: Record<string, number>
+}
+
+/** 批量补注释的一条：`column` 为空时是表注释。 */
+export interface LintCommentFix {
+  table: string
+  column?: string | null
+  comment: string
+}
+
+export interface LintCommentScript {
+  script: string
+  statements: number
+  applied: number
+  missing: string[]
 }
 
 /** 表设计器（M3）：与后端结构模型一致的完整表结构。 */
@@ -2111,8 +2145,13 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
         `/lint/runs/${encodeURIComponent(run)}/clauses/${encodeURIComponent(clause)}/waivers${q({ object })}`,
       ),
     /** 报告下载地址。 */
-    lintReportUrl: (run: string, format: string, reviewer?: string) =>
-      `/api/lint/runs/${encodeURIComponent(run)}/report${q({ format, reviewer, token })}`,
+    lintReportUrl: (run: string, format: string, reviewer?: string, more?: string[]) =>
+      `/api/lint/runs/${encodeURIComponent(run)}/report${q({ format, reviewer, runs: more?.length ? more.join(',') : undefined, token })}`,
+    lintCommentScript: (run: string, items: LintCommentFix[], applyModel = false) =>
+      request<LintCommentScript>('POST', `/lint/runs/${encodeURIComponent(run)}/comment-script`, {
+        items,
+        apply_model: applyModel,
+      }),
     // AI 辅助
     aiConfig: () => request<AiConfigView>('GET', '/ai/config'),
     setAiConfig: (config: AiProviderConfig) => request<AiConfigView>('PUT', '/ai/config', config),

@@ -1226,3 +1226,89 @@ async fn generic_jdbc_db2_to_pg() {
         run(&s, src, &[format!("DROP TABLE IF EXISTS {n}")], true).await;
     }
 }
+
+/// 规范检查做深 T2：源库按“国产化适配”检查（目标库为参数），报了不支持类型的表被标出来；
+/// 判定没有问题的表真的迁过去，迁移不因类型、名字失败——用迁移结果反查规则的漏报。
+async fn domestic_lint_flow(src_env: &str, tgt_env: &str, target_db: &str, ok_ddl: &str, bad_ddl: &str) {
+    let Some((s, ends, _dir)) = setup([src_env, tgt_env]).await else { return };
+    let (src, tgt) = (&ends[0], &ends[1]);
+    let route = format!("{src_env} → {tgt_env}");
+    let fold = |n: &str| if src.upper() { n.to_uppercase() } else { n.to_string() };
+    let (ok, bad) = (fold("dl_ok"), fold("dl_bad"));
+    let tgt_ok = if tgt.upper() { "DL_OK".to_string() } else { "dl_ok".to_string() };
+    run(&s, src, &[format!("DROP TABLE {ok}"), format!("DROP TABLE {bad}")], true).await;
+    run(&s, tgt, &[format!("DROP TABLE {tgt_ok}")], true).await;
+    run(&s, src, &[ok_ddl.to_string(), bad_ddl.to_string()], false).await;
+
+    let clauses: Vec<serde_json::Value> = ["target.reserved", "target.case_fold", "target.migrate", "target.objects"]
+        .iter()
+        .map(|r| {
+            serde_json::json!({
+                "id": r, "section": "column", "text": r, "enabled": true, "severity": "error",
+                "rules": [{ "id": r, "params": { "target_db": target_db } }]
+            })
+        })
+        .collect();
+    let set: datluma_lint::Ruleset =
+        serde_json::from_value(serde_json::json!({ "id": "", "name": "domestic", "clauses": clauses })).unwrap();
+    let ruleset = s.create_lint_ruleset(set).unwrap();
+    let source = datluma_service::LintSource::Database {
+        profile: src.profile.clone(),
+        catalog: src.catalog.clone(),
+        schema: src.schema.clone(),
+    };
+    let st = wait(&s, &s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap()).await;
+    assert_eq!(st.state, TaskState::Done, "{route}：{st:?}");
+    let lint = s.lint_run(st.lint_run.as_deref().unwrap()).unwrap();
+    let flagged = |t: &str| {
+        lint.results.iter().flat_map(|r| &r.issues).any(|i| i.table.as_deref() == Some(t) || i.object.starts_with(&format!("{t}.")))
+    };
+    let all: Vec<String> = lint.results.iter().flat_map(|r| r.issues.iter().map(|i| format!("{}: {}", r.clause, i.object))).collect();
+    assert!(flagged(&bad), "{route}：{bad} 应报出：{all:?}");
+    assert!(!flagged(&ok), "{route}：{ok} 不应报：{all:?}");
+
+    let data = DataOptions { batch_size: 300, parallel: 1, on_error: OnError::Stop, sample: 100 };
+    let id = s.start_migration(plan(src, tgt, std::slice::from_ref(&ok), None, data)).await.unwrap();
+    let st = wait(&s, &id).await;
+    let failures: Vec<String> = st.failures.iter().map(|f| format!("{}\n  {}", f.text, f.error)).collect();
+    run(&s, tgt, &[format!("DROP TABLE {tgt_ok}")], true).await;
+    run(&s, src, &[format!("DROP TABLE {ok}"), format!("DROP TABLE {bad}")], true).await;
+    assert_eq!(st.state, TaskState::Done, "{route}：{st:?}");
+    assert!(failures.is_empty(), "{route} 失败的语句：\n{}", failures.join("\n"));
+}
+
+#[tokio::test]
+async fn domestic_lint_oracle_to_dameng() {
+    domestic_lint_flow(
+        "DATLUMA_TEST_ORACLE_URL",
+        "DATLUMA_TEST_DM_URL",
+        "dameng",
+        "CREATE TABLE DL_OK (ID NUMBER(10) PRIMARY KEY, NAME VARCHAR2(50 CHAR), AMT NUMBER(12,2), CREATED DATE, NOTE CLOB)",
+        "CREATE TABLE DL_BAD (ID NUMBER(10) PRIMARY KEY, F BFILE)",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn domestic_lint_mysql_to_kingbase() {
+    domestic_lint_flow(
+        "DATLUMA_TEST_MYSQL_URL",
+        "DATLUMA_TEST_KINGBASE_URL",
+        "kingbase_oracle",
+        "CREATE TABLE dl_ok (id INT PRIMARY KEY, name VARCHAR(50), amt DECIMAL(12,2), created DATETIME, note TEXT)",
+        "CREATE TABLE dl_bad (id INT PRIMARY KEY, g GEOMETRY)",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn domestic_lint_sqlserver_to_dameng() {
+    domestic_lint_flow(
+        "DATLUMA_TEST_SQLSERVER_URL",
+        "DATLUMA_TEST_DM_URL",
+        "dameng",
+        "CREATE TABLE dl_ok (id INT PRIMARY KEY, name NVARCHAR(50), amt DECIMAL(12,2), created DATETIME2(3), note NVARCHAR(MAX))",
+        "CREATE TABLE dl_bad (id INT PRIMARY KEY, v SQL_VARIANT)",
+    )
+    .await;
+}

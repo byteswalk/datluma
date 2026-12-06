@@ -6,6 +6,7 @@ mod index;
 mod naming;
 mod object;
 mod table;
+mod target;
 
 use datluma_core::schema::{Column, Index, Table};
 use datluma_core::{Error, Msg, Result};
@@ -137,7 +138,7 @@ impl Params<'_> {
 }
 
 fn all() -> impl Iterator<Item = &'static RuleDef> {
-    [naming::RULES, table::RULES, column::RULES, index::RULES, object::RULES, consistency::RULES]
+    [naming::RULES, table::RULES, column::RULES, index::RULES, object::RULES, consistency::RULES, target::RULES]
         .into_iter()
         .flatten()
 }

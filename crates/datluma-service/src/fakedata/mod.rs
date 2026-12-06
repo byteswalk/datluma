@@ -190,13 +190,15 @@ enum Compiled {
     Plain(Generator),
     Regex(Box<rand_regex::Regex>),
     /// 取第 `group` 个取值池中本行选中那一行的第 `pos` 列。
-    Reference { group: usize, pos: usize },
+    Reference {
+        group: usize,
+        pos: usize,
+    },
 }
 
 /// 一个外键的取值池：父表的若干列，每行一组键值。
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Pool {
-    pub columns: Vec<String>,
     pub rows: Vec<Vec<String>>,
 }
 
@@ -255,7 +257,11 @@ fn max_chars(col: &Column) -> Option<usize> {
 /// 截到列长。达梦、Oracle、Db2 等默认按字节计长，所以按 UTF-8 字节数截（按字符计长的库里中文值会短一些）。
 fn truncate(s: String, max: Option<usize>) -> String {
     let Some(max) = max else {
-        return if s.chars().count() <= VALUE_MAX_CHARS { s } else { s.chars().take(VALUE_MAX_CHARS).collect() };
+        return if s.chars().count() <= VALUE_MAX_CHARS {
+            s
+        } else {
+            s.chars().take(VALUE_MAX_CHARS).collect()
+        };
     };
     let max = max.min(VALUE_MAX_CHARS);
     if s.len() <= max {
@@ -368,10 +374,13 @@ fn generate(c: &Compiled, col: &Column, i: u64, rng: &mut impl rand::Rng) -> Opt
         Generator::CharDate { from, to, format } => {
             let pattern = CHAR_DATE_FORMATS.iter().find(|(f, _)| f == format).map_or("%Y%m%d", |(_, p)| p);
             let secs = (*to - *from).num_seconds() + 86_399;
-            let at = from.and_hms_opt(0, 0, 0).expect("合法时间") + Duration::seconds(rng.random_range(0..=secs));
+            let at =
+                from.and_hms_opt(0, 0, 0).expect("合法时间") + Duration::seconds(rng.random_range(0..=secs));
             at.format(pattern).to_string()
         }
-        Generator::Regex { .. } | Generator::Query { .. } | Generator::Reference { .. } => unreachable!("已编译"),
+        Generator::Regex { .. } | Generator::Query { .. } | Generator::Reference { .. } => {
+            unreachable!("已编译")
+        }
     };
     Some(truncate(s, max_chars(col)))
 }
@@ -474,7 +483,10 @@ fn is_text(c: &Column) -> bool {
 fn is_number(c: &Column) -> bool {
     matches!(
         c.data_type.logical,
-        LogicalType::Int { .. } | LogicalType::UInt { .. } | LogicalType::Decimal { .. } | LogicalType::Float { .. }
+        LogicalType::Int { .. }
+            | LogicalType::UInt { .. }
+            | LogicalType::Decimal { .. }
+            | LogicalType::Float { .. }
     )
 }
 
@@ -527,8 +539,11 @@ fn check_values(expr: &str, column: &str) -> Option<Generator> {
             return None;
         }
         let list = e[at + 4..].trim().strip_prefix('(')?.strip_suffix(')')?;
-        let values: Vec<String> =
-            list.split(',').map(|v| v.trim().trim_matches('\'').to_string()).filter(|v| !v.is_empty()).collect();
+        let values: Vec<String> = list
+            .split(',')
+            .map(|v| v.trim().trim_matches('\'').to_string())
+            .filter(|v| !v.is_empty())
+            .collect();
         return (!values.is_empty()).then_some(Generator::Pick { values });
     }
     let at = upper.find(" BETWEEN ")?;
@@ -552,7 +567,13 @@ struct Planned<'a> {
 impl Planned<'_> {
     /// 第 `i` 行的值；唯一的文本列重抽仍重复时在值后加 `_行号`，其他类型或超出列长时报错。
     /// `chosen` 是本行在各取值池中选中的行。
-    fn next(&mut self, i: u64, rng: &mut impl rand::Rng, pools: &[Pool], chosen: &[usize]) -> Result<Option<String>> {
+    fn next(
+        &mut self,
+        i: u64,
+        rng: &mut impl rand::Rng,
+        pools: &[Pool],
+        chosen: &[usize],
+    ) -> Result<Option<String>> {
         if self.nulls > 0.0 && rng.random_bool(self.nulls) {
             return Ok(None);
         }
@@ -570,7 +591,10 @@ impl Planned<'_> {
         }
         if seen.contains(&v) {
             v = format!("{v}_{i}");
-            if !is_text(self.col) || seen.contains(&v) || max_chars(self.col).is_some_and(|m| v.chars().count() > m) {
+            if !is_text(self.col)
+                || seen.contains(&v)
+                || max_chars(self.col).is_some_and(|m| v.chars().count() > m)
+            {
                 return Err(Error::invalid(msg!("fake.unique_exhausted", column = self.col.name)));
             }
         }
@@ -584,7 +608,9 @@ fn unique_columns(t: &Table) -> HashSet<&str> {
     let pk = t.primary_key.iter().map(|p| &p.columns);
     let uk = t.uniques.iter().map(|u| &u.columns);
     let mut out: HashSet<&str> = pk.chain(uk).filter(|c| c.len() == 1).map(|c| c[0].as_str()).collect();
-    out.extend(t.indexes.iter().filter(|i| i.unique && i.columns.len() == 1).map(|i| i.columns[0].name.as_str()));
+    out.extend(
+        t.indexes.iter().filter(|i| i.unique && i.columns.len() == 1).map(|i| i.columns[0].name.as_str()),
+    );
     out
 }
 
@@ -594,7 +620,11 @@ fn plan<'a>(table: &'a Table, columns: &[FakeColumn]) -> Result<Vec<Planned<'a>>
 }
 
 /// 同 `plan`；多表生成时 `refs` 给出引用列所在的取值池。
-fn plan_with<'a>(table: &'a Table, columns: &[FakeColumn], refs: Option<&RefSlots>) -> Result<Vec<Planned<'a>>> {
+fn plan_with<'a>(
+    table: &'a Table,
+    columns: &[FakeColumn],
+    refs: Option<&RefSlots>,
+) -> Result<Vec<Planned<'a>>> {
     let unique = unique_columns(table);
     let mut out = Vec::new();
     for fc in columns {
@@ -614,7 +644,8 @@ fn plan_with<'a>(table: &'a Table, columns: &[FakeColumn], refs: Option<&RefSlot
         }
         let compiled = match (&fc.generator, refs) {
             (Generator::Reference { .. }, Some(slots)) => {
-                let (group, pos) = slots.get(&fc.name).copied().ok_or_else(|| Error::internal("reference not planned"))?;
+                let (group, pos) =
+                    slots.get(&fc.name).copied().ok_or_else(|| Error::internal("reference not planned"))?;
                 Compiled::Reference { group, pos }
             }
             (g, _) => compile(g)?,
@@ -655,7 +686,11 @@ fn value_text(v: &Value) -> Option<String> {
 
 impl Service {
     /// 把“查询取值”换成“从列表选”：在当前连接上执行只读查询（过执行策略），取第一列的不同值。
-    async fn resolve_queries(&self, profile: &crate::profile::Profile, columns: &[FakeColumn]) -> Result<Vec<FakeColumn>> {
+    async fn resolve_queries(
+        &self,
+        profile: &crate::profile::Profile,
+        columns: &[FakeColumn],
+    ) -> Result<Vec<FakeColumn>> {
         let mut out = columns.to_vec();
         for c in out.iter_mut() {
             let Generator::Query { sql } = &c.generator else { continue };
@@ -895,7 +930,11 @@ pub(crate) fn parse_ai(text: &str, table: &Table) -> Result<Vec<AiFakeColumn>> {
             _ => true,
         };
         if fits && compile(&g).is_ok() {
-            out.push(AiFakeColumn { name: col.name.clone(), generator: g, reason: item.reason.trim().to_owned() });
+            out.push(AiFakeColumn {
+                name: col.name.clone(),
+                generator: g,
+                reason: item.reason.trim().to_owned(),
+            });
         }
     }
     Ok(out)
@@ -1053,7 +1092,8 @@ mod tests {
         let mut t = Table { name: "t".into(), ..Default::default() };
         t.columns = vec![col("code", LogicalType::VarChar { len: Some(10) }), col("note", LogicalType::Text)];
         t.uniques = vec![datluma_core::schema::UniqueConstraint { name: None, columns: vec!["code".into()] }];
-        let cols = vec![fc("code", Generator::IntRange { min: 1, max: 50 }, 0), fc("note", Generator::Bool, 50)];
+        let cols =
+            vec![fc("code", Generator::IntRange { min: 1, max: 50 }, 0), fc("note", Generator::Bool, 50)];
         let mut p = plan(&t, &cols).unwrap();
         let mut rng = rand::rng();
         let (mut codes, mut nulls) = (HashSet::new(), 0);

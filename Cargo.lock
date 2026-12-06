@@ -1595,6 +1595,7 @@ dependencies = [
  "quick-xml",
  "rand 0.10.4",
  "rand_regex",
+ "regex",
  "rusqlite",
  "russh",
  "rust_xlsxwriter",
