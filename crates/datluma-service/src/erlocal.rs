@@ -33,8 +33,18 @@ impl Service {
             .map(Option::unwrap_or_default)
     }
 
-    fn er_write(&self, profile_id: &str, catalog: &str, schema: &str, column: &str, value: &str) -> Result<()> {
-        // 列名是固定的两个之一
+    /// 读一列（`diagram`、`keys`、`spec` 之一）。
+    pub(crate) fn er_column(&self, profile_id: &str, catalog: &str, schema: &str, column: &str) -> Result<Option<String>> {
+        debug_assert!(matches!(column, "diagram" | "keys" | "spec"));
+        let sql = format!("SELECT {column} FROM er_local WHERE profile_id = ?1 AND catalog = ?2 AND schema = ?3");
+        self.store
+            .with(|c| c.query_row(&sql, params![profile_id, catalog, schema], |r| r.get(0)).optional())
+            .map(Option::flatten)
+    }
+
+    pub(crate) fn er_write(&self, profile_id: &str, catalog: &str, schema: &str, column: &str, value: &str) -> Result<()> {
+        // 列名是固定的几个之一
+        debug_assert!(matches!(column, "diagram" | "keys" | "spec"));
         let sql = format!(
             "INSERT INTO er_local (profile_id, catalog, schema, {column}) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT (profile_id, catalog, schema) DO UPDATE SET {column} = excluded.{column}"

@@ -28,6 +28,8 @@ describe('导出文档的选项', () => {
     expect(formatsFor('design')).not.toContain('xlsx')
     expect(fixFormat('design', 'xlsx')).toBe('docx')
     expect(fixFormat('design', 'markdown')).toBe('markdown')
+    expect(formatsFor('spec')).toEqual(['docx'])
+    expect(fixFormat('spec', 'html')).toBe('docx')
   })
 
   it('按来源记住选项：模型按目录，库按连接和 schema；默认标题取模型名或 schema', () => {

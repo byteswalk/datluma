@@ -58,5 +58,28 @@
   "modules": "Modules",
   "modulesHint": "One per line: table prefix=module, or table prefix=module|data category. Other tables are grouped by the first part of the name, and the category is guessed from the name (log, statistics, technical, business). Chinese names come from comments.",
   "dataSource": "Data source",
-  "dataSourcePlaceholder": "Self-produced"
+  "dataSourcePlaceholder": "Self-produced",
+  "spec": "Design specification",
+  "tabOptions": "Options",
+  "tabSections": "Sections",
+  "tabRevisions": "Revisions",
+  "specSectionsHint": "Plain text; separate paragraphs with a blank line. Empty sections read \"(To be completed)\". Saved on export and restored next time.",
+  "specRevisionsHint": "Placed after the cover. Saved on export and restored next time.",
+  "specTodo": "(To be completed)",
+  "specSection": {
+    "identification": "Scope / Identification",
+    "system": "Scope / System overview",
+    "document": "Scope / Document overview",
+    "references": "Referenced documents",
+    "decisions": "Database-wide design decisions",
+    "software": "Software units used for database access or manipulation",
+    "traceability": "Requirements traceability",
+    "notes": "Notes"
+  },
+  "revVersion": "Version",
+  "revDate": "Date",
+  "revAuthor": "Revised by",
+  "revNote": "Description",
+  "revAdd": "Add row",
+  "revDelete": "Delete this row"
 }

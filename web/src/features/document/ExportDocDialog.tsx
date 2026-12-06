@@ -2,12 +2,12 @@
 // 设计文档先在屏幕外画 ER 图并上传，再开始后台任务，由右下角的通知跟踪。
 
 import { useQuery } from '@tanstack/react-query'
-import { App, Button, Checkbox, Form, Input, Modal, Progress, Radio, Segmented, Select, Space } from 'antd'
+import { App, Button, Checkbox, Form, Input, Modal, Progress, Radio, Segmented, Select, Space, Tabs } from 'antd'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useApi } from '../../app/context'
-import { type AiTableComments, DEFAULT_DIAGRAM, type DocChapterSpec, type DocFormat, type DocumentProblem, errorText, schemaLabel } from '../../shared/api'
+import { type AiTableComments, DEFAULT_DIAGRAM, type DocChapterSpec, type DocFormat, type DocSpecText, type DocumentProblem, errorText, schemaLabel } from '../../shared/api'
 import { useSetting, useSettings } from '../../shared/settings'
 import { desktop } from '../../shared/shell'
 import { useAiEnabled } from '../ai/store'
@@ -24,10 +24,12 @@ import {
   fixFormat,
   formatsFor,
   isAppendix,
+  isDesign,
   loadOptions,
   optionsKey,
 } from './options'
 import type { DiagramJob } from './render'
+import SpecEditor from './SpecEditor'
 
 /** AI 补注释每次问几张表（服务端上限）。 */
 const AI_BATCH = 10
@@ -70,6 +72,23 @@ function Dialog({ target }: { target: DocTarget }) {
 
   useEffect(() => setTables([]), [single])
 
+  // 设计说明书：读来源保存的章节文字和修订记录，导出时连同请求一起保存
+  const [spec, setSpec] = useState<DocSpecText | null>(null)
+  const specQ = useQuery({
+    queryKey: ['doc-spec', target.kind === 'model' ? target.model : `${target.profile} ${target.schema}`],
+    queryFn: () =>
+      api
+        .documentSpec(buildRequest(target, o, schemas, [], [], null).source)
+        .catch((): DocSpecText => ({ sections: {}, revisions: [] })),
+    enabled: o.kind === 'spec',
+    // 每次打开都读最新的（上次导出时刚保存过）
+    gcTime: 0,
+    staleTime: 0,
+  })
+  useEffect(() => {
+    if (specQ.data && !spec) setSpec(specQ.data)
+  }, [specQ.data, spec])
+
   const tablesQ = useQuery({
     queryKey: ['doc-tables', target.kind === 'model' ? target.model : target.profile, single],
     queryFn: async () =>
@@ -85,7 +104,7 @@ function Dialog({ target }: { target: DocTarget }) {
       const lists = await Promise.all(schemas.map((s) => api.diagrams(target.model, s)))
       return lists.flat().filter((d) => d.name !== DEFAULT_DIAGRAM)
     },
-    enabled: isModel && o.kind === 'design',
+    enabled: isModel && isDesign(o.kind),
   })
   const diagramOptions = useMemo(
     () => (diagramsQ.data ?? []).map((d) => ({ value: `${d.schema}${SEP}${d.name}`, label: `${d.schema} / ${d.name}` })),
@@ -197,7 +216,7 @@ function Dialog({ target }: { target: DocTarget }) {
       }
       let images: Awaited<ReturnType<typeof import('./render').renderDiagrams>> = []
       let chapters: DocChapterSpec[] | null = null
-      if (o.kind === 'design') {
+      if (isDesign(o.kind)) {
         let list = await jobs()
         if (o.byTopic) {
           const plan = chapterPlan(list)
@@ -231,7 +250,8 @@ function Dialog({ target }: { target: DocTarget }) {
           setInferring({ done: Math.min(names.length, i + AI_BATCH), total: names.length })
         }
       }
-      const id = await api.startDocument({ ...buildRequest(target, o, schemas, tables, images, output), ai_comments, chapters })
+      const specText = o.kind === 'spec' ? (spec ?? { sections: {}, revisions: [] }) : null
+      const id = await api.startDocument({ ...buildRequest(target, o, schemas, tables, images, output), ai_comments, chapters, spec: specText })
       close()
       void track(id, o.title.trim() || draft.info.title || t('document.title'), output)
     } catch (e) {
@@ -304,6 +324,8 @@ function Dialog({ target }: { target: DocTarget }) {
         )
       }
     >
+      {(() => {
+      const form = (
       <Form layout="horizontal" labelCol={{ flex: '96px' }} colon={false} disabled={busy}>
         <Form.Item label={t('document.kind')}>
           <Segmented
@@ -311,6 +333,7 @@ function Dialog({ target }: { target: DocTarget }) {
             options={[
               { value: 'dictionary', label: t('document.dictionary') },
               { value: 'design', label: t('document.design') },
+              { value: 'spec', label: t('document.spec') },
             ]}
             onChange={(v) => set({ kind: v as DocOptions['kind'], format: fixFormat(v as DocOptions['kind'], o.format) })}
           />
@@ -323,7 +346,7 @@ function Dialog({ target }: { target: DocTarget }) {
             onChange={(e) => set({ format: e.target.value as DocFormat })}
           />
         </Form.Item>
-        {o.kind === 'design' && (
+        {isDesign(o.kind) && (
           <Form.Item label={t('document.organize')} extra={o.byTopic ? t('document.byTopicHint') : undefined}>
             <Segmented
               value={o.byTopic ? 'topic' : 'schema'}
@@ -371,7 +394,7 @@ function Dialog({ target }: { target: DocTarget }) {
             />
           </Form.Item>
         )}
-        {o.kind === 'design' && isModel && !o.byTopic && (
+        {isDesign(o.kind) && isModel && !o.byTopic && (
           <Form.Item label={t('document.diagrams')} extra={t('document.diagramsHint')}>
             <Select
               mode="multiple"
@@ -448,14 +471,14 @@ function Dialog({ target }: { target: DocTarget }) {
             </Space.Compact>
           </Form.Item>
         )}
-        {o.kind === 'design' && (
+        {isDesign(o.kind) && (
           <Form.Item label=" " extra={t('document.erCnNamesHint')}>
             <Checkbox checked={cnNames} onChange={(e) => useSettings.getState().set(CN_NAMES_KEY, e.target.checked ? 'on' : null)}>
               {t('document.erCnNames')}
             </Checkbox>
           </Form.Item>
         )}
-        {o.kind === 'design' && target.kind === 'database' && (
+        {isDesign(o.kind) && target.kind === 'database' && (
           <Form.Item label=" ">
             <Checkbox checked={o.viewDefinitions} onChange={(e) => set({ viewDefinitions: e.target.checked })}>
               {t('document.viewDefinitions')}
@@ -473,6 +496,27 @@ function Dialog({ target }: { target: DocTarget }) {
           <div className="err">{errorText(problem('output')!.error)}</div>
         )}
       </Form>
+      )
+      if (o.kind !== 'spec') return form
+      return (
+        <Tabs
+          size="small"
+          items={[
+            { key: 'options', label: t('document.tabOptions'), children: form },
+            {
+              key: 'sections',
+              label: t('document.tabSections'),
+              children: <SpecEditor part="sections" value={spec} loading={specQ.isLoading} disabled={busy} onChange={setSpec} />,
+            },
+            {
+              key: 'revisions',
+              label: t('document.tabRevisions'),
+              children: <SpecEditor part="revisions" value={spec} loading={specQ.isLoading} disabled={busy} onChange={setSpec} />,
+            },
+          ]}
+        />
+      )
+      })()}
     </Modal>
   )
 }

@@ -72,8 +72,17 @@ export function isAppendix(o: DocOptions): boolean {
   return o.kind === 'dictionary' && o.format === 'xlsx' && o.xlsxLayout === 'appendix'
 }
 
-/** 某种文档可选的格式：xlsx 只用于数据字典。 */
+/** 设计文档和设计说明书都画 ER 图、写表间关系和视图。 */
+export function isDesign(kind: DocKind): boolean {
+  return kind !== 'dictionary'
+}
+
+/** 设计说明书中人写的章节（GB/T 8567 DBDD），顺序同文档；“数据库详细设计”由程序生成，不在其中。 */
+export const SPEC_SECTIONS = ['identification', 'system', 'document', 'references', 'decisions', 'software', 'traceability', 'notes'] as const
+
+/** 某种文档可选的格式：xlsx 只用于数据字典，设计说明书只出 docx。 */
 export function formatsFor(kind: DocKind): DocFormat[] {
+  if (kind === 'spec') return ['docx']
   return kind === 'dictionary' ? ['docx', 'html', 'markdown', 'xlsx'] : ['docx', 'html', 'markdown']
 }
 
@@ -137,7 +146,7 @@ export function buildRequest(
     template: o.format === 'html' || o.format === 'markdown' ? orNull(o.template) : null,
     reference: o.format === 'docx' ? orNull(o.reference) : null,
     view_definitions: o.viewDefinitions,
-    diagrams: o.kind === 'design' ? diagrams : [],
+    diagrams: isDesign(o.kind) ? diagrams : [],
     output,
     appendix: isAppendix(o)
       ? {

@@ -181,6 +181,7 @@ pub fn api_routes() -> Router<AppState> {
         .route("/lint/runs/{id}/report", get(lint::report))
         .route("/documents", post(documents::start))
         .route("/documents/check", post(documents::check))
+        .route("/documents/spec", post(documents::spec))
         .route("/documents/templates/export", post(documents::export_template))
         .route("/migrations", get(migrations::unfinished).post(migrations::start))
         .route("/migrations/{id}/resume", post(migrations::resume))

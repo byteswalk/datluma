@@ -115,6 +115,8 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         keys       TEXT,
         PRIMARY KEY (profile_id, catalog, schema)
     );",
+    // 版本 11：设计说明书的章节文字和修订记录（ER 做深 T5，JSON），按连接的模式保存
+    "ALTER TABLE er_local ADD COLUMN spec TEXT;",
 ];
 
 pub(crate) fn db_err(e: rusqlite::Error) -> Error {

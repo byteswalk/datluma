@@ -57,5 +57,28 @@
   "modules": "业务模块",
   "modulesHint": "一行一条：表名前缀=模块名，或 表名前缀=模块名|数据性质。没写的按表名第一段自动分组，数据性质按表名猜（日志、统计、技术、业务）。表、字段的中文名取注释。",
   "dataSource": "数据来源",
-  "dataSourcePlaceholder": "自产"
+  "dataSourcePlaceholder": "自产",
+  "spec": "设计说明书",
+  "tabOptions": "选项",
+  "tabSections": "章节文字",
+  "tabRevisions": "修订记录",
+  "specSectionsHint": "纯文本，空行分段；留空的章节在文档中写“（待填写）”。导出时保存，下次打开带出。",
+  "specRevisionsHint": "放在封面后。导出时保存，下次打开带出。",
+  "specTodo": "（待填写）",
+  "specSection": {
+    "identification": "范围 / 标识",
+    "system": "范围 / 系统概述",
+    "document": "范围 / 文档概述",
+    "references": "引用文件",
+    "decisions": "数据库级设计决策",
+    "software": "用于数据库访问或操纵的软件单元的详细设计",
+    "traceability": "需求的可追踪性",
+    "notes": "注解"
+  },
+  "revVersion": "版本",
+  "revDate": "日期",
+  "revAuthor": "修订人",
+  "revNote": "说明",
+  "revAdd": "加一行",
+  "revDelete": "删除这一行"
 }

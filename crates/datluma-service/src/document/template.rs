@@ -217,7 +217,7 @@ pub(crate) mod tests {
         let keys = super::super::labels::keys();
         // 用 `'doc.kind.' ~ 变量` 拼出来的键按前缀算
         let prefixes: Vec<&String> =
-            used.iter().filter(|k| k.ends_with("kind") || k.ends_with("flag") || k.ends_with("routine")).collect();
+            used.iter().filter(|k| k.ends_with("kind") || k.ends_with("flag") || k.ends_with("routine") || k.ends_with("spec")).collect();
         for k in &keys {
             let dynamic = prefixes.iter().any(|p| k.starts_with(&format!("{p}.")));
             assert!(used.contains(k) || dynamic, "词条 {k} 没有被使用");

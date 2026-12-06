@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use datluma_core::schema::{Column, ForeignKey, Routine, RoutineKind, Sequence, Table, View};
 use serde::{Deserialize, Serialize};
 
+use super::spec::SpecText;
 use crate::model::{FileError, LogicalKey};
 
 /// 文档种类。
@@ -15,6 +16,15 @@ pub enum DocKind {
     Dictionary,
     /// 设计文档：再加概述、ER 图、表间关系、视图。
     Design,
+    /// 设计说明书（只出 docx）：GB/T 8567 的章节骨架，“数据库详细设计”一章是设计文档的内容。
+    Spec,
+}
+
+impl DocKind {
+    /// 设计文档和设计说明书都有 ER 图、表间关系、视图、其他对象。
+    pub fn is_design(self) -> bool {
+        self != DocKind::Dictionary
+    }
 }
 
 /// 文档信息：标题、版本等由用户填写，生成时间和来源由程序给出。
@@ -56,6 +66,8 @@ pub struct DocContent {
     pub chapters_shared: bool,
     /// 设计文档的其他对象（来源是库时）：序列、过程和函数、触发器。
     pub others: DocOthers,
+    /// 设计说明书的章节文字和修订记录。
+    pub spec: Option<SpecText>,
 }
 
 impl DocContent {
@@ -311,6 +323,8 @@ pub struct BuildOptions {
     pub view_definitions: bool,
     /// 设计文档按业务主题分章；None 为按 schema。
     pub chapters: Option<Vec<ChapterSpec>>,
+    /// 设计说明书的章节文字和修订记录。
+    pub spec: Option<SpecText>,
 }
 
 fn join(cols: &[String]) -> String {
@@ -374,7 +388,7 @@ impl<'a> From<&'a LogicalKey> for KeyRef<'a> {
 
 /// 组织文档内容。`diagrams` 是设计文档的 ER 图（数据字典时忽略）。
 pub fn build(opts: BuildOptions, sources: Vec<SourceSchema>, diagrams: Vec<DocDiagram>) -> DocContent {
-    let design = opts.kind == DocKind::Design;
+    let design = opts.kind.is_design();
     // 先定下全部表的锚点：外键、被引用可以链接到文档中的表
     let mut anchors: BTreeMap<(String, String), String> = BTreeMap::new();
     let mut picked: Vec<(String, Vec<&SourceTable>)> = Vec::new();
@@ -575,6 +589,7 @@ pub fn build(opts: BuildOptions, sources: Vec<SourceSchema>, diagrams: Vec<DocDi
         chapters,
         chapters_shared,
         others,
+        spec: if opts.kind == DocKind::Spec { Some(opts.spec.unwrap_or_default()) } else { None },
     }
 }
 
@@ -816,6 +831,7 @@ pub(crate) mod tests {
             tables: None,
             view_definitions: true,
             chapters: None,
+            spec: None,
         }
     }
 

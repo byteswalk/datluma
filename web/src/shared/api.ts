@@ -1559,8 +1559,22 @@ export interface DiagramView {
 /** 默认图的名字。 */
 export const DEFAULT_DIAGRAM = '_all'
 
-/** 文档导出（M4c）：数据字典、设计文档。 */
-export type DocKind = 'dictionary' | 'design'
+/** 文档导出（M4c）：数据字典、设计文档、设计说明书（只出 docx）。 */
+export type DocKind = 'dictionary' | 'design' | 'spec'
+
+/** 设计说明书修订记录的一行。 */
+export interface DocRevision {
+  version: string
+  date: string
+  author: string
+  note: string
+}
+
+/** 设计说明书人写的部分：按章节编号的文字（空行分段）和修订记录。按来源保存，导出时更新。 */
+export interface DocSpecText {
+  sections: Record<string, string>
+  revisions: DocRevision[]
+}
 export type DocFormat = 'docx' | 'html' | 'markdown' | 'xlsx'
 export type DocSource =
   | { kind: 'model'; model: string; schemas: string[] }
@@ -1620,6 +1634,8 @@ export interface DocumentRequest {
   ai_comments?: AiTableComments[]
   /** 数据字典 xlsx 用政务交付的附录格式。 */
   appendix?: DocAppendix | null
+  /** 设计说明书的章节文字和修订记录。 */
+  spec?: DocSpecText | null
 }
 
 export interface DocumentProblem {
@@ -1983,6 +1999,8 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
     /** 开始前检查：模板语法、样式来源、输出位置。 */
     checkDocument: async (req: DocumentRequest) =>
       (await request<{ problems: DocumentProblem[] }>('POST', '/documents/check', documentRequest(req))).problems,
+    /** 设计说明书：来源保存的章节文字和修订记录。 */
+    documentSpec: (source: DocSource) => request<DocSpecText>('POST', '/documents/spec', { source }),
     /** 把内置模板写到指定路径（桌面版）。 */
     exportDocTemplate: (format: 'html' | 'markdown', path: string) =>
       request<null>('POST', '/documents/templates/export', { format, path }),

@@ -344,6 +344,14 @@
     "zh-CN": "写文档失败：%{error}",
     "en": "Failed to write the document: %{error}"
   },
+  "document.spec_docx_only": {
+    "zh-CN": "设计说明书只能导出为 Word（docx）",
+    "en": "The design specification can only be exported as Word (docx)"
+  },
+  "document.bad_spec": {
+    "zh-CN": "设计说明书的章节文字 %{path} 读不出：%{error}",
+    "en": "Cannot read the design specification text %{path}: %{error}"
+  },
   "document.xlsx_dictionary_only": {
     "zh-CN": "xlsx 只能用于数据字典",
     "en": "xlsx is only available for data dictionaries"

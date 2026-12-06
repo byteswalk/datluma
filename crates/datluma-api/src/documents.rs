@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use datluma_service::document::{DocumentRequest, TextFormat};
+use datluma_service::document::{DocSource, DocumentRequest, SpecText, TextFormat};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -26,6 +26,16 @@ pub async fn start(
 /// 开始前检查：模板语法、样式来源、输出位置。
 pub async fn check(State(s): State<AppState>, Json(req): Json<DocumentRequest>) -> ApiResult<Json<Value>> {
     Ok(Json(json!({ "problems": s.service.check_document(&req, s.config.local_files) })))
+}
+
+#[derive(Deserialize)]
+pub struct SpecBody {
+    source: DocSource,
+}
+
+/// 设计说明书：读来源保存的章节文字和修订记录（导出时保存）。
+pub async fn spec(State(s): State<AppState>, Json(b): Json<SpecBody>) -> ApiResult<Json<SpecText>> {
+    Ok(Json(s.service.design_spec(&b.source)?))
 }
 
 #[derive(Deserialize)]

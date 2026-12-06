@@ -277,6 +277,7 @@
 |---|---|---|
 | POST | `/documents` | 开始导出，201 和 `{id}`（任务 id，进度和取消用 `/tasks/{id}`）；浏览器模式完成后从 `/tasks/{id}/report` 下载 |
 | POST | `/documents/check` | 开始前检查，返回 `{problems: [{field, error}]}`，`field` 为 `format` / `template` / `reference` / `output` |
+| POST | `/documents/spec` | 设计说明书：body `{source}`（同导出请求的来源），返回保存的 `{sections: {编号: 文字}, revisions: [{version, date, author, note}]}`；导出种类为 `spec` 时按来源保存 |
 | POST | `/documents/templates/export` | `{format: "html" \| "markdown", path}`，把内置模板写到本机路径（只在页面和服务在同一台机器上时可用，否则 403） |
 
 - 请求：`{source, tables?, kind, format, info, template?, reference?, view_definitions, diagrams, output?}`。

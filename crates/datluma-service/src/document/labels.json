@@ -3,6 +3,74 @@
     "zh-CN": "数据字典",
     "en": "Data Dictionary"
   },
+  "doc.spec": {
+    "zh-CN": "数据库设计说明书",
+    "en": "Database Design Description"
+  },
+  "doc.spec.revisions": {
+    "zh-CN": "修订记录",
+    "en": "Revision History"
+  },
+  "doc.spec.rev.version": {
+    "zh-CN": "版本",
+    "en": "Version"
+  },
+  "doc.spec.rev.date": {
+    "zh-CN": "日期",
+    "en": "Date"
+  },
+  "doc.spec.rev.author": {
+    "zh-CN": "修订人",
+    "en": "Revised by"
+  },
+  "doc.spec.rev.note": {
+    "zh-CN": "说明",
+    "en": "Description"
+  },
+  "doc.spec.todo": {
+    "zh-CN": "（待填写）",
+    "en": "(To be completed)"
+  },
+  "doc.spec.scope": {
+    "zh-CN": "范围",
+    "en": "Scope"
+  },
+  "doc.spec.identification": {
+    "zh-CN": "标识",
+    "en": "Identification"
+  },
+  "doc.spec.system": {
+    "zh-CN": "系统概述",
+    "en": "System Overview"
+  },
+  "doc.spec.document": {
+    "zh-CN": "文档概述",
+    "en": "Document Overview"
+  },
+  "doc.spec.references": {
+    "zh-CN": "引用文件",
+    "en": "Referenced Documents"
+  },
+  "doc.spec.decisions": {
+    "zh-CN": "数据库级设计决策",
+    "en": "Database-wide Design Decisions"
+  },
+  "doc.spec.detail": {
+    "zh-CN": "数据库详细设计",
+    "en": "Detailed Design of the Database"
+  },
+  "doc.spec.software": {
+    "zh-CN": "用于数据库访问或操纵的软件单元的详细设计",
+    "en": "Detailed Design of Software Units Used for Database Access or Manipulation"
+  },
+  "doc.spec.traceability": {
+    "zh-CN": "需求的可追踪性",
+    "en": "Requirements Traceability"
+  },
+  "doc.spec.notes": {
+    "zh-CN": "注解",
+    "en": "Notes"
+  },
   "doc.design": {
     "zh-CN": "设计文档",
     "en": "Design Document"

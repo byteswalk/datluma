@@ -14,6 +14,7 @@ use super::appendix::{self, AppendixOptions};
 use super::content::{
     BuildOptions, ChapterSpec, DocDiagram, DocInfo, DocKind, SourceSchema, SourceTable, build, png_size,
 };
+use super::spec::SpecText;
 use super::template::{TextFormat, check, render};
 use super::{docx, xlsx};
 use crate::ai::TableComments;
@@ -108,6 +109,9 @@ pub struct DocumentRequest {
     /// 设计文档按业务主题分章（界面按 ER 图的业务主题算好）；不给时按 schema 组织。
     #[serde(default)]
     pub chapters: Option<Vec<ChapterSpec>>,
+    /// 设计说明书的章节文字和修订记录：导出前按来源保存，下次打开对话框时带出。
+    #[serde(default)]
+    pub spec: Option<SpecText>,
     /// 桌面版：写到这个路径；没有时写到任务目录，完成后下载。
     #[serde(default)]
     pub output: Option<PathBuf>,
@@ -179,6 +183,9 @@ impl Service {
         let mut push = |field, error: Error| out.push(DocumentProblem { field, error });
         if req.format == DocFormat::Xlsx && req.kind == DocKind::Design {
             push("format", Error::invalid(msg!("document.xlsx_dictionary_only")));
+        }
+        if req.kind == DocKind::Spec && req.format != DocFormat::Docx {
+            push("format", Error::invalid(msg!("document.spec_docx_only")));
         }
         for (field, path) in
             [("template", &req.template), ("reference", &req.reference), ("output", &req.output)]
@@ -314,9 +321,15 @@ impl Service {
             _ => None,
         };
         let (origin, default_title) = self.document_origin(&req.source)?;
+        // 设计说明书：人写的章节文字先按来源存下，重新导出时不丢
+        if req.kind == DocKind::Spec
+            && let Some(spec) = &req.spec
+        {
+            self.save_design_spec(&req.source, spec)?;
+        }
         // 图片：任务开始前取走上传的文件
         let mut diagrams = Vec::new();
-        if req.kind == DocKind::Design {
+        if req.kind.is_design() {
             for (i, d) in req.diagrams.iter().enumerate() {
                 let f = self.tasks.resolve(&FileSource::Upload { upload: d.upload.clone() }, false, true)?;
                 let png = std::fs::read(&f.path);
@@ -356,7 +369,7 @@ impl Service {
         let service = self.clone();
         tokio::spawn(async move {
             let run = async {
-                let design = req.kind == DocKind::Design;
+                let design = req.kind.is_design();
                 let mut sources = service
                     .document_sources(&req.source, design, || task.update(|s| s.progress.read += 1))
                     .await?;
@@ -379,6 +392,7 @@ impl Service {
                         tables: req.tables.clone(),
                         view_definitions: req.view_definitions,
                         chapters: req.chapters.clone(),
+                        spec: req.spec.clone(),
                     },
                     sources,
                     diagrams,
@@ -479,6 +493,7 @@ mod tests {
             view_definitions: true,
             diagrams: vec![],
             chapters: None,
+            spec: None,
             output: None,
             ai_comments: vec![],
             appendix: None,

@@ -12,6 +12,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use super::content::{DocContent, DocKey, DocKind, DocOthers, DocTable};
+use super::spec::{SECTIONS, Section, SpecText};
 use super::labels::label;
 
 const BUILTIN_PARTS: [(&str, &str); 7] = [
@@ -230,6 +231,8 @@ pub(crate) struct Body<'a> {
     bookmark: u32,
     /// 图片：(关系编号, 媒体文件名, PNG)。
     images: Vec<(String, String, Vec<u8>)>,
+    /// 标题降几级（设计说明书里设计文档的内容放在一章之下）；最低到 3 级。
+    shift: u8,
 }
 
 impl Body<'_> {
@@ -261,6 +264,7 @@ impl Body<'_> {
     }
 
     pub(crate) fn heading(&mut self, level: u8, text: &str, anchor: Option<&str>) {
+        let level = (level + self.shift).min(3);
         let style = self.style(&format!("heading {level}")).to_string();
         let mut inner = Self::runs(text, "");
         if let Some(a) = anchor {
@@ -596,6 +600,46 @@ fn write_others(b: &mut Body, o: &DocOthers) {
     }
 }
 
+/// 设计说明书：修订记录、目录，再按 GB/T 8567 的章节写；“数据库详细设计”一章是设计文档的内容。
+fn write_spec(b: &mut Body, c: &DocContent, spec: &SpecText) {
+    b.para(Some("caption"), &b.t("doc.spec.revisions"));
+    let headers =
+        ["doc.spec.rev.version", "doc.spec.rev.date", "doc.spec.rev.author", "doc.spec.rev.note"].map(|k| b.t(k));
+    let mut rows: Vec<Vec<Cell>> = spec
+        .revisions
+        .iter()
+        .map(|r| vec![text(&r.version), text(&r.date), text(&r.author), text(&r.note)])
+        .collect();
+    if rows.is_empty() {
+        rows.push(vec![text(""), text(""), text(""), text("")]);
+    }
+    b.table(&headers, &[2, 3, 2, 8], rows);
+    b.toc();
+    for s in SECTIONS {
+        match *s {
+            Section::Heading(level, id) => b.heading(level, &b.t(&format!("doc.spec.{id}")), None),
+            Section::Text(level, id) => {
+                b.heading(level, &b.t(&format!("doc.spec.{id}")), None);
+                let body = spec.sections.get(id).map(|t| t.replace("\r\n", "\n")).unwrap_or_default();
+                let paras: Vec<&str> =
+                    body.split("\n\n").map(str::trim).filter(|p| !p.is_empty()).collect();
+                if paras.is_empty() {
+                    b.para(None, &b.t("doc.spec.todo"));
+                }
+                for p in paras {
+                    b.para(None, p);
+                }
+            }
+            Section::Detail => {
+                b.heading(1, &b.t("doc.spec.detail"), None);
+                b.shift = 1;
+                write_design(b, c);
+                b.shift = 0;
+            }
+        }
+    }
+}
+
 fn write_body(b: &mut Body, c: &DocContent) {
     let title_style = b.style("title").to_string();
     let _ = writeln!(
@@ -603,7 +647,11 @@ fn write_body(b: &mut Body, c: &DocContent) {
         "<w:p><w:pPr><w:pStyle w:val=\"{title_style}\"/></w:pPr>{}</w:p>",
         Body::runs(&c.info.title, "")
     );
-    let kind = b.t(if c.kind == DocKind::Dictionary { "doc.dictionary" } else { "doc.design" });
+    let kind = b.t(match c.kind {
+        DocKind::Dictionary => "doc.dictionary",
+        DocKind::Design => "doc.design",
+        DocKind::Spec => "doc.spec",
+    });
     b.para(Some("caption"), &kind);
     for (key, value) in [
         ("doc.version", c.info.version.clone()),
@@ -620,8 +668,17 @@ fn write_body(b: &mut Body, c: &DocContent) {
     {
         b.para(None, d);
     }
+    if let Some(spec) = &c.spec {
+        write_spec(b, c, spec);
+        return;
+    }
     b.toc();
-    if c.kind == DocKind::Design {
+    write_design(b, c);
+}
+
+/// 设计文档（或数据字典）的正文。
+fn write_design(b: &mut Body, c: &DocContent) {
+    if c.kind.is_design() {
         b.heading(1, &b.t("doc.overview"), None);
         if let Some(d) = &c.info.description {
             b.para(None, d);
@@ -810,7 +867,7 @@ pub(crate) fn assemble(
     let sect = section(&doc);
     let (width, height) = text_area(&sect);
     let mut body =
-        Body { lang, styles: &ids, width, height, xml: String::new(), bookmark: 0, images: vec![] };
+        Body { lang, styles: &ids, width, height, xml: String::new(), bookmark: 0, images: vec![], shift: 0 };
     fill(&mut body);
 
     // 正文：沿用样式来源根元素上的命名空间声明，补上图片要用的
@@ -941,6 +998,29 @@ mod tests {
         assert!(!heading1("表明细"));
         assert!(parts["word/media/datluma_image1.png"].ends_with("PNG"));
         assert!(doc.contains("有的表同时属于多个主题"));
+    }
+
+    #[test]
+    fn design_spec_skeleton() {
+        use super::super::spec::{Revision, SpecText};
+        let mut o = opts(DocKind::Spec);
+        let mut spec = SpecText::default();
+        spec.sections.insert("identification".into(), "本系统为商城。\n\n第二段".into());
+        spec.revisions.push(Revision { version: "1.0".into(), date: "2026-12-05".into(), author: "张三".into(), note: "初稿".into() });
+        o.spec = Some(spec);
+        let c = build(o, sample(), vec![diagram()]);
+        let doc = &unzip(&write(&c, None, Lang::ZhCn).unwrap())["word/document.xml"];
+        let h = |level: u8, text: &str| {
+            doc.contains(&format!("<w:pStyle w:val=\"Heading{level}\"/></w:pPr><w:r><w:t xml:space=\"preserve\">{text}</w:t>"))
+        };
+        assert!(h(1, "范围") && h(2, "标识") && h(1, "数据库详细设计") && h(1, "注解"), "{doc}");
+        // 设计文档的内容降一级放在“数据库详细设计”下
+        assert!(h(2, "概述") && h(2, "表明细") && doc.contains(r#"Heading3"/></w:pPr><w:bookmarkStart"#) && !h(1, "概述"));
+        assert!(doc.contains("本系统为商城。") && doc.contains("第二段") && doc.contains("（待填写）"));
+        assert!(doc.contains("修订记录") && doc.contains("初稿"));
+        let order = ["范围", "引用文件", "数据库级设计决策", "数据库详细设计", "用于数据库访问", "需求的可追踪性", "注解"]
+            .map(|t| doc.find(t).unwrap_or(usize::MAX));
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
     }
 
     #[test]
