@@ -185,7 +185,8 @@
       "landline": "固定电话",
       "post_code": "邮政编码",
       "char_date": "字符型日期",
-      "query": "查询取值"
+      "query": "查询取值",
+      "reference": "引用父表"
     },
     "nullRatio": "空值 %",
     "asCode": "代码",
@@ -236,5 +237,22 @@
     "restored": "恢复完成",
     "download": "下载备份文件",
     "problems": "恢复完成，{{count}} 处出错或警告，详见执行日志"
+  },
+  "fakeBatch": {
+    "title": "生成测试数据（多表）：{{schema}}",
+    "tablesHint": "勾选要生成的表，填各表行数。外键列会从父表的键中取值，父表一起选上时先生成父表。",
+    "addParents": "加上引用的表",
+    "table": "表",
+    "comment": "注释",
+    "refs": "引用的表",
+    "next": "下一步",
+    "back": "上一步",
+    "order": "生成顺序：",
+    "outside": "引用了没选的表 {{tables}}：从这些表中已有的行取键。",
+    "cycle": "这些表互相引用，排不出顺序：{{tables}}。把其中一个可空的外键列改为 NULL。",
+    "taskTitle": "生成测试数据：{{count}} 张表，共 {{rows}} 行",
+    "prodContent": "将向 {{schema}} 的 {{count}} 张表插入生成的数据。",
+    "progress": "第 {{done}} / {{total}} 张表，已写 {{written}} 行",
+    "result": "写入 {{done}} 张表，共 {{written}} 行"
   }
 }

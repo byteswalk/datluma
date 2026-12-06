@@ -24,6 +24,13 @@ export interface FakeTarget {
   table: string
 }
 
+/** 多表生成测试数据：模式和默认勾选的表。 */
+export interface FakeBatchTarget {
+  profileId: string
+  schema: string
+  tables: string[]
+}
+
 /** 备份或恢复的模式。 */
 export interface BackupTarget {
   profileId: string
@@ -35,7 +42,10 @@ interface DialogState {
   importTarget: ImportTarget | null
   sqlTarget: SqlFileTarget | null
   fakeTarget: FakeTarget | null
+  fakeBatchTarget: FakeBatchTarget | null
   backupTarget: BackupTarget | null
+  openFakeBatch(target: FakeBatchTarget): void
+  closeFakeBatch(): void
   openImport(target: ImportTarget): void
   openSqlFile(target: SqlFileTarget): void
   openFake(target: FakeTarget): void
@@ -50,7 +60,10 @@ export const useImportDialogs = create<DialogState>()((set) => ({
   importTarget: null,
   sqlTarget: null,
   fakeTarget: null,
+  fakeBatchTarget: null,
   backupTarget: null,
+  openFakeBatch: (fakeBatchTarget) => set({ fakeBatchTarget }),
+  closeFakeBatch: () => set({ fakeBatchTarget: null }),
   openBackup: (backupTarget) => set({ backupTarget }),
   closeBackup: () => set({ backupTarget: null }),
   openImport: (importTarget) => set({ importTarget }),

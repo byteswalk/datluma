@@ -2628,6 +2628,26 @@
     "zh-CN": "表里没有列 %{name}",
     "en": "The table has no column %{name}"
   },
+  "fake.reference_batch_only": {
+    "zh-CN": "“引用父表”只能在多表生成中使用",
+    "en": "\"Reference parent\" is only available when generating several tables"
+  },
+  "fake.reference_cycle": {
+    "zh-CN": "这些表的外键互相引用，排不出生成顺序：%{tables}。把其中一个可空的外键列设为 NULL",
+    "en": "These tables reference each other, so no generation order exists: %{tables}. Set one nullable foreign key column to NULL"
+  },
+  "fake.reference_empty": {
+    "zh-CN": "%{table} 引用的 %{parent} 中没有可用的键：先给 %{parent} 生成数据，或把它一起选上",
+    "en": "%{parent}, referenced by %{table}, has no keys: generate data for %{parent} first, or include it"
+  },
+  "fake.batch_failed": {
+    "zh-CN": "%{table}：%{error}（前面的表已写入）",
+    "en": "%{table}: %{error} (earlier tables were written)"
+  },
+  "fake.no_tables": {
+    "zh-CN": "至少选一张表",
+    "en": "Select at least one table"
+  },
   "fake.no_columns": {
     "zh-CN": "至少要生成一列",
     "en": "Generate at least one column"

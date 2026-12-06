@@ -791,6 +791,8 @@ export type FakeGenerator =
   | { kind: 'region' | 'gender' | 'ethnic'; name: boolean }
   | { kind: 'char_date'; from: string; to: string; format: CharDateFormat }
   | { kind: 'query'; sql: string }
+  /** 引用父表（只用于多表生成）。 */
+  | { kind: 'reference'; table: string; column: string }
 
 /** 字符型日期的格式。 */
 export type CharDateFormat = 'yyyymmdd' | 'yyyy-mm-dd' | 'yyyymmddhhmiss' | 'yyyy-mm-dd hh:mi:ss'
@@ -800,6 +802,19 @@ export interface FakeColumn {
   gen: FakeGenerator
   /** 空值比例 0–100，只对可空的列有效。 */
   null_ratio?: number
+}
+
+/** 多表生成的建议：外键列为引用父表，`parents` 是它引用的表。 */
+export interface FakeBatchSuggestion {
+  table: string
+  columns: FakeColumn[]
+  parents: string[]
+}
+
+export interface FakeBatchRequest {
+  profile_id: string
+  schema: string
+  tables: { table: string; rows: number; columns: FakeColumn[] }[]
 }
 
 export interface FakeRequest {
@@ -1030,7 +1045,7 @@ export interface MigrationPreview {
 
 export interface TaskStatus {
   id: string
-  kind: 'import' | 'sql_file' | 'design' | 'reverse' | 'sync' | 'document' | 'migrate' | 'lint' | 'backup' | 'restore' | 'data_compare'
+  kind: 'import' | 'sql_file' | 'design' | 'reverse' | 'sync' | 'document' | 'migrate' | 'lint' | 'backup' | 'restore' | 'data_compare' | 'fake'
   state: 'running' | 'confirm' | 'done' | 'failed' | 'cancelled'
   phase: 'preparing' | 'scanning' | 'creating' | 'clearing' | 'writing' | 'executing' | 'finished'
   progress: {
@@ -1911,6 +1926,12 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
     startRestore: async (req: RestoreRequest) => (await request<{ id: string }>('POST', '/restores', withCatalog(req))).id,
     fakePreview: (req: FakeRequest) => request<FakePreview>('POST', '/fake/preview', withCatalog(req)),
     startFake: async (req: FakeRequest) => (await request<{ id: string }>('POST', '/fake', withCatalog(req))).id,
+    /** 多表生成：各表的建议（外键列为引用父表）。 */
+    fakeBatchSuggest: (id: string, schema: string, tables: string[]) =>
+      request<FakeBatchSuggestion[]>('POST', `${p(id)}/fake/batch-suggest`, withCatalog({ schema, tables })),
+    /** 多表按外键依次生成，返回总任务的 id。 */
+    startFakeBatch: async (req: FakeBatchRequest) =>
+      (await request<{ id: string }>('POST', '/fake/batch', withCatalog(req))).id,
     startSqlFile: async (req: SqlFileRequest) => (await request<{ id: string }>('POST', '/sql-files', req)).id,
     task: (id: string) => request<TaskStatus>('GET', `/tasks/${encodeURIComponent(id)}`),
     /** 进行中的任务取消；已结束的删除记录和报告。 */

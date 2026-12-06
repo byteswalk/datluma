@@ -203,6 +203,32 @@ pub async fn fake_preview(
     Ok(Json(s.service.fake_preview(&req).await?))
 }
 
+#[derive(Deserialize)]
+pub struct FakeBatchTarget {
+    #[serde(default)]
+    catalog: Option<String>,
+    schema: String,
+    tables: Vec<String>,
+}
+
+/// 多表生成的建议：外键列改为引用父表，并给出各表引用的表。
+pub async fn fake_batch_suggest(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(t): Json<FakeBatchTarget>,
+) -> ApiResult<Json<Vec<datluma_service::FakeBatchSuggestion>>> {
+    Ok(Json(s.service.fake_batch_suggest(&id, t.catalog.as_deref(), &t.schema, &t.tables).await?))
+}
+
+/// 多表按外键依次生成并写入（总任务）。
+pub async fn fake_batch(
+    State(s): State<AppState>,
+    Json(req): Json<datluma_service::FakeBatchRequest>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let id = s.service.start_fake_batch(req).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+}
+
 /// 生成并写入（导入任务）。
 pub async fn fake(
     State(s): State<AppState>,

@@ -195,6 +195,8 @@ pub fn api_routes() -> Router<AppState> {
         .route("/imports", post(tasks::import))
         .route("/fake", post(tasks::fake))
         .route("/fake/preview", post(tasks::fake_preview))
+        .route("/fake/batch", post(tasks::fake_batch))
+        .route("/profiles/{id}/fake/batch-suggest", post(tasks::fake_batch_suggest))
         .route("/profiles/{id}/fake/suggest", post(tasks::fake_suggest))
         .route("/profiles/{id}/imports/ddl", post(tasks::ddl))
         .route("/sql-files", post(tasks::sql_file))

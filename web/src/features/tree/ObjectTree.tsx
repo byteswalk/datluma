@@ -699,6 +699,7 @@ export default function ObjectTree() {
       { key: 'new-table', label: t('tree.menu.newTable') },
       { key: 'import-new', label: t('tree.menu.importNew') },
       { key: 'sql-file', label: t('tree.menu.sqlFile') },
+      { key: 'fake-batch', label: t('tree.menu.fakeBatch') },
       ...(BACKUP_DRIVERS.has(driverOf(k.profileId) ?? '')
         ? [
             { key: 'backup', label: t('tree.menu.backup') },
@@ -798,6 +799,8 @@ export default function ObjectTree() {
         useImportDialogs.getState().openImport({ profileId: k.profileId, schema: k.schema, table: k.name, create: false })
       } else if ((key === 'backup' || key === 'restore') && k.type === 's') {
         useImportDialogs.getState().openBackup({ profileId: k.profileId, schema: k.schema, mode: key })
+      } else if (key === 'fake-batch' && k.type === 's') {
+        useImportDialogs.getState().openFakeBatch({ profileId: k.profileId, schema: k.schema, tables: [] })
       } else if (key === 'fake-data' && k.type === 'o') {
         useImportDialogs.getState().openFake({ profileId: k.profileId, schema: k.schema, table: k.name })
       } else if (key === 'import-new' && k.type === 's') {

@@ -77,7 +77,8 @@
     "grantTo": "Grant To…",
     "moveTo": "Move to group",
     "newFolder": "New group…",
-    "moveOut": "Remove from group"
+    "moveOut": "Remove from group",
+    "fakeBatch": "Generate test data (several tables)…"
   },
   "duplicate": {
     "name": "{{name}} copy",

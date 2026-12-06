@@ -662,6 +662,156 @@ async fn fake_gov_flow(env: &str) {
     }
 }
 
+/// 多表按外键生成：部门（自引用上级）—人员—考勤，乱序提交，按依赖生成，外键全部有效。
+async fn fake_batch_flow(env: &str) {
+    let Some(live) = setup(env).await else { return };
+    let live = &live;
+    let s = &live.service;
+    let id = s.open_session(&live.profile_id).await.unwrap().id;
+    let upper = live.folds_upper(id).await;
+    let n = |name: &str| if upper { name.to_uppercase() } else { name.to_string() };
+    for t in ["fb_kq", "fb_ry", "fb_bm"] {
+        live.submit(id, ExecRequest::new(format!("DROP TABLE {t}"))).await;
+    }
+    live.run(id, "CREATE TABLE fb_bm (id INT NOT NULL PRIMARY KEY, mc VARCHAR(40), sj_id INT, FOREIGN KEY (sj_id) REFERENCES fb_bm (id))").await;
+    live.run(
+        id,
+        "CREATE TABLE fb_ry (id INT NOT NULL PRIMARY KEY, xm VARCHAR(20), bm_id INT NOT NULL, FOREIGN KEY (bm_id) REFERENCES fb_bm (id))",
+    )
+    .await;
+    live.run(
+        id,
+        "CREATE TABLE fb_kq (id INT NOT NULL PRIMARY KEY, ry_id INT NOT NULL, rq DATE, FOREIGN KEY (ry_id) REFERENCES fb_ry (id))",
+    )
+    .await;
+    let names: Vec<String> = ["fb_kq", "fb_ry", "fb_bm"].iter().map(|t| n(t)).collect();
+    let sug = s.fake_batch_suggest(&live.profile_id, live.catalog().as_deref(), &live.schema, &names).await.unwrap();
+    let generator = |t: &str, c: &str| {
+        let t = sug.iter().find(|x| x.table == n(t)).unwrap();
+        serde_json::to_value(&t.columns.iter().find(|x| x.name == n(c)).unwrap().generator).unwrap()
+    };
+    assert_eq!(generator("fb_ry", "bm_id")["kind"], "reference", "{env}");
+    assert_eq!(generator("fb_ry", "bm_id")["table"], n("fb_bm"), "{env}");
+    assert_eq!(generator("fb_bm", "sj_id")["kind"], "null", "{env}");
+    assert_eq!(sug.iter().find(|x| x.table == n("fb_kq")).unwrap().parents, [n("fb_ry")], "{env}");
+    let rows = |t: &str| match t {
+        "FB_KQ" | "fb_kq" => 1000,
+        "FB_RY" | "fb_ry" => 300,
+        _ => 20,
+    };
+    let req = datluma_service::FakeBatchRequest {
+        profile_id: live.profile_id.clone(),
+        catalog: live.catalog(),
+        schema: live.schema.clone(),
+        tables: sug
+            .iter()
+            .map(|x| datluma_service::FakeBatchTable { table: x.table.clone(), rows: rows(&x.table), columns: x.columns.clone() })
+            .collect(),
+    };
+    let st = wait_task(s, &s.start_fake_batch(req).await.unwrap()).await;
+    assert_eq!((st.state, st.progress.rows_written, st.progress.statements_done), (TaskState::Done, 1320, 3), "{env}：{st:?}");
+    let one = |sql: &'static str| async move { text(&first_value(&live.run(id, sql).await)) };
+    assert_eq!(one("SELECT COUNT(*) FROM fb_kq").await.as_deref(), Some("1000"), "{env}");
+    assert_eq!(
+        one("SELECT COUNT(*) FROM fb_ry r LEFT JOIN fb_bm b ON r.bm_id = b.id WHERE b.id IS NULL").await.as_deref(),
+        Some("0"),
+        "{env}"
+    );
+    assert_eq!(
+        one("SELECT COUNT(*) FROM fb_kq k LEFT JOIN fb_ry r ON k.ry_id = r.id WHERE r.id IS NULL").await.as_deref(),
+        Some("0"),
+        "{env}"
+    );
+    // 人员分到了多个部门
+    let used = one("SELECT COUNT(DISTINCT bm_id) FROM fb_ry").await.unwrap_or_default();
+    assert!(used.parse::<i64>().unwrap_or(0) > 10, "{env}：{used}");
+    for t in ["fb_kq", "fb_ry", "fb_bm"] {
+        live.run(id, &format!("DROP TABLE {t}")).await;
+    }
+}
+
+/// 父表主键自增：父表不写主键，写入后从库里读回键，子表外键都对得上。
+async fn fake_batch_identity_flow(env: &str, parent_ddl: &str) {
+    let Some(live) = setup(env).await else { return };
+    let live = &live;
+    let s = &live.service;
+    let id = s.open_session(&live.profile_id).await.unwrap().id;
+    for t in ["fi_c", "fi_p"] {
+        live.submit(id, ExecRequest::new(format!("DROP TABLE {t}"))).await;
+    }
+    live.run(id, parent_ddl).await;
+    live.run(id, "CREATE TABLE fi_c (id INT NOT NULL PRIMARY KEY, p_id INT NOT NULL, FOREIGN KEY (p_id) REFERENCES fi_p (id))").await;
+    let names = vec!["fi_c".to_string(), "fi_p".to_string()];
+    let sug = s.fake_batch_suggest(&live.profile_id, live.catalog().as_deref(), &live.schema, &names).await.unwrap();
+    let p = sug.iter().find(|x| x.table == "fi_p").unwrap();
+    assert_eq!(serde_json::to_value(&p.columns[0].generator).unwrap()["kind"], "skip", "{env}");
+    let req = datluma_service::FakeBatchRequest {
+        profile_id: live.profile_id.clone(),
+        catalog: live.catalog(),
+        schema: live.schema.clone(),
+        tables: sug
+            .iter()
+            .map(|x| datluma_service::FakeBatchTable {
+                table: x.table.clone(),
+                rows: if x.table == "fi_p" { 50 } else { 200 },
+                columns: x.columns.clone(),
+            })
+            .collect(),
+    };
+    let st = wait_task(s, &s.start_fake_batch(req).await.unwrap()).await;
+    assert_eq!((st.state, st.progress.rows_written), (TaskState::Done, 250), "{env}：{st:?}");
+    let orphans = first_value(&live.run(id, "SELECT COUNT(*) FROM fi_c c LEFT JOIN fi_p p ON c.p_id = p.id WHERE p.id IS NULL").await);
+    assert_eq!(text(&orphans).as_deref(), Some("0"), "{env}");
+    for t in ["fi_c", "fi_p"] {
+        live.run(id, &format!("DROP TABLE {t}")).await;
+    }
+}
+
+#[tokio::test]
+async fn mysql_fake_batch_identity() {
+    fake_batch_identity_flow("DATLUMA_TEST_MYSQL_URL", "CREATE TABLE fi_p (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, mc VARCHAR(20))").await;
+}
+
+#[tokio::test]
+async fn sqlserver_fake_batch_identity() {
+    fake_batch_identity_flow("DATLUMA_TEST_SQLSERVER_URL", "CREATE TABLE fi_p (id INT IDENTITY(1,1) NOT NULL PRIMARY KEY, mc VARCHAR(20))").await;
+}
+
+#[tokio::test]
+async fn pg_fake_batch() {
+    fake_batch_flow("DATLUMA_TEST_PG_URL").await;
+}
+
+#[tokio::test]
+async fn dameng_fake_batch() {
+    fake_batch_flow("DATLUMA_TEST_DM_URL").await;
+}
+
+#[tokio::test]
+async fn mysql_fake_batch() {
+    fake_batch_flow("DATLUMA_TEST_MYSQL_URL").await;
+}
+
+#[tokio::test]
+async fn oracle_fake_batch() {
+    fake_batch_flow("DATLUMA_TEST_ORACLE_URL").await;
+}
+
+#[tokio::test]
+async fn sqlserver_fake_batch() {
+    fake_batch_flow("DATLUMA_TEST_SQLSERVER_URL").await;
+}
+
+#[tokio::test]
+async fn sqlite_fake_batch() {
+    fake_batch_flow(SQLITE).await;
+}
+
+#[tokio::test]
+async fn kingbase_fake_batch() {
+    fake_batch_flow("DATLUMA_TEST_KINGBASE_URL").await;
+}
+
 #[tokio::test]
 async fn db2_fake_gov() {
     fake_gov_flow("DATLUMA_TEST_DB2_URL").await;

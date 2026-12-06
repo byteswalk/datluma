@@ -77,7 +77,8 @@
     "grantTo": "授权给…",
     "moveTo": "移到分组",
     "newFolder": "新分组…",
-    "moveOut": "移出分组"
+    "moveOut": "移出分组",
+    "fakeBatch": "生成测试数据（多表）…"
   },
   "duplicate": {
     "name": "{{name}} 副本",

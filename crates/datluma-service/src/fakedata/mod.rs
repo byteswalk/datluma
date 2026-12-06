@@ -8,7 +8,10 @@
 //! 可空的列可设空值比例。政务常用的值和按中文注释、拼音列名的建议见 `gov`。
 //! “查询取值”在当前连接上执行一条只读查询，取第一列的不同值（最多 1 万个），之后按“从列表选”生成。
 
+mod batch;
 mod gov;
+
+pub use batch::{FakeBatchRequest, FakeBatchSuggestion, FakeBatchTable};
 
 use std::collections::HashSet;
 
@@ -128,6 +131,12 @@ pub enum Generator {
     Query {
         sql: String,
     },
+    /// 引用父表（只用于多表生成）：取父表中已有的键，父表在本次一起生成时含新生成的行。
+    /// 同一个外键的几列取父表的同一行。
+    Reference {
+        table: String,
+        column: String,
+    },
 }
 
 /// 字符型日期的格式：界面上的写法和 chrono 的写法。
@@ -180,7 +189,19 @@ enum Compiled {
     Skip,
     Plain(Generator),
     Regex(Box<rand_regex::Regex>),
+    /// 取第 `group` 个取值池中本行选中那一行的第 `pos` 列。
+    Reference { group: usize, pos: usize },
 }
+
+/// 一个外键的取值池：父表的若干列，每行一组键值。
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Pool {
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+}
+
+/// 引用列属于哪个取值池、是池中的第几列。
+pub(crate) type RefSlots = std::collections::HashMap<String, (usize, usize)>;
 
 fn compile(g: &Generator) -> Result<Compiled> {
     Ok(match g {
@@ -217,6 +238,8 @@ fn compile(g: &Generator) -> Result<Compiled> {
         }
         // 查询取值在编译前已换成“从列表选”
         Generator::Query { .. } => return Err(Error::internal("query generator not resolved")),
+        // 引用父表在 `plan` 中按取值池编译
+        Generator::Reference { .. } => return Err(Error::invalid(msg!("fake.reference_batch_only"))),
         g => Compiled::Plain(g.clone()),
     })
 }
@@ -229,16 +252,30 @@ fn max_chars(col: &Column) -> Option<usize> {
     }
 }
 
+/// 截到列长。达梦、Oracle、Db2 等默认按字节计长，所以按 UTF-8 字节数截（按字符计长的库里中文值会短一些）。
 fn truncate(s: String, max: Option<usize>) -> String {
-    let max = max.unwrap_or(VALUE_MAX_CHARS).min(VALUE_MAX_CHARS);
-    if s.chars().count() <= max { s } else { s.chars().take(max).collect() }
+    let Some(max) = max else {
+        return if s.chars().count() <= VALUE_MAX_CHARS { s } else { s.chars().take(VALUE_MAX_CHARS).collect() };
+    };
+    let max = max.min(VALUE_MAX_CHARS);
+    if s.len() <= max {
+        return s;
+    }
+    let mut out = String::new();
+    for c in s.chars() {
+        if out.len() + c.len_utf8() > max {
+            break;
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// 第 `i` 行（从 0 起）这一列的值；NULL 为 None。
 fn generate(c: &Compiled, col: &Column, i: u64, rng: &mut impl rand::Rng) -> Option<String> {
     let zh = current_lang() == Lang::ZhCn;
     let g = match c {
-        Compiled::Skip => return None,
+        Compiled::Skip | Compiled::Reference { .. } => return None,
         Compiled::Regex(r) => return Some(truncate(rng.sample::<String, _>(r.as_ref()), max_chars(col))),
         Compiled::Plain(g) => g,
     };
@@ -334,7 +371,7 @@ fn generate(c: &Compiled, col: &Column, i: u64, rng: &mut impl rand::Rng) -> Opt
             let at = from.and_hms_opt(0, 0, 0).expect("合法时间") + Duration::seconds(rng.random_range(0..=secs));
             at.format(pattern).to_string()
         }
-        Generator::Regex { .. } | Generator::Query { .. } => unreachable!("已编译"),
+        Generator::Regex { .. } | Generator::Query { .. } | Generator::Reference { .. } => unreachable!("已编译"),
     };
     Some(truncate(s, max_chars(col)))
 }
@@ -514,9 +551,13 @@ struct Planned<'a> {
 
 impl Planned<'_> {
     /// 第 `i` 行的值；唯一的文本列重抽仍重复时在值后加 `_行号`，其他类型或超出列长时报错。
-    fn next(&mut self, i: u64, rng: &mut impl rand::Rng) -> Result<Option<String>> {
+    /// `chosen` 是本行在各取值池中选中的行。
+    fn next(&mut self, i: u64, rng: &mut impl rand::Rng, pools: &[Pool], chosen: &[usize]) -> Result<Option<String>> {
         if self.nulls > 0.0 && rng.random_bool(self.nulls) {
             return Ok(None);
+        }
+        if let Compiled::Reference { group, pos } = self.compiled {
+            return Ok(pools.get(group).and_then(|p| p.rows.get(chosen[group])).map(|r| r[pos].clone()));
         }
         let first = generate(&self.compiled, self.col, i, rng);
         let Some(seen) = self.seen.as_mut() else { return Ok(first) };
@@ -549,6 +590,11 @@ fn unique_columns(t: &Table) -> HashSet<&str> {
 
 /// 按请求编译各列；返回要写入的列（跳过的不写）。不能为空的列选了 NULL、空值比例或跳过（没有默认值、不是自增）时报错。
 fn plan<'a>(table: &'a Table, columns: &[FakeColumn]) -> Result<Vec<Planned<'a>>> {
+    plan_with(table, columns, None)
+}
+
+/// 同 `plan`；多表生成时 `refs` 给出引用列所在的取值池。
+fn plan_with<'a>(table: &'a Table, columns: &[FakeColumn], refs: Option<&RefSlots>) -> Result<Vec<Planned<'a>>> {
     let unique = unique_columns(table);
     let mut out = Vec::new();
     for fc in columns {
@@ -566,13 +612,23 @@ fn plan<'a>(table: &'a Table, columns: &[FakeColumn]) -> Result<Vec<Planned<'a>>
         if !col.nullable && empty {
             return Err(Error::invalid(msg!("fake.not_null", column = col.name)));
         }
-        let compiled = compile(&fc.generator)?;
+        let compiled = match (&fc.generator, refs) {
+            (Generator::Reference { .. }, Some(slots)) => {
+                let (group, pos) = slots.get(&fc.name).copied().ok_or_else(|| Error::internal("reference not planned"))?;
+                Compiled::Reference { group, pos }
+            }
+            (g, _) => compile(g)?,
+        };
         if matches!(compiled, Compiled::Skip) {
             continue;
         }
         // 递增序列、UUID 本身不重复
+        // 引用列取父表的键，不去重
         let dedupe = unique.contains(col.name.as_str())
-            && !matches!(fc.generator, Generator::Sequence { .. } | Generator::Uuid | Generator::Null);
+            && !matches!(
+                fc.generator,
+                Generator::Sequence { .. } | Generator::Uuid | Generator::Null | Generator::Reference { .. }
+            );
         let nulls = if col.nullable { f64::from(fc.null_ratio.min(100)) / 100.0 } else { 0.0 };
         out.push(Planned { col, compiled, nulls, seen: dedupe.then(HashSet::new) });
     }
@@ -676,12 +732,18 @@ impl Service {
     pub async fn fake_preview(&self, req: &FakeRequest) -> Result<FakePreview> {
         let (profile, t) =
             self.fake_table(&req.profile_id, req.catalog.as_deref(), &req.schema, &req.table).await?;
-        let columns = self.resolve_queries(&profile, &req.columns).await?;
+        let mut columns = self.resolve_queries(&profile, &req.columns).await?;
+        // 预览不读父表：引用列显示引用的位置
+        for c in columns.iter_mut() {
+            if let Generator::Reference { table, column } = &c.generator {
+                c.generator = Generator::Fixed { value: format!("→ {table}.{column}") };
+            }
+        }
         let mut cols = plan(&t, &columns)?;
         let mut rng = rand::rng();
         let mut rows = Vec::new();
         for i in 0..PREVIEW_ROWS as u64 {
-            rows.push(cols.iter_mut().map(|c| c.next(i, &mut rng)).collect::<Result<Vec<_>>>()?);
+            rows.push(cols.iter_mut().map(|c| c.next(i, &mut rng, &[], &[])).collect::<Result<Vec<_>>>()?);
         }
         Ok(FakePreview { columns: cols.iter().map(|c| c.col.name.clone()).collect(), rows })
     }
@@ -709,7 +771,7 @@ impl Service {
             for i in 0..rows {
                 let rec: Vec<String> = cols
                     .iter_mut()
-                    .map(|c| c.next(i, &mut rng).map(Option::unwrap_or_default))
+                    .map(|c| c.next(i, &mut rng, &[], &[]).map(Option::unwrap_or_default))
                     .collect::<Result<_>>()?;
                 out.write_record(&rec).map_err(csv_err)?;
             }
@@ -827,7 +889,7 @@ pub(crate) fn parse_ai(text: &str, table: &Table) -> Result<Vec<AiFakeColumn>> {
             values.truncate(AI_PICK_MAX);
         }
         let fits = match &g {
-            Generator::Query { .. } => false,
+            Generator::Query { .. } | Generator::Reference { .. } => false,
             Generator::Null => col.nullable,
             Generator::Skip => col.nullable || col.default.is_some() || col.auto_increment,
             _ => true,
@@ -856,6 +918,13 @@ mod tests {
             auto_increment: false,
             generated: None,
         }
+    }
+
+    #[test]
+    fn truncates_by_utf8_bytes_for_column_length() {
+        assert_eq!(truncate("中文名称".into(), Some(7)), "中文");
+        assert_eq!(truncate("abcdef".into(), Some(4)), "abcd");
+        assert_eq!(truncate("中文".into(), None), "中文");
     }
 
     #[test]
@@ -989,14 +1058,14 @@ mod tests {
         let mut rng = rand::rng();
         let (mut codes, mut nulls) = (HashSet::new(), 0);
         for i in 0..300 {
-            assert!(codes.insert(p[0].next(i, &mut rng).unwrap().unwrap()));
-            nulls += usize::from(p[1].next(i, &mut rng).unwrap().is_none());
+            assert!(codes.insert(p[0].next(i, &mut rng, &[], &[]).unwrap().unwrap()));
+            nulls += usize::from(p[1].next(i, &mut rng, &[], &[]).unwrap().is_none());
         }
         assert!((60..240).contains(&nulls), "{nulls}");
         // 列太短，加行号也放不下时报错
         t.columns[0] = col("code", LogicalType::VarChar { len: Some(1) });
         let mut p = plan(&t, &cols[..1]).unwrap();
-        let r: Result<Vec<_>> = (0..100).map(|i| p[0].next(i, &mut rng)).collect();
+        let r: Result<Vec<_>> = (0..100).map(|i| p[0].next(i, &mut rng, &[], &[])).collect();
         assert!(r.is_err());
     }
 

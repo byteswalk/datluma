@@ -1745,3 +1745,24 @@ body {
   border-radius: 4px;
   user-select: text;
 }
+
+/* 多表生成测试数据：左侧按生成顺序的表 */
+.fake-batch-table {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.fake-batch-table:hover {
+  background: var(--hover, rgba(127, 127, 127, 0.12));
+}
+.fake-batch-table.active {
+  background: var(--selected, rgba(127, 127, 127, 0.2));
+}
+.fake-batch-table .ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

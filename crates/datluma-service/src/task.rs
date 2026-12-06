@@ -43,6 +43,8 @@ pub enum TaskKind {
     Restore,
     /// 数据比对（同步用 Sync）。
     DataCompare,
+    /// 多表生成测试数据：依次等待各表的导入任务。
+    Fake,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

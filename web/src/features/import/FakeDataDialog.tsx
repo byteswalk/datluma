@@ -15,7 +15,7 @@ import { useTaskTracker } from './track'
 
 type Kind = FakeGenerator['kind']
 
-const KINDS: Kind[] = [
+export const KINDS: Kind[] = [
   'skip',
   'null',
   'fixed',
@@ -87,7 +87,7 @@ export function defaultGenerator(kind: Kind): FakeGenerator {
 }
 
 /** 生成方式的参数输入。 */
-function Params({ gen, onChange }: { gen: FakeGenerator; onChange(g: FakeGenerator): void }) {
+export function Params({ gen, onChange }: { gen: FakeGenerator; onChange(g: FakeGenerator): void }) {
   const { t } = useTranslation()
   const num = (key: string, value: number, extra: { min?: number; precision?: number } = {}) => (
     <InputNumber

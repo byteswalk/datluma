@@ -44,6 +44,7 @@ export function useTaskTracker() {
     if (st.phase === 'scanning') return t('import.task.scanning') + tail
     if (st.phase === 'creating') return t('import.task.creating')
     if (st.phase === 'clearing') return t('import.task.clearing')
+    if (st.kind === 'fake') return t('import.fakeBatch.progress', { done: p.statements_done, total: p.statements_total, written: p.rows_written })
     if (st.kind === 'backup') return t('import.backup.written', { size: sizeText(p.read) })
     if (st.kind === 'restore') return t('import.backup.restoring', { size: sizeText(p.total) })
     if (st.kind === 'sql_file') {
@@ -142,6 +143,8 @@ export function useTaskTracker() {
     if (st.kind === 'import') {
       lines.push(t('import.result.written', { count: p.rows_written }))
       if (p.rows_skipped) lines.push(t('import.result.skipped', { count: p.rows_skipped }))
+    } else if (st.kind === 'fake') {
+      lines.push(t('import.fakeBatch.result', { done: p.statements_done, written: p.rows_written }))
     } else if (st.kind === 'backup') {
       if (st.state === 'done') lines.push(t('import.backup.size', { size: sizeText(p.read) }))
     } else if (st.kind === 'restore') {

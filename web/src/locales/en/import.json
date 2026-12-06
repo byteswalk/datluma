@@ -195,7 +195,8 @@
       "landline": "Landline",
       "post_code": "Postal code",
       "char_date": "Date as text",
-      "query": "Values from a query"
+      "query": "Values from a query",
+      "reference": "Reference parent"
     },
     "nullRatio": "NULL %",
     "asCode": "Code",
@@ -246,5 +247,22 @@
     "restored": "Restore finished",
     "download": "Download backup file",
     "problems": "Restore finished with {{count}} errors or warnings; see the log"
+  },
+  "fakeBatch": {
+    "title": "Generate test data (several tables): {{schema}}",
+    "tablesHint": "Select tables and row counts. Foreign key columns take keys from the parent table; selected parents are generated first.",
+    "addParents": "Add referenced tables",
+    "table": "Table",
+    "comment": "Comment",
+    "refs": "References",
+    "next": "Next",
+    "back": "Back",
+    "order": "Order: ",
+    "outside": "References unselected tables {{tables}}: keys come from their existing rows.",
+    "cycle": "These tables reference each other, so no order exists: {{tables}}. Set one nullable foreign key column to NULL.",
+    "taskTitle": "Generate test data: {{count}} tables, {{rows}} rows",
+    "prodContent": "Generated rows will be inserted into {{count}} tables of {{schema}}.",
+    "progress": "Table {{done}} / {{total}}, {{written}} rows written",
+    "result": "Wrote {{done}} tables, {{written}} rows"
   }
 }
