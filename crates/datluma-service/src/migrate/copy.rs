@@ -14,8 +14,19 @@ use super::values::{key_text, to_target};
 use crate::export::EXPORT_LOB_LIMIT;
 use crate::import::{OnError, exec};
 
+/// 这一轮从头搬运：第一次搬运，或没有主键（不能续传）、还没有断点。
+pub(crate) fn starts_over(c: &TableCopy, state: TableState, has_last: bool) -> bool {
+    state == TableState::Pending || c.key.is_empty() || !has_last
+}
+
+/// 这一轮开始前要清空目标表：清空后导入，或不追加的表从头重迁。
+pub(crate) fn clears(c: &TableCopy, state: TableState, has_last: bool) -> bool {
+    starts_over(c, state, has_last) && (c.replace || (state != TableState::Pending && !c.append))
+}
+
 /// 搬运一张表。返回错误时这张表停在最后提交的批之后（取消时为 `Cancelled`）。
-pub(crate) async fn copy_table(ctx: &Ctx, c: &TableCopy) -> Result<()> {
+/// `cleared`：迁数据开始时已按外键顺序清空了目标表（见 [`clears`]），这里不再清空。
+pub(crate) async fn copy_table(ctx: &Ctx, c: &TableCopy, cleared: bool) -> Result<()> {
     let mut src = ctx.connect_source().await?;
     src.set_lob_limit(EXPORT_LOB_LIMIT);
     let mut tgt = match ctx.connect_target().await {
@@ -25,7 +36,7 @@ pub(crate) async fn copy_table(ctx: &Ctx, c: &TableCopy) -> Result<()> {
             return Err(e);
         }
     };
-    let result = copy(ctx, c, &mut src, &mut tgt).await;
+    let result = copy(ctx, c, cleared, &mut src, &mut tgt).await;
     if result.is_err() {
         let _ = tgt.rollback().await;
     }
@@ -37,6 +48,7 @@ pub(crate) async fn copy_table(ctx: &Ctx, c: &TableCopy) -> Result<()> {
 async fn copy(
     ctx: &Ctx,
     c: &TableCopy,
+    cleared: bool,
     src: &mut Box<dyn Connection>,
     tgt: &mut Box<dyn Connection>,
 ) -> Result<()> {
@@ -49,13 +61,13 @@ async fn copy(
     let key_names: Vec<String> = c.key.iter().map(|&i| c.source_columns[i].clone()).collect();
     let resumable = !c.key.is_empty();
     // 第一次搬运，或没有主键的表重迁：从头开始
-    let fresh = state == TableState::Pending || !resumable || last.is_none();
+    let fresh = starts_over(c, state, last.is_some());
     if fresh {
         if state != TableState::Pending && c.append && !resumable {
             return Err(Error::invalid(msg!("migrate.no_key_append", table = c.source)));
         }
         let target_read = TableRead { schema: &ts, table: &c.target, columns: &[], key: &[], filter: None };
-        if c.replace || (state != TableState::Pending && !c.append) {
+        if !cleared && clears(c, state, last.is_some()) {
             let sql = format!("DELETE FROM {}", td.qualified(Some(&ts), &c.target));
             let result = exec(tgt, &sql, &[]).await;
             ctx.report(&sql, &result).await;

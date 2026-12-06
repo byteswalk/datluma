@@ -42,6 +42,10 @@ pub struct TableCopy {
     pub replace: bool,
     /// 追加到已有数据：校验时加上原有的行数。
     pub append: bool,
+    /// 这次也搬运的、被这张表的外键引用的表（源表名，不含自己）。目标表已有时外键还在：
+    /// 清空时先清引用方，写入时先写被引用的表。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parents: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -13,7 +13,7 @@ use serde::Serialize;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
-use super::copy::copy_table;
+use super::copy::{clears, copy_table};
 use super::record::{
     Adjustment, MigrationPhase, MigrationRecord, Mismatch, TableCopy, TableState, Verify, now_ms,
 };
@@ -335,69 +335,142 @@ async fn statements(ctx: &Ctx, phase: u8) -> Result<()> {
 }
 
 /// 迁数据：没有完成的表按并行数同时搬运。某张表失败只标记这张表；取消时等正在搬运的表停下后返回。
+/// 目标表已有外键时（清空后导入、追加）：先按引用方在前的顺序清空，再按 [`waves`] 一批批写入，被引用的表先写。
 async fn data(ctx: &Ctx) -> Result<()> {
-    let (copies, parallel) = ctx.with(|r| {
-        let copies: Vec<TableCopy> = r
-            .copies
-            .iter()
-            .filter(|c| {
-                r.tables.get(&c.source).is_some_and(|t| {
-                    matches!(t.state, TableState::Pending | TableState::Copying | TableState::Failed)
-                })
-            })
-            .cloned()
-            .collect();
-        (copies, r.plan.data.parallel.clamp(1, 4))
-    })?;
-    let sem = Arc::new(Semaphore::new(parallel));
-    let mut set = JoinSet::new();
-    for c in copies {
-        let permit = sem.clone().acquire_owned().await.map_err(|_| lock_error())?;
-        if ctx.task.cancelled() {
-            break;
+    let (copies, has_last, parallel) = ctx.with(|r| {
+        let mut copies = Vec::new();
+        let mut has_last = Vec::new();
+        for c in &r.copies {
+            let Some(t) = r.tables.get(&c.source) else { continue };
+            if matches!(t.state, TableState::Pending | TableState::Copying | TableState::Failed) {
+                copies.push(c.clone());
+                has_last.push((t.state, t.last_key.is_some()));
+            }
         }
-        let ctx = ctx.clone();
-        set.spawn(async move {
-            let _permit = permit;
-            let started = Instant::now();
-            let _ = ctx.with(|r| {
-                if let Some(t) = r.tables.get_mut(&c.source) {
-                    t.run_started = Some((started, t.rows));
+        (copies, has_last, r.plan.data.parallel.clamp(1, 4))
+    })?;
+    let waves = waves(&copies);
+    let ordered = waves.len() > 1;
+    let mut skip = vec![false; copies.len()];
+    if ordered {
+        let order: Vec<usize> = waves.iter().rev().flat_map(|w| w.iter().rev().copied()).collect();
+        let to_clear: Vec<usize> =
+            order.into_iter().filter(|&i| clears(&copies[i], has_last[i].0, has_last[i].1)).collect();
+        if !to_clear.is_empty() {
+            let (td, ts) = (ctx.target_dialect, ctx.target_schema()?);
+            let mut tgt = ctx.connect_target().await?;
+            for i in to_clear {
+                if ctx.task.cancelled() {
+                    break;
                 }
-            });
-            let result = copy_table(&ctx, &c).await;
-            let rows = ctx.with(|r| r.tables.get(&c.source).map_or(0, |t| t.rows)).unwrap_or(0);
-            let summary = format!("-- copy {} -> {}", c.source, c.target);
-            ctx.report(&summary, &result.as_ref().map(|_| rows).map_err(Clone::clone)).await;
-            let _ = ctx.with(|r| {
-                if let Some(t) = r.tables.get_mut(&c.source) {
-                    t.elapsed_ms += started.elapsed().as_millis() as u64;
-                    t.run_started = None;
-                    match &result {
-                        Ok(()) => {
-                            t.state = TableState::Done;
-                            t.error = None;
-                        }
-                        // 取消时保持"迁移中"，继续时从断点接着做
-                        Err(Error::Cancelled) => {}
-                        Err(e) => {
+                let c = &copies[i];
+                let sql = format!("DELETE FROM {}", td.qualified(Some(&ts), &c.target));
+                let result = exec(&mut tgt, &sql, &[]).await;
+                ctx.report(&sql, &result).await;
+                if let Err(e) = result {
+                    skip[i] = true;
+                    let _ = ctx.with(|r| {
+                        if let Some(t) = r.tables.get_mut(&c.source) {
                             t.state = TableState::Failed;
                             t.error = Some(e.to_string());
                         }
-                    }
+                    });
                 }
-            });
-            let _ = ctx.save();
-            result
-        });
+            }
+            let _ = tgt.close().await;
+            ctx.save()?;
+        }
     }
+    let sem = Arc::new(Semaphore::new(parallel));
     let mut cancelled = ctx.task.cancelled();
-    while let Some(r) = set.join_next().await {
-        if matches!(r, Ok(Err(Error::Cancelled))) {
-            cancelled = true;
+    for wave in waves {
+        if cancelled {
+            break;
+        }
+        let mut set = JoinSet::new();
+        for i in wave {
+            if skip[i] {
+                continue;
+            }
+            let permit = sem.clone().acquire_owned().await.map_err(|_| lock_error())?;
+            if ctx.task.cancelled() {
+                break;
+            }
+            let (ctx, c) = (ctx.clone(), copies[i].clone());
+            set.spawn(async move {
+                let _permit = permit;
+                let started = Instant::now();
+                let _ = ctx.with(|r| {
+                    if let Some(t) = r.tables.get_mut(&c.source) {
+                        t.run_started = Some((started, t.rows));
+                    }
+                });
+                let result = copy_table(&ctx, &c, ordered).await;
+                let rows = ctx.with(|r| r.tables.get(&c.source).map_or(0, |t| t.rows)).unwrap_or(0);
+                let summary = format!("-- copy {} -> {}", c.source, c.target);
+                ctx.report(&summary, &result.as_ref().map(|_| rows).map_err(Clone::clone)).await;
+                let _ = ctx.with(|r| {
+                    if let Some(t) = r.tables.get_mut(&c.source) {
+                        t.elapsed_ms += started.elapsed().as_millis() as u64;
+                        t.run_started = None;
+                        match &result {
+                            Ok(()) => {
+                                t.state = TableState::Done;
+                                t.error = None;
+                            }
+                            // 取消时保持"迁移中"，继续时从断点接着做
+                            Err(Error::Cancelled) => {}
+                            Err(e) => {
+                                t.state = TableState::Failed;
+                                t.error = Some(e.to_string());
+                            }
+                        }
+                    }
+                });
+                let _ = ctx.save();
+                result
+            });
+        }
+        cancelled |= ctx.task.cancelled();
+        while let Some(r) = set.join_next().await {
+            if matches!(r, Ok(Err(Error::Cancelled))) {
+                cancelled = true;
+            }
         }
     }
     if cancelled { Err(Error::Cancelled) } else { Ok(()) }
+}
+
+/// 按外键把要搬运的表分批（下标）：每批只引用前面批次中的表，同一批内可以并行。
+/// 引用不在这次搬运中的表的不算；互相引用（环）的表放在最后一批。没有外键时只有一批。
+fn waves(copies: &[TableCopy]) -> Vec<Vec<usize>> {
+    let index: std::collections::HashMap<&str, usize> =
+        copies.iter().enumerate().map(|(i, c)| (c.source.as_str(), i)).collect();
+    let deps: Vec<Vec<usize>> = copies
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            c.parents.iter().filter_map(|p| index.get(p.as_str()).copied()).filter(|&j| j != i).collect()
+        })
+        .collect();
+    let mut placed = vec![false; copies.len()];
+    let mut waves = Vec::new();
+    loop {
+        let wave: Vec<usize> =
+            (0..copies.len()).filter(|&i| !placed[i] && deps[i].iter().all(|&j| placed[j])).collect();
+        if wave.is_empty() {
+            break;
+        }
+        for &i in &wave {
+            placed[i] = true;
+        }
+        waves.push(wave);
+    }
+    let rest: Vec<usize> = (0..copies.len()).filter(|&i| !placed[i]).collect();
+    if !rest.is_empty() {
+        waves.push(rest);
+    }
+    waves
 }
 
 /// 调整自增列和序列：自增推到当前最大值之后，序列推到源序列的位置。出错只记下。
@@ -708,6 +781,102 @@ mod tests {
         assert!(
             log.iter().any(|l| l.contains("ADD UNIQUE")) && !log.iter().any(|l| l.contains("COMMENT ON a"))
         );
+    }
+
+    #[test]
+    fn waves_put_parents_first() {
+        let copy = |name: &str, parents: &[&str]| TableCopy {
+            source: name.into(),
+            target: name.into(),
+            source_columns: vec!["id".into()],
+            target_columns: vec![],
+            key: vec![0],
+            filter: None,
+            identity: None,
+            replace: true,
+            append: false,
+            parents: parents.iter().map(|p| p.to_string()).collect(),
+        };
+        // g → c → p，q 独立；r 引用不在这次迁移中的表；x、y 互相引用（环）
+        let copies = vec![
+            copy("g", &["c"]),
+            copy("c", &["p", "c"]),
+            copy("p", &[]),
+            copy("q", &[]),
+            copy("r", &["gone"]),
+            copy("x", &["y"]),
+            copy("y", &["x"]),
+        ];
+        let names = |w: &Vec<Vec<usize>>| {
+            w.iter()
+                .map(|l| l.iter().map(|&i| copies[i].source.as_str()).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(&waves(&copies)), [vec!["p", "q", "r"], vec!["c"], vec!["g"], vec!["x", "y"]]);
+        // 没有外键时只有一批，并行不受影响
+        assert_eq!(waves(&copies[2..5]).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn replace_clears_children_first_and_copies_parents_first() {
+        let (s, profile, log, dir) = service();
+        s.migrations.set_dir(dir.path().join("migrations"));
+        let profile = s.profile(&profile).unwrap();
+        let copy = |name: &str, parents: &[&str]| TableCopy {
+            source: name.into(),
+            target: name.into(),
+            source_columns: vec!["id".into()],
+            target_columns: vec![],
+            key: vec![0],
+            filter: None,
+            identity: None,
+            replace: true,
+            append: false,
+            parents: parents.iter().map(|p| p.to_string()).collect(),
+        };
+        let mut r = record("f0");
+        r.plan.data.parallel = 4;
+        r.copies = vec![copy("kid", &["mid"]), copy("mid", &["top"]), copy("top", &[])];
+        r.tables = r
+            .copies
+            .iter()
+            .map(|c| {
+                (c.source.clone(), crate::migrate::record::TableProgress::new(TableState::Pending, None))
+            })
+            .collect();
+        let task = s.tasks.create(TaskKind::Migrate).unwrap();
+        let dialect = Dialect::new(Variant::Postgres);
+        let exec = ExecContext::new(&profile, dialect, crate::policy::Operation::Migrate);
+        let ctx = Ctx {
+            service: s.clone(),
+            task: task.clone(),
+            record: Arc::new(Mutex::new(r)),
+            source: profile.clone(),
+            target: profile,
+            source_dialect: dialect,
+            target_dialect: dialect,
+            source_password: String::new(),
+            target_password: String::new(),
+            exec,
+        };
+        data(&ctx).await.unwrap();
+        let log = log.lock().unwrap().clone();
+        let at = |verb: &str, t: &str| {
+            log.iter()
+                .position(|l| {
+                    l.starts_with(&format!("execute {verb}"))
+                        && (l.contains(&format!(".{t} "))
+                            || l.ends_with(&format!(".{t}"))
+                            || l.contains(&format!(".\"{t}\"")))
+                })
+                .unwrap_or_else(|| panic!("没有 {verb} {t}：{log:#?}"))
+        };
+        assert!(at("DELETE", "kid") < at("DELETE", "mid") && at("DELETE", "mid") < at("DELETE", "top"));
+        assert!(at("DELETE", "top") < at("SELECT", "top"));
+        assert!(at("SELECT", "top") < at("SELECT", "mid") && at("SELECT", "mid") < at("SELECT", "kid"));
+        assert_eq!(log.iter().filter(|l| l.starts_with("execute DELETE")).count(), 3);
+        let r = ctx.snapshot().unwrap();
+        assert!(r.tables.values().all(|t| t.state == TableState::Done), "{:?}", r.tables);
     }
 
     fn task_id(ctx: &Ctx) -> String {

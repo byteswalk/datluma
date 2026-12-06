@@ -714,7 +714,15 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
             ))}
           {task && !running && (
             <Alert
-              type={task.state === 'done' && !task.failures.length ? 'success' : task.state === 'done' || task.state === 'cancelled' ? 'warning' : 'error'}
+              type={
+                task.state === 'done' &&
+                !task.failures.length &&
+                !task.migration?.tables.some((x) => x.state === 'failed')
+                  ? 'success'
+                  : task.state === 'done' || task.state === 'cancelled'
+                    ? 'warning'
+                    : 'error'
+              }
               showIcon
               title={
                 task.state === 'done'

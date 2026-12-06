@@ -454,7 +454,23 @@ impl Service {
                 filter: ov.and_then(|o| o.filter.clone()).filter(|f| !f.trim().is_empty()),
                 replace: action == Some(ExistingAction::Replace),
                 append: action == Some(ExistingAction::Append),
+                parents: vec![],
             });
+        }
+        // 目标表已有（清空后导入、追加）时外键还在，记下这次也搬运的被引用表，按依赖顺序清空和写入
+        let copied: BTreeSet<String> = copies.iter().map(|c| c.source.clone()).collect();
+        for c in copies.iter_mut().filter(|c| c.replace || c.append) {
+            let Some(source) = l.tables.iter().find(|x| x.name == c.source) else { continue };
+            for fk in &source.foreign_keys {
+                let same_schema = fk.ref_schema.as_deref().is_none_or(|s| s == plan.source.schema);
+                if same_schema
+                    && fk.ref_table != c.source
+                    && copied.contains(&fk.ref_table)
+                    && !c.parents.contains(&fk.ref_table)
+                {
+                    c.parents.push(fk.ref_table.clone());
+                }
+            }
         }
         let sequences = if plan.mode == MigrationMode::Structure {
             vec![]
