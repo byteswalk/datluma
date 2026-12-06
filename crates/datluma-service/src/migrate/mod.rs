@@ -31,9 +31,10 @@ use crate::task::{TaskKind, TaskPhase};
 pub use assess::{AssessFormat, AssessmentRequest};
 pub use objects::{ObjectAction, ObjectKey, ObjectState, ObjectWork, ObjectsRun, ObjectsView};
 pub use record::{MigrationPhase, MigrationRecords, MigrationSummary, Mismatch, TableState, Verify};
-use record::{MigrationRecord, TableCopy, TableProgress, now_ms};
+pub(crate) use record::{MigrationRecord, TableCopy, TableProgress, now_ms};
 use run::Ctx;
 pub use run::{MigrationProgress, TableView};
+pub(crate) use run::as_u64;
 
 /// 迁移的一端：连接和 schema。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,7 +164,12 @@ fn problems(plan: &MigrationPlan, draft: &MigrationDraft) -> Vec<Msg> {
     if plan.target.type_only() {
         out.push(msg!("migrate.type_only_target"));
     } else if plan.source == plan.target {
-        out.push(msg!("migrate.same_target"));
+        // 同一个模式里只允许每张表都换了名字（历史数据归档到同库的归档表）
+        let renamed_all = draft.sequences.is_empty()
+            && draft.tables.iter().all(|t| !t.target.name.eq_ignore_ascii_case(&t.source));
+        if draft.tables.is_empty() || !renamed_all {
+            out.push(msg!("migrate.same_target"));
+        }
     }
     if draft.tables.is_empty() && draft.sequences.is_empty() {
         out.push(msg!("migrate.nothing"));

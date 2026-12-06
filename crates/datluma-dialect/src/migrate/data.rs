@@ -81,9 +81,17 @@ impl TableRead<'_> {
     /// 按一批主键取行（数据比对）：`(k1 = ? AND k2 = ?) OR …`，不带过滤条件。参数是各行主键值依次展开
     /// （见 `keys_params`），`keys` 决定 PG 的类型转换。
     pub fn rows_by_keys(&self, d: &Dialect, keys: &[Vec<Value>]) -> String {
+        format!("{} WHERE {}", self.base(d), self.key_conds(d, keys))
+    }
+
+    /// 按一批主键删除（历史数据归档）：条件与 `rows_by_keys` 相同，参数也是 `keys_params`。
+    pub fn delete_by_keys(&self, d: &Dialect, keys: &[Vec<Value>]) -> String {
+        format!("DELETE FROM {} WHERE {}", d.qualified(Some(self.schema), self.table), self.key_conds(d, keys))
+    }
+
+    fn key_conds(&self, d: &Dialect, keys: &[Vec<Value>]) -> String {
         let mut n = 0;
-        let ors = keys
-            .iter()
+        keys.iter()
             .map(|row| {
                 let ands = self
                     .key
@@ -98,8 +106,7 @@ impl TableRead<'_> {
                 format!("({ands})")
             })
             .collect::<Vec<_>>()
-            .join(" OR ");
-        format!("{} WHERE {ors}", self.base(d))
+            .join(" OR ")
     }
 
     /// 按主键取一行（抽样比对时读目标），不带过滤条件。`key` 为参数（决定 PG 的类型转换）。
@@ -377,5 +384,17 @@ LIMIT 50 OFFSET 0"
             "SELECT a, b, c FROM app.t WHERE (a = ? AND b = ?)"
         );
         assert_eq!(keys_params(&keys).len(), 4);
+    }
+
+    #[test]
+    fn delete_by_keys_ignores_filter() {
+        let (cols, key) = (s(&["id", "v"]), s(&["id"]));
+        let read = TableRead { schema: "app", table: "t", columns: &cols, key: &key, filter: Some("v < 9") };
+        let keys = vec![vec![Value::Int(1)], vec![Value::Int(2)]];
+        assert_eq!(
+            read.delete_by_keys(&d(Variant::Postgres), &keys),
+            "DELETE FROM app.t WHERE (id = $1) OR (id = $2)"
+        );
+        assert_eq!(read.delete_by_keys(&d(Variant::SqlServer), &keys[..1]), "DELETE FROM app.t WHERE (id = @P1)");
     }
 }

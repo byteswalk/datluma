@@ -63,6 +63,7 @@
     "sqlFile": "执行 SQL 文件…",
     "backupRuns": "备份记录",
     "backupTable": "备份此表…",
+    "archiveTable": "归档数据…",
     "backup": "备份…",
     "restore": "恢复…",
     "exportData": "导出数据…",

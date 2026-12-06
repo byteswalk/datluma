@@ -63,6 +63,7 @@
     "sqlFile": "Run SQL File…",
     "backupRuns": "Backup records",
     "backupTable": "Back up this table…",
+    "archiveTable": "Archive rows…",
     "backup": "Back up…",
     "restore": "Restore…",
     "exportData": "Export Data…",

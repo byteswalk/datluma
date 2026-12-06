@@ -341,7 +341,7 @@ impl Service {
         allow_path: bool,
     ) -> Result<String> {
         if req.output.is_some() && !allow_path {
-            return Err(Error::invalid(msg!("document.path_not_allowed")));
+            return Err(Error::invalid(msg!("export.path_not_allowed")));
         }
         let lang = current_lang();
         let (l, preview) = self.prepare_migration(&req.plan, false).await?;

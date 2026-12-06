@@ -2,6 +2,7 @@
 //! 另提供前端页面的静态文件服务（`with_web`）。桌面模式和浏览器模式（`datluma-server`）共用。所有请求都要带访问令牌，浏览器请求还要通过 Origin 校验。
 
 mod ai;
+mod archives;
 mod auth;
 mod design;
 mod diagrams;
@@ -200,6 +201,11 @@ pub fn api_routes() -> Router<AppState> {
         .route("/migrations/{id}/objects/convert", post(migrations::convert_object))
         .route("/migrations/{id}/objects/export", get(migrations::export_objects))
         .route("/migrations/{id}/report", post(migrations::report))
+        .route("/archives", get(archives::list).post(archives::start))
+        .route("/archives/estimate", post(archives::estimate))
+        .route("/archives/{id}", delete(archives::remove))
+        .route("/archives/{id}/resume", post(archives::resume))
+        .route("/archives/{id}/report", get(archives::report))
         .route("/exports", post(exports::create))
         .route("/exports/{id}", get(exports::status).delete(exports::cancel_or_remove))
         .route("/exports/{id}/file", get(exports::file))

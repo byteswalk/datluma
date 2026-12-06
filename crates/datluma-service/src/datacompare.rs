@@ -215,7 +215,7 @@ fn pair_tables(source: Table, target: Table) -> std::result::Result<Pair, Msg> {
 }
 
 /// 读完一个查询的全部行。
-async fn read_rows(conn: &mut Box<dyn Connection>, sql: &str, params: &[Value]) -> Result<Vec<Vec<Value>>> {
+pub(crate) async fn read_rows(conn: &mut Box<dyn Connection>, sql: &str, params: &[Value]) -> Result<Vec<Vec<Value>>> {
     let mut stream = conn.execute(sql, params).await?;
     let mut rows = Vec::new();
     while let Some(ev) = stream.next(1000).await? {
@@ -227,20 +227,20 @@ async fn read_rows(conn: &mut Box<dyn Connection>, sql: &str, params: &[Value]) 
 }
 
 /// 每块的行数。
-fn chunk_rows(key_len: usize) -> usize {
+pub(crate) fn chunk_rows(key_len: usize) -> usize {
     (CHUNK_PARAMS / key_len.max(1)).clamp(1, CHUNK_ROWS)
 }
 
 /// 一边的连接和读法。
-struct Reader<'a> {
-    conn: Box<dyn Connection>,
-    dialect: Dialect,
-    schema: &'a str,
+pub(crate) struct Reader<'a> {
+    pub conn: Box<dyn Connection>,
+    pub dialect: Dialect,
+    pub schema: &'a str,
 }
 
 impl Reader<'_> {
     /// 按主键顺序读一块：`last` 之后的至多 `n` 行。
-    async fn chunk(
+    pub(crate) async fn chunk(
         &mut self,
         read: &TableRead<'_>,
         last: Option<&[Value]>,
@@ -252,7 +252,7 @@ impl Reader<'_> {
     }
 
     /// 按主键精确取回这些行。
-    async fn by_keys(&mut self, read: &TableRead<'_>, keys: &[Vec<Value>]) -> Result<Vec<Vec<Value>>> {
+    pub(crate) async fn by_keys(&mut self, read: &TableRead<'_>, keys: &[Vec<Value>]) -> Result<Vec<Vec<Value>>> {
         if keys.is_empty() {
             return Ok(vec![]);
         }
@@ -262,7 +262,7 @@ impl Reader<'_> {
 }
 
 /// 规整后的一行（换算成目标列的类型写成文本）。
-fn normalized(row: &[Value], cols: &[Column], empty_is_null: bool) -> Vec<String> {
+pub(crate) fn normalized(row: &[Value], cols: &[Column], empty_is_null: bool) -> Vec<String> {
     row.iter().zip(cols).map(|(v, c)| normalize(v, c, empty_is_null)).collect()
 }
 
@@ -275,7 +275,7 @@ fn hash_rows<'a>(rows: impl Iterator<Item = &'a Vec<String>>) -> u64 {
 }
 
 /// 主键的规整文本（两边配对用）。
-fn key_of(norm: &[String], key: &[usize]) -> Vec<String> {
+pub(crate) fn key_of(norm: &[String], key: &[usize]) -> Vec<String> {
     key.iter().map(|&i| norm[i].clone()).collect()
 }
 
@@ -485,7 +485,7 @@ async fn diff_table(
 }
 
 impl Service {
-    async fn open_reader<'a>(&self, side: &'a DataSide) -> Result<(Profile, Reader<'a>)> {
+    pub(crate) async fn open_reader<'a>(&self, side: &'a DataSide) -> Result<(Profile, Reader<'a>)> {
         let profile = self.profile(&side.profile)?.in_catalog(side.catalog.as_deref());
         let password = self.password(&profile.id).await?;
         let (mut conn, dialect) = self.registry.connect(&profile, password).await?;

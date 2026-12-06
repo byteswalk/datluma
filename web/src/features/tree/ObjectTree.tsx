@@ -236,7 +236,7 @@ async function loadChildren(api: Api, profiles: Profile[], k: NodeKey): Promise<
 /** 通用 JDBC 连接上不显示的菜单项：要生成 DDL 或依赖库专有功能的。
  * 只靠 DatabaseMetaData 和标准 SQL 的（ER 图、模型、数据字典、规范检查、作迁移源、导入、测试数据）照常显示。 */
 const JDBC_HIDDEN = new Set([
-  'privileges', 'new-table', 'import-new', 'backup', 'restore', 'backup-runs', 'backup-table', 'compare-model',
+  'privileges', 'new-table', 'import-new', 'backup', 'restore', 'backup-runs', 'backup-table', 'archive-table', 'compare-model',
   'design', 'ddl', 'grant-to', 'who-can-access', 'drop-table',
 ])
 
@@ -733,6 +733,8 @@ export default function ObjectTree() {
     if (target === 'table' && BACKUP_DRIVERS.has(driver) && driver !== 'sqlite') {
       items.push({ key: 'backup-table', label: t('tree.menu.backupTable') })
     }
+    // 历史数据归档：复制到归档表、核对、可删源行
+    if (target === 'table') items.push({ key: 'archive-table', label: t('tree.menu.archiveTable') })
     if (target) items.push({ key: 'export-data', label: t('tree.menu.exportData') })
     if (ddlKind(k.kind, k.routineKind)) items.push({ key: 'ddl', label: t('tree.menu.viewDdl') })
     if (target) {
@@ -808,6 +810,8 @@ export default function ObjectTree() {
         useImportDialogs.getState().openBackup({ profileId: k.profileId, schema: k.schema, mode: key })
       } else if (key === 'backup-table' && k.type === 'o') {
         useImportDialogs.getState().openBackup({ profileId: k.profileId, schema: k.schema, mode: 'backup', tables: [k.name] })
+      } else if (key === 'archive-table' && k.type === 'o') {
+        useImportDialogs.getState().openArchive({ profileId: k.profileId, schema: k.schema, table: k.name })
       } else if (key === 'backup-runs' && k.type === 's') {
         useImportDialogs.getState().openRuns({ profileId: k.profileId, schema: k.schema })
       } else if (key === 'fake-batch' && k.type === 's') {

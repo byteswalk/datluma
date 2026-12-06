@@ -46,6 +46,15 @@ export interface BackupTarget {
 export interface BackupRunsTarget {
   profileId: string
   schema?: string
+  /** 打开哪个页签：备份记录（默认）或归档记录。 */
+  tab?: 'backup' | 'archive'
+}
+
+/** 历史数据归档：源表。 */
+export interface ArchiveTarget {
+  profileId: string
+  schema: string
+  table: string
 }
 
 interface DialogState {
@@ -55,6 +64,9 @@ interface DialogState {
   fakeBatchTarget: FakeBatchTarget | null
   backupTarget: BackupTarget | null
   runsTarget: BackupRunsTarget | null
+  archiveTarget: ArchiveTarget | null
+  openArchive(target: ArchiveTarget): void
+  closeArchive(): void
   openRuns(target: BackupRunsTarget): void
   closeRuns(): void
   openFakeBatch(target: FakeBatchTarget): void
@@ -76,6 +88,9 @@ export const useImportDialogs = create<DialogState>()((set) => ({
   fakeBatchTarget: null,
   backupTarget: null,
   runsTarget: null,
+  archiveTarget: null,
+  openArchive: (archiveTarget) => set({ archiveTarget }),
+  closeArchive: () => set({ archiveTarget: null }),
   openRuns: (runsTarget) => set({ runsTarget }),
   closeRuns: () => set({ runsTarget: null }),
   openFakeBatch: (fakeBatchTarget) => set({ fakeBatchTarget }),

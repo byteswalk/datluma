@@ -29,25 +29,25 @@ fn headers(text: &str) -> Vec<String> {
 
 fn table_state(state: TableState, lang: Lang) -> String {
     let key = match state {
-        TableState::Pending => "migrate.report.ts_pending",
-        TableState::Copying => "migrate.report.ts_copying",
-        TableState::Done => "migrate.report.ts_done",
-        TableState::Failed => "migrate.report.ts_failed",
-        TableState::Skipped => "migrate.report.ts_skipped",
+        TableState::Pending => msg!("migrate.report.ts_pending"),
+        TableState::Copying => msg!("migrate.report.ts_copying"),
+        TableState::Done => msg!("migrate.report.ts_done"),
+        TableState::Failed => msg!("migrate.report.ts_failed"),
+        TableState::Skipped => msg!("migrate.report.ts_skipped"),
     };
-    Msg::text(key, vec![]).render(lang)
+    key.render(lang)
 }
 
 fn object_state(state: Option<ObjectState>, lang: Lang) -> String {
     let key = match state {
-        None => "migrate.report.not_handled",
-        Some(ObjectState::Pending) => "migrate.objects.state_pending",
-        Some(ObjectState::Converted) => "migrate.objects.state_converted",
-        Some(ObjectState::Done) => "migrate.objects.state_done",
-        Some(ObjectState::Failed) => "migrate.objects.state_failed",
-        Some(ObjectState::Ignored) => "migrate.objects.state_ignored",
+        None => msg!("migrate.report.not_handled"),
+        Some(ObjectState::Pending) => msg!("migrate.objects.state_pending"),
+        Some(ObjectState::Converted) => msg!("migrate.objects.state_converted"),
+        Some(ObjectState::Done) => msg!("migrate.objects.state_done"),
+        Some(ObjectState::Failed) => msg!("migrate.objects.state_failed"),
+        Some(ObjectState::Ignored) => msg!("migrate.objects.state_ignored"),
     };
-    Msg::text(key, vec![]).render(lang)
+    key.render(lang)
 }
 
 fn compare_rows(c: &CompareSummary, lang: Lang) -> Vec<Vec<String>> {
@@ -413,7 +413,7 @@ impl Service {
         allow_path: bool,
     ) -> Result<String> {
         if output.is_some() && !allow_path {
-            return Err(Error::invalid(msg!("document.path_not_allowed")));
+            return Err(Error::invalid(msg!("export.path_not_allowed")));
         }
         let lang = current_lang();
         let record = self.migrations.load(id)?;

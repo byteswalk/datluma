@@ -532,3 +532,19 @@ fn unbounded_numeric_identity_becomes_bigint() {
         .collect();
     assert!(notes.is_empty(), "{notes:?}");
 }
+
+#[test]
+fn renamed_table_renames_its_constraints() {
+    let (tables, sequences) = pg_source();
+    let mut settings = MigrationSettings::default();
+    accept_unknown(&mut settings);
+    settings.tables.insert("customers".into(), TableOverride { name: Some("customers_arch".into()), ..Default::default() });
+    let draft = migrate(&input(Variant::Postgres, Variant::Postgres, &tables, &sequences), &settings);
+    let t = &draft.tables[0].target;
+    assert_eq!(t.name, "customers_arch");
+    assert_eq!(t.primary_key.as_ref().unwrap().name.as_deref(), Some("customers_arch_pkey"));
+    assert_eq!(t.uniques[0].name.as_deref(), Some("customers_arch_email_key"));
+    assert_eq!(t.checks[0].name.as_deref(), Some("ck_balance"), "不含表名的不动");
+    assert_eq!(draft.tables[1].target.primary_key.as_ref().unwrap().name.as_deref(), Some("orders_pkey"), "没改名的表不动");
+    assert_eq!(renamed("PK_Customers_ID", "customers", "C2"), "PK_C2_ID");
+}

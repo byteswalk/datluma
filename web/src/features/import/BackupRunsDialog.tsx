@@ -2,14 +2,15 @@
 // 导出 Excel 或 Word（运维检查、等保测评要的备份记录表）。
 
 import { useQuery } from '@tanstack/react-query'
-import { App, Button, Checkbox, Dropdown, Modal, Space, Table, Tag, Tooltip } from 'antd'
-import { useState } from 'react'
+import { App, Button, Checkbox, Dropdown, Modal, Space, Table, Tabs, Tag, Tooltip } from 'antd'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useApi } from '../../app/context'
 import { type BackupCheck, type BackupRun, schemaLabel } from '../../shared/api'
 import { desktop } from '../../shared/shell'
 import { useDocTracker } from '../document/track'
+import ArchiveRecords from './ArchiveRecords'
 import { useImportDialogs } from './dialog'
 import { sizeText } from './logic'
 
@@ -27,6 +28,8 @@ export default function BackupRunsDialog() {
   const close = useImportDialogs((s) => s.closeRuns)
   const docTrack = useDocTracker()
   const [checks, setChecks] = useState<Record<string, BackupCheck | 'checking'>>({})
+  const [tab, setTab] = useState<'backup' | 'archive'>('backup')
+  useEffect(() => setTab(target?.tab ?? 'backup'), [target])
 
   const runs = useQuery({
     queryKey: ['backup-runs', target?.profileId, target?.schema],
@@ -121,7 +124,7 @@ export default function BackupRunsDialog() {
               onClick: ({ key }) => void exportAs(key as 'docx' | 'xlsx'),
             }}
           >
-            <Button style={{ float: 'left' }} disabled={rows.length === 0}>
+            <Button style={{ float: 'left', visibility: tab === 'backup' ? 'visible' : 'hidden' }} disabled={rows.length === 0}>
               {t('import.backup.runs.export')}
             </Button>
           </Dropdown>
@@ -129,7 +132,16 @@ export default function BackupRunsDialog() {
         </>
       }
     >
-      <Table<BackupRun>
+      <Tabs
+        size="small"
+        activeKey={tab}
+        onChange={(k) => setTab(k as 'backup' | 'archive')}
+        items={[
+          { key: 'backup', label: t('import.backup.runs.tabBackup') },
+          { key: 'archive', label: t('import.backup.runs.tabArchive') },
+        ]}
+      />
+      {tab === 'archive' ? <ArchiveRecords profileId={target.profileId} schema={target.schema} /> : <Table<BackupRun>
         size="small"
         rowKey="id"
         loading={runs.isLoading}
@@ -193,7 +205,7 @@ export default function BackupRunsDialog() {
             },
           },
         ]}
-      />
+      />}
     </Modal>
   )
 }

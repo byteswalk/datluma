@@ -41,6 +41,16 @@ export function useTaskTracker() {
     const p = st.progress
     const pct = percent(st)
     const tail = pct === null ? '' : ` · ${pct}%`
+    // 归档的核对阶段借用了扫描、清空的阶段名，按自己的阶段显示
+    if (st.kind === 'archive') {
+      const a = st.archive
+      if (a?.stage === 'copy' || !a) {
+        const tb = st.migration?.tables[0]
+        const pct = tb?.estimate ? ` · ${Math.min(100, Math.floor((tb.rows / tb.estimate) * 100))}%` : ''
+        return t('import.archive.progressCopy', { rows: tb?.rows ?? 0 }) + pct
+      }
+      return t('import.archive.progressVerify', { verified: a.verified, deleted: a.deleted })
+    }
     if (st.phase === 'scanning') return t('import.task.scanning') + tail
     if (st.phase === 'creating') return t('import.task.creating')
     if (st.phase === 'clearing') return t('import.task.clearing')
@@ -147,6 +157,15 @@ export function useTaskTracker() {
       lines.push(t('import.fakeBatch.result', { done: p.statements_done, written: p.rows_written }))
     } else if (st.kind === 'backup') {
       if (st.state === 'done') lines.push(t('import.backup.size', { size: sizeText(p.read) }))
+    } else if (st.kind === 'archive') {
+      const a = st.archive
+      if (a) {
+        lines.push(
+          a.deleted
+            ? t('import.archive.resultDeleted', { copied: a.copied, verified: a.verified, deleted: a.deleted })
+            : t('import.archive.result', { copied: a.copied, verified: a.verified }),
+        )
+      }
     } else if (st.kind === 'restore') {
       if (st.state === 'done') lines.push(st.warnings ? t('import.backup.problems', { count: st.warnings }) : t('import.backup.restored'))
     } else {

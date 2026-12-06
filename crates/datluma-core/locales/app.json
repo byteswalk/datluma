@@ -1084,6 +1084,10 @@
     "zh-CN": "正则表达式无效：%{pattern}",
     "en": "Invalid regular expression: %{pattern}"
   },
+  "lint.report.list_sep": {
+    "zh-CN": "、",
+    "en": ", "
+  },
   "lint.report.checked_at": {
     "zh-CN": "检查时间",
     "en": "Checked at"
@@ -2957,8 +2961,8 @@
     "en": "Succeeded"
   },
   "backup.runs.failed": {
-    "zh-CN": "失败",
-    "en": "Failed"
+    "zh-CN": "失败：%{error}",
+    "en": "Failed: %{error}"
   },
   "backup.runs.cleaned": {
     "zh-CN": "成功（文件已按保留份数清理）",
@@ -3375,5 +3379,105 @@
   "migrate.objects.state_ignored": {
     "zh-CN": "忽略",
     "en": "Ignored"
+  },
+  "archive.record_io": {
+    "zh-CN": "读写归档记录失败：%{error}",
+    "en": "Failed to read or write the archive record: %{error}"
+  },
+  "archive.not_found": {
+    "zh-CN": "没有这个归档记录：%{id}",
+    "en": "Archive record not found: %{id}"
+  },
+  "archive.running": {
+    "zh-CN": "这个归档正在执行",
+    "en": "This archive is already running"
+  },
+  "archive.no_filter": {
+    "zh-CN": "请填写归档条件（WHERE 后面的部分）",
+    "en": "Enter the archive condition (the part after WHERE)"
+  },
+  "archive.no_target": {
+    "zh-CN": "请填写归档表名",
+    "en": "Enter the archive table name"
+  },
+  "archive.same_table": {
+    "zh-CN": "归档表不能就是源表",
+    "en": "The archive table cannot be the source table"
+  },
+  "archive.no_key": {
+    "zh-CN": "表 %{table} 没有主键，不能分批核对和删除，不能归档",
+    "en": "Table %{table} has no primary key, so rows cannot be verified and deleted in batches; it cannot be archived"
+  },
+  "archive.finished": {
+    "zh-CN": "这个归档已经做完",
+    "en": "This archive is already finished"
+  },
+  "archive.copy_failed": {
+    "zh-CN": "搬运失败：%{error}",
+    "en": "Copying failed: %{error}"
+  },
+  "archive.mismatch": {
+    "zh-CN": "核对不一致：主键 %{key} 的行在归档表里没有或不同，这一批没有删除",
+    "en": "Verification failed: the row with key %{key} is missing or different in the archive table; this batch was not deleted"
+  },
+  "archive.delete_failed": {
+    "zh-CN": "删除失败（从主键 %{key} 开始的这一批已回滚）：%{error}",
+    "en": "Delete failed (the batch starting at key %{key} was rolled back): %{error}"
+  },
+  "archive.stage.copy": {
+    "zh-CN": "搬运",
+    "en": "Copying"
+  },
+  "archive.stage.verify": {
+    "zh-CN": "核对",
+    "en": "Verifying"
+  },
+  "archive.stage.done": {
+    "zh-CN": "完成",
+    "en": "Done"
+  },
+  "archive.report.title": {
+    "zh-CN": "归档报告",
+    "en": "Archive report"
+  },
+  "archive.report.source": {
+    "zh-CN": "源表",
+    "en": "Source table"
+  },
+  "archive.report.target": {
+    "zh-CN": "归档表",
+    "en": "Archive table"
+  },
+  "archive.report.filter": {
+    "zh-CN": "条件",
+    "en": "Condition"
+  },
+  "archive.report.stage": {
+    "zh-CN": "进行到",
+    "en": "Stage"
+  },
+  "archive.report.copied": {
+    "zh-CN": "搬运行数",
+    "en": "Rows copied"
+  },
+  "archive.report.verified": {
+    "zh-CN": "核对一致的行数",
+    "en": "Rows verified"
+  },
+  "archive.report.deleted": {
+    "zh-CN": "从源表删除的行数",
+    "en": "Rows deleted from source"
+  },
+  "archive.report.no_delete": {
+    "zh-CN": "不删除",
+    "en": "Not deleted"
+  },
+  "archive.report.elapsed": {
+    "zh-CN": "用时",
+    "en": "Elapsed"
+  },
+  "archive.report.error": {
+    "zh-CN": "上次停下的原因：%{error}",
+    "en": "Last stopped because: %{error}"
   }
 }

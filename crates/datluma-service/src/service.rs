@@ -38,6 +38,8 @@ pub struct Service {
     pub models: ModelStore,
     /// 迁移记录（M5b）。
     pub migrations: MigrationRecords,
+    /// 历史数据归档的记录（备份做深 T5）。
+    pub(crate) archives: crate::archive::ArchiveRecords,
     /// 数据比对的结果，同步时取用。
     pub(crate) data_diffs: crate::datacompare::DataDiffs,
     pub(crate) history: HistoryLog,
@@ -56,6 +58,7 @@ impl Service {
         service.exports.set_dir(data_dir.join("exports"));
         service.tasks.set_dirs(data_dir.join("tasks"), data_dir.join("imports"));
         service.migrations.set_dir(data_dir.join("migrations"));
+        service.archives.set_dir(data_dir.join("archives"));
         Ok(service)
     }
 
@@ -108,6 +111,7 @@ impl Service {
             tasks: TaskManager::default(),
             models: ModelStore::default(),
             migrations: MigrationRecords::default(),
+            archives: Default::default(),
             data_diffs: Default::default(),
             history,
             store,

@@ -860,6 +860,45 @@ export interface BackupRequest {
 }
 
 /** 一条备份记录（`GET /backups`）。 */
+export type ArchiveStage = 'copy' | 'verify' | 'done'
+
+export interface ArchiveProgress {
+  record: string
+  stage: ArchiveStage
+  copied: number
+  verified: number
+  deleted: number
+}
+
+/** 历史数据归档（备份做深 T5）。`filter` 是源库写法的 WHERE 条件；schema 是界面中合成的（SQL Server 带库）。 */
+export interface ArchiveRequest {
+  source: MigrationEnd
+  table: string
+  filter: string
+  target: MigrationEnd
+  target_table: string
+  delete: boolean
+  delete_batch: number
+  batch_size: number
+}
+
+export interface ArchiveRecord {
+  id: string
+  created_at: number
+  updated_at: number
+  request: ArchiveRequest
+  source_name: string
+  target_name: string
+  stage: ArchiveStage
+  migration: string | null
+  copied: number
+  verified: number
+  deleted: number
+  elapsed_ms: number
+  error: string | null
+  running: boolean
+}
+
 export interface BackupRun {
   id: string
   at: number
@@ -1117,7 +1156,7 @@ export interface MigrationPreview {
 
 export interface TaskStatus {
   id: string
-  kind: 'import' | 'sql_file' | 'design' | 'reverse' | 'sync' | 'document' | 'migrate' | 'lint' | 'backup' | 'restore' | 'data_compare' | 'fake'
+  kind: 'import' | 'sql_file' | 'design' | 'reverse' | 'sync' | 'document' | 'migrate' | 'lint' | 'backup' | 'restore' | 'data_compare' | 'fake' | 'archive'
   state: 'running' | 'confirm' | 'done' | 'failed' | 'cancelled'
   phase: 'preparing' | 'scanning' | 'creating' | 'clearing' | 'writing' | 'executing' | 'finished'
   progress: {
@@ -1146,6 +1185,8 @@ export interface TaskStatus {
   migration: MigrationProgress | null
   /** 规范检查（M7a）：检查记录的编号。 */
   lint_run: string | null
+  /** 历史数据归档：记录编号、阶段、各阶段行数（搬运阶段的按表进度在 migration）。 */
+  archive?: ArchiveProgress | null
 }
 
 /** 设计规范检查（M7a）。 */
@@ -2036,6 +2077,18 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
       (await request<{ check: BackupCheck }>('POST', `/backups/${encodeURIComponent(id)}/verify`)).check,
     deleteBackupRun: (id: string, withFile: boolean) =>
       request<null>('DELETE', `/backups/${encodeURIComponent(id)}${q({ with_file: withFile ? 'true' : undefined })}`),
+    /** 归档：满足条件的行数。 */
+    archiveEstimate: async (profile: string, schema: string, table: string, filter: string) =>
+      (await request<{ rows: number }>('POST', '/archives/estimate', withCatalog({ profile, schema, table, filter }))).rows,
+    startArchive: async (req: ArchiveRequest) =>
+      (await request<{ id: string }>('POST', '/archives', { ...req, source: withCatalog(req.source), target: withCatalog(req.target) })).id,
+    archives: () => request<ArchiveRecord[]>('GET', '/archives'),
+    resumeArchive: async (id: string) =>
+      (await request<{ id: string }>('POST', `/archives/${encodeURIComponent(id)}/resume`)).id,
+    deleteArchive: (id: string) => request<null>('DELETE', `/archives/${encodeURIComponent(id)}`),
+    archiveReport: async (id: string) =>
+      (await binary('GET', `/archives/${encodeURIComponent(id)}/report`, undefined, true)).text(),
+    archiveReportUrl: (id: string) => `/api/archives/${encodeURIComponent(id)}/report?token=${encodeURIComponent(token)}`,
     /** 导出备份记录（Word、Excel），返回文档任务。 */
     exportBackupRuns: async (format: 'docx' | 'xlsx', profileId?: string, output?: string) =>
       (await request<{ id: string }>('POST', '/backups/export', { format, profile_id: profileId, output })).id,

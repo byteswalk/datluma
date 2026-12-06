@@ -1,6 +1,6 @@
 //! Word、Excel 检查报告和 Excel 自查表，复用 M4c 文档导出的写出代码。
 
-use datluma_core::Result;
+use datluma_core::{Result, msg};
 use rust_xlsxwriter::Workbook;
 
 use super::report::{Report, Row, labels};
@@ -18,14 +18,15 @@ fn opt(s: &Option<String>) -> Cell {
 fn cover(parts: &[Report], l: &impl Fn(&str) -> String) -> Vec<(String, String)> {
     let r = &parts[0];
     let multi = parts.len() > 1;
+    let sep = msg!("lint.report.list_sep").render(r.lang);
     let mut items = if multi {
-        vec![(l("scope"), parts.iter().map(|p| p.target).collect::<Vec<_>>().join("、"))]
+        vec![(l("scope"), parts.iter().map(|p| p.target).collect::<Vec<_>>().join(&sep))]
     } else {
         vec![(l("object"), r.target.to_string())]
     };
     let mut names: Vec<&str> = parts.iter().map(|p| p.ruleset_name).collect();
     names.dedup();
-    items.push((l("ruleset"), names.join("、")));
+    items.push((l("ruleset"), names.join(&sep)));
     items.push((l("generated"), r.generated.clone()));
     if !multi {
         if let Some(n) = r.table_count {

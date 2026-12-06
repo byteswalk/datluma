@@ -263,7 +263,9 @@
         "changed": "File changed",
         "missing": "File missing",
         "no_file": "Nothing to verify"
-      }
+      },
+      "tabBackup": "Backups",
+      "tabArchive": "Archives"
     },
     "fileType": "Backup file",
     "restoreNote": {
@@ -302,5 +304,54 @@
     "prodContent": "Generated rows will be inserted into {{count}} tables of {{schema}}.",
     "progress": "Table {{done}} / {{total}}, {{written}} rows written",
     "result": "Wrote {{done}} tables, {{written}} rows"
+  },
+  "archive": {
+    "title": "Archive rows: {{table}}",
+    "filter": "Condition",
+    "filterHint": "Condition after WHERE, e.g. created_at < DATE '2024-01-01'",
+    "estimate": "Count rows",
+    "estimateRows": "Matching rows: {{count}}",
+    "target": "Archive to",
+    "table": "Archive table",
+    "batch": "Rows per batch",
+    "delete": "Delete from the source after verifying",
+    "deleteBatch": "Delete batch",
+    "hint": "The table needs a primary key. The archive table is created like the source if missing, otherwise appended to. Rows are copied, then compared by key; with delete on, a batch is deleted only when every row in it matches, one transaction per batch. You can cancel and resume from Archives.",
+    "records": "Archives",
+    "cancel": "Cancel",
+    "start": "Start",
+    "confirmTitle": "Start archiving?",
+    "confirmFrom": "Rows of {{table}} where {{filter}}",
+    "confirmTo": "are copied to {{table}}",
+    "confirmDelete": "They are deleted from the source after verifying.",
+    "confirmKeep": "The source rows are kept.",
+    "confirmProd": "A production connection is involved.",
+    "task": "Archive {{table}}",
+    "progressCopy": "Copying: {{rows}} rows",
+    "progressVerify": "Verifying: {{verified}} rows, {{deleted}} deleted",
+    "result": "Copied {{copied}} rows, verified {{verified}}",
+    "resultDeleted": "Copied {{copied}}, verified {{verified}}, deleted {{deleted}} rows",
+    "empty": "No archives yet",
+    "colSource": "Table and condition",
+    "colTarget": "Archived to",
+    "colRows": "Rows",
+    "rowsCopied": "{{copied}} copied",
+    "rowsDeleted": "{{copied}} copied, {{deleted}} deleted",
+    "running": "Running",
+    "stopped": "Stopped while {{stage}}",
+    "unfinished": "Unfinished ({{stage}})",
+    "done": "Done",
+    "stage": {
+      "copy": "copying",
+      "verify": "verifying",
+      "done": "done"
+    },
+    "resume": "Resume",
+    "report": "Report",
+    "reportTitle": "Archive report",
+    "copy": "Copy",
+    "copied": "Copied",
+    "deleteTitle": "Delete this archive record?",
+    "deleteContent": "Only the record is removed; neither table is touched."
   }
 }

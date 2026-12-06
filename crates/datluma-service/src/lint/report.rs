@@ -206,11 +206,13 @@ pub(super) fn html(parts: &[Report]) -> Result<String> {
             })
         })
         .collect();
+    // 多份合并时的列举分隔符（中文顿号、英文逗号）
+    let sep = msg!("lint.report.list_sep").render(first.lang);
     let ctx = json!({
         "lb": labels(first.lang),
         "multi": parts.len() > 1,
-        "target": parts.iter().map(|p| p.target).collect::<Vec<_>>().join("、"),
-        "ruleset_name": names.join("、"),
+        "target": parts.iter().map(|p| p.target).collect::<Vec<_>>().join(&sep),
+        "ruleset_name": names.join(&sep),
         "generated": first.generated,
         "reviewer": first.reviewer,
         "parts": items,

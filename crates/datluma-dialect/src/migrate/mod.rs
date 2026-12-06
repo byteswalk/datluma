@@ -272,6 +272,16 @@ pub fn migrate(input: &MigrationInput, settings: &MigrationSettings) -> Migratio
     MigrationDraft { tables, sequences, notes }
 }
 
+/// 名字里的源表名（不分大小写，第一处）换成目标表名；不含源表名的原样返回。
+fn renamed(name: &str, from: &str, to: &str) -> String {
+    match name.to_lowercase().find(&from.to_lowercase()) {
+        Some(i) if name.is_char_boundary(i) && name.is_char_boundary(i + from.len()) => {
+            format!("{}{to}{}", &name[..i], &name[i + from.len()..])
+        }
+        _ => name.to_string(),
+    }
+}
+
 /// PG 的 serial 列自带的序列（默认值为 nextval 的自增列）：随自增列一起处理，不单独迁移。
 fn owned_sequences(src: &Dialect, tables: &[Table]) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
@@ -480,6 +490,17 @@ impl Context<'_> {
             } else {
                 n.push(None, None, NoteLevel::Lossy, msg!("migrate.distribution"));
             }
+        }
+        // 改了表名（归档到同一模式的归档表）：约束和索引名里的源表名跟着换，免得和源表的撞名
+        if ov.name.as_deref().is_some_and(|n| !n.eq_ignore_ascii_case(&t.name)) {
+            let rename = |n: &mut String| *n = renamed(n, &t.name, &target.name);
+            if let Some(n) = target.primary_key.as_mut().and_then(|k| k.name.as_mut()) {
+                rename(n);
+            }
+            target.uniques.iter_mut().filter_map(|u| u.name.as_mut()).for_each(rename);
+            target.checks.iter_mut().filter_map(|c| c.name.as_mut()).for_each(rename);
+            target.foreign_keys.iter_mut().filter_map(|f| f.name.as_mut()).for_each(rename);
+            target.indexes.iter_mut().for_each(|i| rename(&mut i.name));
         }
         // 主键列在各库都不可空；SQLite 的非 rowid 主键在目录里报可空，迁出去时改正
         if let Some(pk) = &target.primary_key {

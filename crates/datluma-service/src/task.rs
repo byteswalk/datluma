@@ -45,6 +45,8 @@ pub enum TaskKind {
     DataCompare,
     /// 多表生成测试数据：依次等待各表的导入任务。
     Fake,
+    /// 历史数据归档（备份做深 T5）：搬运（迁移子任务）、核对、删除。
+    Archive,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -138,6 +140,8 @@ pub struct TaskStatus {
     pub migration: Option<crate::migrate::MigrationProgress>,
     /// 规范检查（M7a）：检查记录的编号。
     pub lint_run: Option<String>,
+    /// 归档：记录编号、阶段、各阶段的行数。
+    pub archive: Option<crate::archive::ArchiveProgress>,
 }
 
 struct Entry {
@@ -442,6 +446,7 @@ impl TaskManager {
                 model: None,
                 migration: None,
                 lint_run: None,
+                archive: None,
                 report: None,
             }),
             cancelled: AtomicBool::new(false),

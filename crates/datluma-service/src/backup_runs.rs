@@ -172,22 +172,22 @@ fn time_text(ms: i64) -> String {
 
 /// 备份记录表（导出 Excel、Word 用）。
 fn runs_blocks(runs: &[BackupRun], lang: Lang) -> Vec<Block> {
-    let t = |k: &'static str| Msg::text(k, vec![]).render(lang);
+    let t = |m: Msg| m.render(lang);
     let headers = [
-        "backup.runs.h_at",
-        "backup.runs.h_connection",
-        "backup.runs.h_schema",
-        "backup.runs.h_scope",
-        "backup.runs.h_content",
-        "backup.runs.h_file",
-        "backup.runs.h_size",
-        "backup.runs.h_sha256",
-        "backup.runs.h_tool",
-        "backup.runs.h_elapsed",
-        "backup.runs.h_result",
+        msg!("backup.runs.h_at"),
+        msg!("backup.runs.h_connection"),
+        msg!("backup.runs.h_schema"),
+        msg!("backup.runs.h_scope"),
+        msg!("backup.runs.h_content"),
+        msg!("backup.runs.h_file"),
+        msg!("backup.runs.h_size"),
+        msg!("backup.runs.h_sha256"),
+        msg!("backup.runs.h_tool"),
+        msg!("backup.runs.h_elapsed"),
+        msg!("backup.runs.h_result"),
     ]
-    .iter()
-    .map(|k| t(k))
+    .into_iter()
+    .map(t)
     .collect();
     let rows = runs
         .iter()
@@ -196,11 +196,11 @@ fn runs_blocks(runs: &[BackupRun], lang: Lang) -> Vec<Block> {
                 time_text(r.at),
                 r.profile_name.clone(),
                 r.schema.clone(),
-                if r.tables.is_empty() { t("backup.runs.whole_schema") } else { r.tables.join(", ") },
+                if r.tables.is_empty() { t(msg!("backup.runs.whole_schema")) } else { r.tables.join(", ") },
                 t(match r.content {
-                    BackupContent::All => "backup.runs.content_all",
-                    BackupContent::Schema => "backup.runs.content_schema",
-                    BackupContent::Data => "backup.runs.content_data",
+                    BackupContent::All => msg!("backup.runs.content_all"),
+                    BackupContent::Schema => msg!("backup.runs.content_schema"),
+                    BackupContent::Data => msg!("backup.runs.content_data"),
                 }),
                 r.path.clone().unwrap_or_else(|| r.file_name.clone()),
                 size_text(r.size),
@@ -208,15 +208,15 @@ fn runs_blocks(runs: &[BackupRun], lang: Lang) -> Vec<Block> {
                 r.tool.clone().unwrap_or_default(),
                 format!("{:.1} s", r.elapsed_ms as f64 / 1000.0),
                 match (&r.error, r.cleaned) {
-                    (Some(e), _) => format!("{}：{e}", t("backup.runs.failed")),
-                    (None, true) => t("backup.runs.cleaned"),
-                    (None, false) => t("backup.runs.ok"),
+                    (Some(e), _) => t(msg!("backup.runs.failed", error = e)),
+                    (None, true) => t(msg!("backup.runs.cleaned")),
+                    (None, false) => t(msg!("backup.runs.ok")),
                 },
             ]
         })
         .collect();
     vec![
-        Block::Title { text: t("backup.runs.title") },
+        Block::Title { text: t(msg!("backup.runs.title")) },
         Block::Table { headers, widths: vec![3, 3, 2, 2, 2, 5, 2, 5, 3, 2, 3], rows },
     ]
 }
@@ -361,7 +361,7 @@ impl Service {
         allow_path: bool,
     ) -> Result<String> {
         if output.is_some() && !allow_path {
-            return Err(Error::invalid(msg!("document.path_not_allowed")));
+            return Err(Error::invalid(msg!("export.path_not_allowed")));
         }
         let lang = current_lang();
         let runs = self.backup_runs(profile_id, None)?;

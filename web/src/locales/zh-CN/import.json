@@ -253,7 +253,9 @@
         "changed": "文件已改动",
         "missing": "文件不在了",
         "no_file": "无文件可校验"
-      }
+      },
+      "tabBackup": "备份记录",
+      "tabArchive": "归档记录"
     },
     "fileType": "备份文件",
     "restoreNote": {
@@ -292,5 +294,54 @@
     "prodContent": "将向 {{schema}} 的 {{count}} 张表插入生成的数据。",
     "progress": "第 {{done}} / {{total}} 张表，已写 {{written}} 行",
     "result": "写入 {{done}} 张表，共 {{written}} 行"
+  },
+  "archive": {
+    "title": "归档数据：{{table}}",
+    "filter": "条件",
+    "filterHint": "WHERE 后面的条件，如 created_at < DATE '2024-01-01'",
+    "estimate": "预估行数",
+    "estimateRows": "满足条件的行：{{count}}",
+    "target": "归档到",
+    "table": "归档表",
+    "batch": "每批行数",
+    "delete": "核对一致后从源表删除",
+    "deleteBatch": "每批删",
+    "hint": "表必须有主键。归档表不存在时按源表建；已有时追加。先复制，再按主键逐行核对；勾选删除时一批全部一致才删这一批，每批一个事务。可取消，之后在归档记录里继续。",
+    "records": "归档记录",
+    "cancel": "取消",
+    "start": "开始归档",
+    "confirmTitle": "开始归档？",
+    "confirmFrom": "从 {{table}} 取 {{filter}} 的行",
+    "confirmTo": "复制到 {{table}}",
+    "confirmDelete": "核对一致后会从源表删除这些行。",
+    "confirmKeep": "源表的行保留不动。",
+    "confirmProd": "涉及生产环境连接。",
+    "task": "归档 {{table}}",
+    "progressCopy": "复制：{{rows}} 行",
+    "progressVerify": "核对：{{verified}} 行，已删 {{deleted}} 行",
+    "result": "复制 {{copied}} 行，核对 {{verified}} 行",
+    "resultDeleted": "复制 {{copied}} 行，核对 {{verified}} 行，删除 {{deleted}} 行",
+    "empty": "还没有归档记录",
+    "colSource": "源表和条件",
+    "colTarget": "归档到",
+    "colRows": "行数",
+    "rowsCopied": "复制 {{copied}}",
+    "rowsDeleted": "复制 {{copied}}，删除 {{deleted}}",
+    "running": "进行中",
+    "stopped": "停在{{stage}}",
+    "unfinished": "未完成（{{stage}}）",
+    "done": "完成",
+    "stage": {
+      "copy": "复制",
+      "verify": "核对",
+      "done": "完成"
+    },
+    "resume": "继续",
+    "report": "报告",
+    "reportTitle": "归档报告",
+    "copy": "复制",
+    "copied": "已复制",
+    "deleteTitle": "删除这条归档记录？",
+    "deleteContent": "只删记录，源表和归档表都不动。"
   }
 }

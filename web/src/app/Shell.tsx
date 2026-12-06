@@ -14,6 +14,7 @@ import { type EditorCommand, sendCommand } from '../features/editor/commands'
 import { useTabs } from '../features/editor/tabs'
 import ExportDialog from '../features/export/ExportDialog'
 import BackupDialog from '../features/import/BackupDialog'
+import ArchiveDialog from '../features/import/ArchiveDialog'
 import BackupRunsDialog from '../features/import/BackupRunsDialog'
 import FakeBatchDialog from '../features/import/FakeBatchDialog'
 import FakeDataDialog from '../features/import/FakeDataDialog'
@@ -213,6 +214,7 @@ export default function Shell() {
       <FakeBatchDialog />
       <BackupDialog />
       <BackupRunsDialog />
+      <ArchiveDialog />
       <SqlFileDialog />
       <ModelDialogs />
       <ExportDocDialog />
