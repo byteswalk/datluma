@@ -997,6 +997,31 @@ routes! {
     oracle_to_h2: "DATLUMA_TEST_ORACLE_URL" => "DATLUMA_TEST_H2_URL", "m12or";
     dameng_to_h2: "DATLUMA_TEST_DM_URL" => "DATLUMA_TEST_H2_URL", "m12dm";
     sqlite_to_h2: "DATLUMA_TEST_SQLITE_URL" => "DATLUMA_TEST_H2_URL", "m12sl";
+    // 迁移做深 T3：国产化重点路线（SQL Server 用 2022，OCEANBASE 指 Mac 上的社区版）
+    oracle19_to_ob_oracle: "DATLUMA_TEST_ORACLE19_URL" => "DATLUMA_TEST_OB_ORACLE_URL", "t3oa";
+    oracle19_to_gbase8c: "DATLUMA_TEST_ORACLE19_URL" => "DATLUMA_TEST_GBASE8C_A_URL", "t3ob";
+    oracle19_to_kingbase_pg: "DATLUMA_TEST_ORACLE19_URL" => "DATLUMA_TEST_KINGBASE_PG_URL", "t3oc";
+    oracle19_to_opengauss: "DATLUMA_TEST_ORACLE19_URL" => "DATLUMA_TEST_OPENGAUSS_URL", "t3od";
+    oracle11_to_dameng: "DATLUMA_TEST_ORACLE11_URL" => "DATLUMA_TEST_DM_URL", "t3oe";
+    oracle11_to_kingbase: "DATLUMA_TEST_ORACLE11_URL" => "DATLUMA_TEST_KINGBASE_URL", "t3of";
+    db2_to_kingbase: "DATLUMA_TEST_DB2_URL" => "DATLUMA_TEST_KINGBASE_URL", "t3da";
+    db2_to_kingbase_pg: "DATLUMA_TEST_DB2_URL" => "DATLUMA_TEST_KINGBASE_PG_URL", "t3db";
+    db2_to_opengauss: "DATLUMA_TEST_DB2_URL" => "DATLUMA_TEST_OPENGAUSS_URL", "t3dc";
+    db2_to_oceanbase: "DATLUMA_TEST_DB2_URL" => "DATLUMA_TEST_OCEANBASE_URL", "t3dd";
+    db2_115_to_kingbase: "DATLUMA_TEST_DB2_115_URL" => "DATLUMA_TEST_KINGBASE_URL", "t3de";
+    db2_115_to_kingbase_pg: "DATLUMA_TEST_DB2_115_URL" => "DATLUMA_TEST_KINGBASE_PG_URL", "t3df";
+    db2_115_to_opengauss: "DATLUMA_TEST_DB2_115_URL" => "DATLUMA_TEST_OPENGAUSS_URL", "t3dg";
+    db2_115_to_oceanbase: "DATLUMA_TEST_DB2_115_URL" => "DATLUMA_TEST_OCEANBASE_URL", "t3dh";
+    sqlserver_to_kingbase: "DATLUMA_TEST_SQLSERVER_URL" => "DATLUMA_TEST_KINGBASE_URL", "t3sa";
+    sqlserver_to_opengauss: "DATLUMA_TEST_SQLSERVER_URL" => "DATLUMA_TEST_OPENGAUSS_URL", "t3sb";
+    sqlserver_to_oceanbase: "DATLUMA_TEST_SQLSERVER_URL" => "DATLUMA_TEST_OCEANBASE_URL", "t3sc";
+    sqlserver_to_gbase8a: "DATLUMA_TEST_SQLSERVER_URL" => "DATLUMA_TEST_GBASE8A_URL", "t3sd";
+    my57_to_kingbase_mysql: "DATLUMA_TEST_MY57_URL" => "DATLUMA_TEST_KB93MYS_URL", "t3ma";
+    my57_to_opengauss: "DATLUMA_TEST_MY57_URL" => "DATLUMA_TEST_OPENGAUSS_URL", "t3mb";
+    my57_to_gbase8c: "DATLUMA_TEST_MY57_URL" => "DATLUMA_TEST_GBASE8C_URL", "t3mc";
+    my80_to_kingbase_mysql: "DATLUMA_TEST_MY80_URL" => "DATLUMA_TEST_KB93MYS_URL", "t3md";
+    my80_to_opengauss: "DATLUMA_TEST_MY80_URL" => "DATLUMA_TEST_OPENGAUSS_URL", "t3me";
+    my80_to_gbase8c: "DATLUMA_TEST_MY80_URL" => "DATLUMA_TEST_GBASE8C_URL", "t3mf";
 }
 
 /// 续传和跳过：每种目标家族各一条。

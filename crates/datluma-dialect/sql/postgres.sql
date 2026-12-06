@@ -104,7 +104,11 @@ ORDER BY p.proname, 2
 SELECT c.relname AS table_name,
        a.attname AS name,
        (ROW_NUMBER() OVER (PARTITION BY c.oid ORDER BY a.attnum))::pg_catalog.int4 AS ordinal,
-       pg_catalog.format_type(a.atttypid, a.atttypmod) AS type_text,
+       -- KingbaseES MySQL mode: sys.timestamp / sys.time default to precision 0 (typmod 0) but format_type omits the (0);
+       -- PostgreSQL itself never prints a bare 'timestamp' / 'time'. textcat, not ||: || is OR in MySQL mode
+       CASE WHEN a.atttypmod = 0 AND pg_catalog.format_type(a.atttypid, a.atttypmod) IN ('timestamp', 'time')
+            THEN pg_catalog.textcat(pg_catalog.format_type(a.atttypid, a.atttypmod), '(0)')
+            ELSE pg_catalog.format_type(a.atttypid, a.atttypmod) END AS type_text,
        NOT a.attnotnull AS nullable,
 {% if version >= 120000 %}
        CASE WHEN a.attgenerated <> 's' THEN pg_catalog.pg_get_expr(d.adbin, d.adrelid) END AS default_value,
