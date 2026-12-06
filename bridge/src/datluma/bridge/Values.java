@@ -3,8 +3,12 @@ package datluma.bridge;
 import java.io.*;
 import java.math.BigDecimal;
 import java.sql.*;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.zone.ZoneOffsetTransition;
 
 /** JDBC 值与线上值的转换。值的标记见 Frame。 */
 final class Values {
@@ -27,8 +31,36 @@ final class Values {
             case 6: { byte[] b = new byte[in.readInt()]; in.readFully(b); p.setBytes(i, b); break; }
             case 7: p.setDate(i, Date.valueOf(Frame.str(in))); break;
             case 8: p.setTime(i, Time.valueOf(Frame.str(in).substring(0, 8))); break;
-            case 9: p.setTimestamp(i, Timestamp.valueOf(Frame.str(in).replace('T', ' '))); break;
+            case 9: bindTimestamp(p, i, LocalDateTime.parse(Frame.str(in).replace(' ', 'T'))); break;
             default: throw new IOException("bad param tag");
+        }
+    }
+
+    /**
+     * 不带时区的时间戳。java.sql.Timestamp 按 JVM 时区解释，夏令时跳过的那一段（如美国 3 月第二个周日
+     * 02:00–02:59）会被挪一小时；只有这种值改用 LocalDateTime 绑定，其余照旧，免得惊动各家驱动。
+     */
+    static void bindTimestamp(PreparedStatement p, int i, LocalDateTime t) throws SQLException {
+        Timestamp ts = Timestamp.valueOf(t);
+        if (ts.toLocalDateTime().equals(t)) { p.setTimestamp(i, ts); return; }
+        try {
+            p.setObject(i, t);
+        } catch (SQLException | AbstractMethodError e) {
+            p.setString(i, t.toString().replace('T', ' '));
+        }
+    }
+
+    /** 读出的值落在夏令时跳过段之后、可能被挪过时，改按 LocalDateTime 再取一次。 */
+    static LocalDateTime readTimestamp(ResultSet r, int i, Timestamp v) {
+        LocalDateTime t = v.toLocalDateTime();
+        Instant at = v.toInstant();
+        ZoneOffsetTransition gap = ZoneId.systemDefault().getRules().previousTransition(at.plusNanos(1));
+        if (gap == null || !gap.isGap() || !at.isBefore(gap.getInstant().plus(gap.getDuration()))) return t;
+        try {
+            LocalDateTime exact = r.getObject(i, LocalDateTime.class);
+            return exact == null ? t : exact;
+        } catch (Exception | AbstractMethodError e) {
+            return t;
         }
     }
 
@@ -76,7 +108,8 @@ final class Values {
                 if (name.contains(" to ") && !name.contains("year to")) break;
                 Timestamp v = r.getTimestamp(i);
                 if (v == null) { d.writeByte(0); return; }
-                d.writeByte(9); o.str(v.toLocalDateTime().format(v.getNanos() % 1000 == 0 ? TS : TS9)); return;
+                LocalDateTime t = readTimestamp(r, i, v);
+                d.writeByte(9); o.str(t.format(t.getNano() % 1000 == 0 ? TS : TS9)); return;
             }
             case Types.BINARY: case Types.VARBINARY: {
                 // H2 的 UUID 报告为 BINARY：按文本返回，写回时驱动也认文本

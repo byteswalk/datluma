@@ -49,3 +49,35 @@ fn fixture(params: ConnectParams) -> Fixture {
 }
 
 datluma_driver::conformance_tests!("DATLUMA_TEST_DM_JDBC_URL", fixture);
+
+/// 不带时区的时间戳落在 JVM 时区夏令时跳过的一段里（美国 2024-03-10 02:00–02:59）时，绑定和读取都不能挪一小时。
+/// 只有本机时区有这段空档时才能复现（如太平洋时间）；其他时区下也应照常通过。
+#[tokio::test]
+async fn timestamp_in_dst_gap_round_trips() {
+    use datluma_driver::{Driver, ExecEvent, collect_all};
+    let Some(url) = std::env::var("DATLUMA_TEST_DM_JDBC_URL").or_else(|_| std::env::var("DATLUMA_TEST_DM_URL")).ok() else {
+        eprintln!("跳过：未设置 DATLUMA_TEST_DM_JDBC_URL");
+        return;
+    };
+    let (_, params) = ConnectParams::from_url(&url).unwrap();
+    let mut c = DamengJdbcDriver.connect(&params).await.unwrap();
+    let mut run = async |sql: &str, p: &[Value]| {
+        let mut s = c.execute(sql, p).await.unwrap();
+        collect_all(s.as_mut(), 1000).await.unwrap()
+    };
+    let gap = NaiveDate::from_ymd_opt(2024, 3, 10).unwrap().and_hms_opt(2, 30, 0).unwrap();
+    run("DROP TABLE IF EXISTS DATLUMA_DST_GAP", &[]).await;
+    run("CREATE TABLE DATLUMA_DST_GAP (ID INT, T TIMESTAMP)", &[]).await;
+    run("INSERT INTO DATLUMA_DST_GAP VALUES (?, ?)", &[Value::Int(1), Value::DateTime(gap)]).await;
+    let first = |ev: Vec<ExecEvent>| {
+        ev.into_iter()
+            .find_map(|e| if let ExecEvent::Rows(r) = e { r.into_iter().next().map(|row| row[0].clone()) } else { None })
+            .unwrap()
+    };
+    // 按字面量比，不经过读取路径：确认库里存的就是 02:30
+    let n = first(run("SELECT COUNT(*) FROM DATLUMA_DST_GAP WHERE T = TIMESTAMP '2024-03-10 02:30:00'", &[]).await);
+    let back = first(run("SELECT T FROM DATLUMA_DST_GAP", &[]).await);
+    run("DROP TABLE DATLUMA_DST_GAP", &[]).await;
+    assert!(matches!(n, Value::Int(1)), "按字面量找到 {n:?} 行");
+    assert_eq!(back, Value::DateTime(gap));
+}
