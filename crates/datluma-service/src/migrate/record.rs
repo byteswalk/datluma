@@ -11,6 +11,7 @@ use datluma_core::{Error, Result, Value, msg};
 use datluma_dialect::migrate::MigrationStatement;
 use serde::{Deserialize, Serialize};
 
+use super::objects::ObjectWork;
 use super::{MigrationPlan, OtherObject};
 
 /// 迁移进行到哪一步。
@@ -155,6 +156,9 @@ pub struct MigrationRecord {
     /// 映射提示（开始时按界面语言写成文字）。
     pub notes: Vec<String>,
     pub others: Vec<OtherObject>,
+    /// 未迁移对象工作台的清单（第一次打开时由 `others` 建出）。
+    #[serde(default)]
+    pub objects: Vec<ObjectWork>,
     pub finished: bool,
 }
 
@@ -174,6 +178,10 @@ pub struct MigrationSummary {
     pub tables_done: usize,
     pub tables_total: usize,
     pub running: bool,
+    /// 已完成：数据迁完，只剩未迁移对象没处理完。
+    pub finished: bool,
+    /// 工作台里还没处理完的对象数。
+    pub objects_open: usize,
 }
 
 /// 迁移记录的存放处。`running`：正在执行的记录（不能同时继续两次）。
@@ -237,7 +245,7 @@ impl MigrationRecords {
         std::fs::remove_file(&path).map_err(|_| Error::not_found(msg!("migrate.not_found", id = id)))
     }
 
-    /// 没有完成的迁移，最近更新的在前。读不出的文件跳过。
+    /// 没有完成的迁移（含数据已迁完、工作台里还有对象没处理完的），最近更新的在前。读不出的文件跳过。
     pub fn unfinished(&self) -> Result<Vec<MigrationSummary>> {
         let dir = self.dir.lock().map_err(|_| lock_error())?.clone();
         let Ok(entries) = std::fs::read_dir(&dir) else { return Ok(vec![]) };
@@ -253,10 +261,13 @@ impl MigrationRecords {
             else {
                 continue;
             };
-            if r.finished {
+            let objects_open = r.objects.iter().filter(|o| o.open()).count();
+            if r.finished && objects_open == 0 {
                 continue;
             }
             out.push(MigrationSummary {
+                finished: r.finished,
+                objects_open,
                 running: self.is_running(&r.id),
                 id: r.id,
                 created_at: r.created_at,
@@ -320,6 +331,7 @@ pub(crate) mod tests {
             adjustments: vec![],
             notes: vec![],
             others: vec![],
+            objects: vec![],
             finished: false,
         }
     }

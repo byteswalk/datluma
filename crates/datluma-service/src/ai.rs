@@ -338,7 +338,22 @@ impl Service {
                          and anything that needs manual review. Keep object and column names.",
                         object.kind
                     ),
-                    format!("{} {}:\n{}", object.kind, object.name, excerpt(&object.definition, 20_000)),
+                    {
+                        let mut user = format!(
+                            "{} {}:\n{}",
+                            object.kind,
+                            object.name,
+                            excerpt(&object.definition, 20_000)
+                        );
+                        // 工作台：上一次在目标上执行的错误、目标模式
+                        if let Some(e) = req.error.as_deref().filter(|e| !e.is_empty()) {
+                            user.push_str(&format!("\n\nThe previous attempt failed on {target} with:\n{e}"));
+                        }
+                        if let Some(i) = req.instruction.as_deref().filter(|i| !i.is_empty()) {
+                            user.push_str(&format!("\n\n{i}"));
+                        }
+                        user
+                    },
                 )
             }
             AiTask::Comments => {

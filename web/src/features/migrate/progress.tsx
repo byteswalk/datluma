@@ -65,7 +65,7 @@ export function ProgressTable({ progress }: { progress: MigrationProgress }) {
 }
 
 /** 没有完成的迁移：继续时把任务 id 交给 `onResume`。 */
-export function UnfinishedList({ onResume }: { onResume(task: string): void }) {
+export function UnfinishedList({ onResume, onObjects }: { onResume(task: string): void; onObjects(record: string): void }) {
   const api = useApi()
   const { t } = useTranslation()
   const { message, modal } = App.useApp()
@@ -81,18 +81,25 @@ export function UnfinishedList({ onResume }: { onResume(task: string): void }) {
       description={data.map((m) => (
         <div key={m.id} className="row" style={{ gap: 8 }}>
           <span className="grow">
-            {t('migrate.unfinished.item', {
-              source: m.source,
-              target: m.target,
-              phase: t(`migrate.phase.${m.phase}`),
-              done: m.tables_done,
-              total: m.tables_total,
-            })}
+            {m.finished
+              ? t('migrate.unfinished.objectsItem', { source: m.source, target: m.target, count: m.objects_open })
+              : t('migrate.unfinished.item', {
+                  source: m.source,
+                  target: m.target,
+                  phase: t(`migrate.phase.${m.phase}`),
+                  done: m.tables_done,
+                  total: m.tables_total,
+                })}
           </span>
           {m.running ? (
             <Tag color="processing">{t('migrate.unfinished.running')}</Tag>
           ) : (
             <Space>
+              {m.finished ? (
+                <Button size="small" type="primary" onClick={() => onObjects(m.id)}>
+                  {t('migrate.objects.open')}
+                </Button>
+              ) : (
               <Button
                 size="small"
                 type="primary"
@@ -107,6 +114,7 @@ export function UnfinishedList({ onResume }: { onResume(task: string): void }) {
               >
                 {t('migrate.unfinished.resume')}
               </Button>
+              )}
               <Button
                 size="small"
                 danger

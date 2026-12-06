@@ -32,3 +32,34 @@
 - 实库（106）：`assessment_oracle_to_dameng_type`（Oracle → 只选达梦，含 LONG 列、带时区时间戳、视图、过程）、`assessment_pg_to_kingbase_type`（PG → 只选金仓 PG 模式），
   Word、Excel 解压核对标题、表、视图、过程、风险提示。
 - 真实鼠标（浏览器版）：H2 源 → 只选达梦，读取结构，提示不能开始，评估报告 → Word，通知“迁移评估报告 已导出”。
+
+## T2 未迁移对象工作台
+
+### 做了什么
+
+- 迁移完成后，视图、过程、函数、包、触发器、同义词进一张清单，随迁移记录保存（`MigrationRecord.objects`）。
+  成功提示里有“处理未迁移的对象（N）”；关掉程序后，“未完成的迁移”里数据已迁完但还有对象待处理的记录显示“处理对象”。
+- 对话框（模态）：勾选后原样试建（目标兼容 Oracle 语法或与源同家族才有）、AI 转换（只生成不执行）、执行已转换的、忽略（填原因）、撤销忽略、导出 Excel。
+  点一行看源定义，右侧目标语句可手改，保存或“执行这一项”。执行前确认一次，生产连接另走策略确认。
+- 状态：待处理、已转换、已建成、失败（带最后一次错误）、已忽略。
+- 试建前改写模式名（源模式 → 目标模式）；源是 Oracle、目标不是时去掉 `EDITIONABLE`、`SEGMENT CREATION`、`PCTFREE`、`STORAGE(...)`、`TABLESPACE` 等存储子句（`tidy_oracle`）。
+- 执行顺序：按类别（函数、过程、包、包体、视图、物化视图、触发器，其他最后），视图按互相引用排，失败的再试一轮。
+
+### 接口
+
+- `GET /api/migrations/{id}/objects`：清单（首次打开时从源库读定义生成）。
+- `POST /api/migrations/{id}/objects`：`{action: "try"|"execute"|"ignore"|"reset", keys: [{kind,name}], reason?}`，同步执行，返回整张清单。
+- `POST /api/migrations/{id}/objects/sql`：保存手改的语句；`/objects/convert`：AI 转换一项（带上次错误和目标模式）。
+- `GET /api/migrations/{id}/objects/export`：Excel。
+
+### 与设计文档不一致、写实现时定的
+
+- 执行是同步请求，没有走任务队列：对象数一般几十到几百，一次执行几秒。
+- AI 转换按对象一项一项调，循环在前端，显示进度；某项失败不影响其他项。
+- 源和目标同属 Oracle 系时也做存储子句清理（达梦等不认 `EDITIONABLE`、`SEGMENT CREATION`）。
+
+### 已验证
+
+- 单元：模式名改写、Oracle 存储子句清理、执行顺序、状态流转。
+- 实库（106）：`objects_oracle_to_dameng`：Oracle → 达梦，忽略与撤销、原样试建全部 OW_ 对象、视图建成后查询计数、手改后执行、未完成列表、Excel 导出。
+- 真实鼠标（浏览器版）：H2 → Db2 12.1，迁移完成后打开工作台，提示不能原样试建，点视图看源定义，手写 Db2 语句执行，确认后状态变“已建成”。

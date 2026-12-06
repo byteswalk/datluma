@@ -4,6 +4,7 @@
 
 mod assess;
 mod copy;
+mod objects;
 mod record;
 mod report;
 mod run;
@@ -28,6 +29,7 @@ use crate::profile::Profile;
 use crate::service::Service;
 use crate::task::{TaskKind, TaskPhase};
 pub use assess::{AssessFormat, AssessmentRequest};
+pub use objects::{ObjectAction, ObjectKey, ObjectState, ObjectWork, ObjectsRun, ObjectsView};
 pub use record::{MigrationPhase, MigrationRecords, MigrationSummary, Mismatch, TableState, Verify};
 use record::{MigrationRecord, TableCopy, TableProgress, now_ms};
 use run::Ctx;
@@ -501,6 +503,7 @@ impl Service {
             adjustments: vec![],
             notes,
             others: preview.others,
+            objects: vec![],
             finished: false,
         })
     }

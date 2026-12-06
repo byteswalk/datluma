@@ -20,6 +20,7 @@ import {
   type MigrationPlan,
   type NameCase,
   type NoteLevel,
+  type ObjectsView,
   type Profile,
   type TaskStatus,
   errorText,
@@ -34,6 +35,7 @@ import SqlBox from '../design/SqlBox'
 import { type QueryTab, useTabs } from '../editor/tabs'
 import { ProgressTable, UnfinishedList } from './progress'
 import { useDocTracker } from '../document/track'
+import ObjectsDialog from './ObjectsDialog'
 import {
   existingActions,
   MIGRATION_TYPES,
@@ -203,6 +205,7 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
   const [task, setTask] = useState<TaskStatus | null>(null)
   const [ranPlan, setRanPlan] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [objectsOf, setObjectsOf] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const qc = useQueryClient()
   const track = (id: string) => setTask({ id, state: 'running', progress: { statements_done: 0, statements_total: 0 }, failures: [], migration: null } as unknown as TaskStatus)
@@ -274,6 +277,15 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
   const running = task?.state === 'running'
   // 刚迁完的表在目标里当然已存在：这时不问怎么处理，要重来就点“再次迁移”
   const migrated = task?.state === 'done' && !task.failures.length && ranPlan === JSON.stringify(plan)
+  // 工作台处理过的对象数跟着清单走（对话框写进同一个缓存键），没打开过时用预览里的对象数
+  const { data: objectsView } = useQuery<ObjectsView>({
+    queryKey: ['migration-objects', task?.migration?.record],
+    queryFn: () => api.migrationObjects(task!.migration!.record),
+    enabled: false,
+  })
+  const objectsOpen = objectsView
+    ? objectsView.objects.filter((o) => o.state !== 'done' && o.state !== 'ignored').length
+    : (p?.others.length ?? 0)
 
   const start = async () => {
     setBusy(true)
@@ -392,7 +404,7 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
 
   return (
     <div className="compare-view">
-      <UnfinishedList onResume={track} />
+      <UnfinishedList onResume={track} onObjects={setObjectsOf} />
       <div className="row toolbar" style={{ flexWrap: 'wrap', gap: 8 }}>
         <EndPicker label={t('migrate.source')} value={plan.source} profiles={profiles} onChange={(s) => setEnds(s, plan.target)} />
         <span>→</span>
@@ -507,7 +519,7 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
               ))}
               {p.others.length > 0 && (
                 <details className="muted">
-                  <summary>{t('migrate.others', { count: p.others.length })}</summary>
+                  <summary>{t('migrate.others', { count: objectsOpen })}</summary>
                   <div>{t('migrate.othersHint')}</div>
                   {p.others.map((o) => (
                     <div key={`${o.kind}:${o.table ?? ''}:${o.name}`} className="row migrate-other">
@@ -702,6 +714,11 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
                       {t('migrate.again')}
                     </Button>
                   )}
+                  {task.migration?.record && p.others.length > 0 && (
+                    <Button size="small" onClick={() => setObjectsOf(task.migration!.record)}>
+                      {t('migrate.objects.openCount', { count: objectsOpen })}
+                    </Button>
+                  )}
                   {task.report && (
                     <Button size="small" onClick={() => void saveReport()}>
                       {t('migrate.report')}
@@ -753,6 +770,7 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
           </div>
         </>
       )}
+      {objectsOf && <ObjectsDialog record={objectsOf} onClose={() => setObjectsOf(null)} />}
       {rules && (
         <RulesDialog
           rules={plan.settings.type_rules}

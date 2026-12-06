@@ -4,7 +4,14 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use datluma_service::{AssessmentRequest, MigrationPlan, MigrationPreview, MigrationSummary};
+use axum::http::header;
+use axum::response::IntoResponse;
+use datluma_service::ai::AiAccess;
+use datluma_service::{
+    AssessmentRequest, MigrationPlan, MigrationPreview, MigrationSummary, ObjectKey, ObjectWork, ObjectsRun,
+    ObjectsView,
+};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::AppState;
@@ -54,4 +61,66 @@ pub async fn resume(
 pub async fn discard(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<StatusCode> {
     s.service.discard_migration(&id)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// 未迁移对象工作台的清单（迁移做深 T2）。
+pub async fn objects(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<ObjectsView>> {
+    Ok(Json(s.service.migration_objects(&id).await?))
+}
+
+/// 原样试建、执行已转换的、忽略、撤销忽略。
+pub async fn run_objects(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<ObjectsRun>,
+) -> ApiResult<Json<ObjectsView>> {
+    Ok(Json(s.service.run_migration_objects(&id, req).await?))
+}
+
+#[derive(Deserialize)]
+pub struct SaveObject {
+    kind: String,
+    name: String,
+    sql: String,
+}
+
+/// 保存手改的语句。
+pub async fn save_object(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(b): Json<SaveObject>,
+) -> ApiResult<Json<ObjectWork>> {
+    Ok(Json(s.service.save_migration_object(&id, &ObjectKey { kind: b.kind, name: b.name }, &b.sql)?))
+}
+
+/// AI 转换一个对象（不执行）。
+pub async fn convert_object(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(key): Json<ObjectKey>,
+) -> ApiResult<Json<ObjectWork>> {
+    let (config, k, allow_cli, allow_samples) = crate::ai::resolve(&s)?;
+    let access = AiAccess { config: &config, key: k.as_deref(), allow_cli, allow_samples };
+    Ok(Json(s.service.convert_migration_object(&access, &id, &key).await?))
+}
+
+/// 清单导出为 Excel。
+pub async fn export_objects(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<impl IntoResponse> {
+    let bytes = s.service.migration_objects_xlsx(&id).await?;
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".to_string(),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"objects-{}.xlsx\"", &id[..id.len().min(8)]),
+            ),
+        ],
+        bytes,
+    ))
 }

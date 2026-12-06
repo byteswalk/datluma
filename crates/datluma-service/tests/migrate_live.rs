@@ -1164,7 +1164,10 @@ async fn nullable_unique_pg_to_db2() {
     // 第四行 NULL 照样能插，重复的非空值被拒
     run(&s, tgt, &[format!("INSERT INTO {tn} (ID) VALUES (4)")], false).await;
     let dup = s.open_session(&tgt.profile).await.unwrap().id;
-    s.sessions.submit(dup, ExecRequest::new(format!("INSERT INTO {tn} (ID, EMAIL) VALUES (5, 'a')"))).await.unwrap();
+    s.sessions
+        .submit(dup, ExecRequest::new(format!("INSERT INTO {tn} (ID, EMAIL) VALUES (5, 'a')")))
+        .await
+        .unwrap();
     let mut failed = false;
     while let Some(ev) = s.sessions.next(dup, 500).await.unwrap() {
         failed |= matches!(ev, SessionEvent::Failed { .. });
@@ -1178,7 +1181,9 @@ async fn nullable_unique_pg_to_db2() {
 /// 通用 JDBC（用 Db2 驱动）作源迁到 PG：结构、主键、外键、数据都过去。
 #[tokio::test]
 async fn generic_jdbc_db2_to_pg() {
-    let Some((s, ends, _dir)) = setup(["DATLUMA_TEST_DB2_JDBC_URL", "DATLUMA_TEST_PG_URL"]).await else { return };
+    let Some((s, ends, _dir)) = setup(["DATLUMA_TEST_DB2_JDBC_URL", "DATLUMA_TEST_PG_URL"]).await else {
+        return;
+    };
     let (src, tgt) = (&ends[0], &ends[1]);
     let src_names = ["GJM_ORD".to_string(), "GJM_CUST".to_string()];
     let tgt_names = ["gjm_ord", "gjm_cust"];
@@ -1186,7 +1191,16 @@ async fn generic_jdbc_db2_to_pg() {
         run(&s, src, &[format!("DROP TABLE IF EXISTS {n}")], true).await;
     }
     for n in tgt_names {
-        run(&s, tgt, &[format!("DROP TABLE IF EXISTS \"{n}\" CASCADE"), format!("DROP TABLE IF EXISTS \"{}\" CASCADE", n.to_uppercase())], true).await;
+        run(
+            &s,
+            tgt,
+            &[
+                format!("DROP TABLE IF EXISTS \"{n}\" CASCADE"),
+                format!("DROP TABLE IF EXISTS \"{}\" CASCADE", n.to_uppercase()),
+            ],
+            true,
+        )
+        .await;
     }
     run(
         &s,
@@ -1203,16 +1217,34 @@ async fn generic_jdbc_db2_to_pg() {
     let data = DataOptions { batch_size: 300, parallel: 1, on_error: OnError::Stop, sample: 100 };
     let plan = plan(src, tgt, &src_names, None, data);
     let preview = s.preview_migration(&plan).await.unwrap();
-    eprintln!("脚本：
-{}", preview.text);
+    eprintln!(
+        "脚本：
+{}",
+        preview.text
+    );
     assert!(preview.problems.is_empty(), "{:?}", preview.problems);
     let id = s.start_migration(plan).await.unwrap();
     let st = wait(&s, &id).await;
-    let failures: Vec<String> = st.failures.iter().map(|f| format!("{}
-  {}", f.text, f.error)).collect();
+    let failures: Vec<String> = st
+        .failures
+        .iter()
+        .map(|f| {
+            format!(
+                "{}
+  {}",
+                f.text, f.error
+            )
+        })
+        .collect();
     assert_eq!(st.state, TaskState::Done, "{st:?}");
-    assert!(failures.is_empty(), "{}", failures.join("
-"));
+    assert!(
+        failures.is_empty(),
+        "{}",
+        failures.join(
+            "
+"
+        )
+    );
     for t in &st.migration.expect("迁移进度").tables {
         let v = t.verify.as_ref().unwrap();
         assert!(v.target_rows == 2 && v.mismatches.is_empty(), "{t:?}");
@@ -1242,30 +1274,43 @@ async fn domestic_lint_flow(src_env: &str, tgt_env: &str, target_db: &str, ok_dd
     run(&s, tgt, &[format!("DROP TABLE {tgt_ok}")], true).await;
     run(&s, src, &[ok_ddl.to_string(), bad_ddl.to_string()], false).await;
 
-    let clauses: Vec<serde_json::Value> = ["target.reserved", "target.case_fold", "target.migrate", "target.objects"]
-        .iter()
-        .map(|r| {
-            serde_json::json!({
-                "id": r, "section": "column", "text": r, "enabled": true, "severity": "error",
-                "rules": [{ "id": r, "params": { "target_db": target_db } }]
+    let clauses: Vec<serde_json::Value> =
+        ["target.reserved", "target.case_fold", "target.migrate", "target.objects"]
+            .iter()
+            .map(|r| {
+                serde_json::json!({
+                    "id": r, "section": "column", "text": r, "enabled": true, "severity": "error",
+                    "rules": [{ "id": r, "params": { "target_db": target_db } }]
+                })
             })
-        })
-        .collect();
+            .collect();
     let set: datluma_lint::Ruleset =
-        serde_json::from_value(serde_json::json!({ "id": "", "name": "domestic", "clauses": clauses })).unwrap();
+        serde_json::from_value(serde_json::json!({ "id": "", "name": "domestic", "clauses": clauses }))
+            .unwrap();
     let ruleset = s.create_lint_ruleset(set).unwrap();
     let source = datluma_service::LintSource::Database {
         profile: src.profile.clone(),
         catalog: src.catalog.clone(),
         schema: src.schema.clone(),
     };
-    let st = wait(&s, &s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap()).await;
+    let st = wait(
+        &s,
+        &s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap(),
+    )
+    .await;
     assert_eq!(st.state, TaskState::Done, "{route}：{st:?}");
     let lint = s.lint_run(st.lint_run.as_deref().unwrap()).unwrap();
     let flagged = |t: &str| {
-        lint.results.iter().flat_map(|r| &r.issues).any(|i| i.table.as_deref() == Some(t) || i.object.starts_with(&format!("{t}.")))
+        lint.results
+            .iter()
+            .flat_map(|r| &r.issues)
+            .any(|i| i.table.as_deref() == Some(t) || i.object.starts_with(&format!("{t}.")))
     };
-    let all: Vec<String> = lint.results.iter().flat_map(|r| r.issues.iter().map(|i| format!("{}: {}", r.clause, i.object))).collect();
+    let all: Vec<String> = lint
+        .results
+        .iter()
+        .flat_map(|r| r.issues.iter().map(|i| format!("{}: {}", r.clause, i.object)))
+        .collect();
     assert!(flagged(&bad), "{route}：{bad} 应报出：{all:?}");
     assert!(!flagged(&ok), "{route}：{ok} 不应报：{all:?}");
 
@@ -1317,7 +1362,14 @@ async fn domestic_lint_sqlserver_to_dameng() {
 
 /// 迁移评估报告（迁移做深 T1）：目标只给类型，源库建几张表和一个视图、一个过程，出 Word 和 Excel，
 /// 解压核对标题、表名、需人工处理的对象。
-async fn assessment_flow(src_env: &str, db_type: &str, ddl: &[&str], drops: &[&str], view: &str, routine: &str) {
+async fn assessment_flow(
+    src_env: &str,
+    db_type: &str,
+    ddl: &[&str],
+    drops: &[&str],
+    view: &str,
+    routine: &str,
+) {
     use std::io::Read;
     let Some((s, ends, _dir)) = setup([src_env, src_env]).await else { return };
     let src = &ends[0];
@@ -1327,7 +1379,12 @@ async fn assessment_flow(src_env: &str, db_type: &str, ddl: &[&str], drops: &[&s
     run(&s, src, &ddl.iter().map(|x| x.to_string()).collect::<Vec<_>>(), false).await;
     let mut p = plan(src, src, &[fold("as_dept"), fold("as_emp")], None, DataOptions::default());
     p.sequences = Some(vec![]);
-    p.target = MigrationEnd { profile: String::new(), catalog: None, schema: "APP".into(), db_type: Some(db_type.into()) };
+    p.target = MigrationEnd {
+        profile: String::new(),
+        catalog: None,
+        schema: "APP".into(),
+        db_type: Some(db_type.into()),
+    };
     let preview = s.preview_migration(&p).await.unwrap();
     assert!(!preview.problems.is_empty(), "{route}：只给类型的方案不能开始");
     assert!(s.start_migration(p.clone()).await.is_err(), "{route}");
@@ -1339,7 +1396,11 @@ async fn assessment_flow(src_env: &str, db_type: &str, ddl: &[&str], drops: &[&s
         let (path, name) = s.tasks.report(&id).unwrap();
         assert!(name.starts_with("迁移评估报告"), "{name}");
         let mut z = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
-        let part = if format == datluma_service::AssessFormat::Docx { "word/document.xml" } else { "xl/sharedStrings.xml" };
+        let part = if format == datluma_service::AssessFormat::Docx {
+            "word/document.xml"
+        } else {
+            "xl/sharedStrings.xml"
+        };
         let mut text = String::new();
         z.by_name(part).unwrap().read_to_string(&mut text).unwrap();
         for want in ["迁移评估报告", &fold("as_emp"), &fold(view), &fold(routine), "风险提示"] {
@@ -1383,4 +1444,110 @@ async fn assessment_pg_to_kingbase_type() {
         "as_p",
     )
     .await;
+}
+
+/// 未迁移对象工作台（迁移做深 T2）：迁一张表后，视图、函数、过程、触发器在工作台里原样试建，
+/// 视图引用另一个视图（依赖顺序）；忽略、撤销忽略；保存手改的语句后执行；清单导出 Excel。
+async fn objects_flow(src_env: &str, tgt_env: &str, ddl: &[&str], drops: &[&str], tgt_drops: &[&str]) {
+    let Some((s, ends, _dir)) = setup([src_env, tgt_env]).await else { return };
+    let (src, tgt) = (&ends[0], &ends[1]);
+    let route = format!("{src_env} → {tgt_env}");
+    let fold = |n: &str| if src.upper() { n.to_uppercase() } else { n.to_string() };
+    let owned = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    run(&s, src, &owned(drops), true).await;
+    run(&s, tgt, &owned(tgt_drops), true).await;
+    run(&s, src, &owned(ddl), false).await;
+    let data = DataOptions { batch_size: 300, parallel: 1, on_error: OnError::Stop, sample: 0 };
+    let mut p = plan(src, tgt, &[fold("ow_t")], None, data);
+    p.sequences = Some(vec![]);
+    let st = wait(&s, &s.start_migration(p).await.unwrap()).await;
+    assert_eq!(st.state, TaskState::Done, "{route}：{st:?}");
+    let record = st.migration.unwrap().record;
+
+    let v = s.migration_objects(&record).await.unwrap();
+    assert!(v.can_try, "{route}");
+    let names: Vec<_> = v.objects.iter().map(|o| format!("{}:{}", o.kind, o.name)).collect();
+    for want in ["view:OW_V1", "view:OW_V2", "procedure:OW_P"] {
+        assert!(names.iter().any(|n| n.eq_ignore_ascii_case(want)), "{route}：缺 {want}：{names:?}");
+    }
+    assert!(v.objects.iter().all(|o| o.source.is_some()), "{route}：源定义");
+    let key = |o: &datluma_service::ObjectWork| datluma_service::ObjectKey {
+        kind: o.kind.clone(),
+        name: o.name.clone(),
+    };
+    let run_objs = |action, keys: Vec<datluma_service::ObjectKey>| datluma_service::ObjectsRun {
+        action,
+        keys,
+        reason: Some("测试".into()),
+    };
+    // 测试库里别的测试留下的对象先忽略，只处理本测试的
+    let mine = |o: &datluma_service::ObjectWork| o.name.to_ascii_uppercase().starts_with("OW_");
+    let others: Vec<_> = v.objects.iter().filter(|o| !mine(o)).map(key).collect();
+    let v = s
+        .run_migration_objects(&record, run_objs(datluma_service::ObjectAction::Ignore, others))
+        .await
+        .unwrap();
+    // 忽略再撤销
+    let first = v.objects.iter().find(|o| mine(o)).unwrap().clone();
+    let at = v.objects.iter().position(|o| o.name == first.name).unwrap();
+    let v2 = s
+        .run_migration_objects(&record, run_objs(datluma_service::ObjectAction::Ignore, vec![key(&first)]))
+        .await
+        .unwrap();
+    assert_eq!(v2.objects[at].state, datluma_service::ObjectState::Ignored);
+    assert_eq!(
+        s.unfinished_migrations().unwrap().iter().find(|m| m.id == record).map(|m| m.finished),
+        Some(true),
+        "{route}：工作台没做完时列在未完成里"
+    );
+    let v2 = s
+        .run_migration_objects(&record, run_objs(datluma_service::ObjectAction::Reset, vec![key(&first)]))
+        .await
+        .unwrap();
+    assert_eq!(v2.objects[at].state, datluma_service::ObjectState::Pending);
+    // 原样试建全部：视图之间的依赖、过程
+    let all: Vec<_> = v2.objects.iter().filter(|o| mine(o)).map(key).collect();
+    let v3 =
+        s.run_migration_objects(&record, run_objs(datluma_service::ObjectAction::Try, all)).await.unwrap();
+    let bad: Vec<_> = v3
+        .objects
+        .iter()
+        .filter(|o| mine(o) && o.state != datluma_service::ObjectState::Done)
+        .map(|o| format!("{} {}: {:?}", o.kind, o.name, o.error))
+        .collect();
+    assert!(bad.is_empty(), "{route}：原样试建失败：{bad:?}");
+    let rows = number(run(&s, tgt, &["SELECT COUNT(*) FROM ow_v2".to_string()], false).await);
+    assert_eq!(rows, 2, "{route}");
+    // 手改语句后执行
+    let v1 = v3.objects.iter().find(|o| o.name.eq_ignore_ascii_case("ow_v1")).unwrap();
+    let edited = format!("CREATE OR REPLACE VIEW {} AS SELECT id, name, 1 AS flag FROM ow_t", v1.name);
+    let saved = s.save_migration_object(&record, &key(v1), &edited).unwrap();
+    assert_eq!(saved.state, datluma_service::ObjectState::Converted);
+    let v4 = s
+        .run_migration_objects(&record, run_objs(datluma_service::ObjectAction::Execute, vec![key(v1)]))
+        .await
+        .unwrap();
+    assert!(
+        v4.objects.iter().filter(|o| mine(o)).all(|o| o.state == datluma_service::ObjectState::Done),
+        "{route}"
+    );
+    assert!(s.unfinished_migrations().unwrap().iter().all(|m| m.id != record), "{route}：都处理完后不再列出");
+    let xlsx = s.migration_objects_xlsx(&record).await.unwrap();
+    assert!(xlsx.starts_with(b"PK"));
+    run(&s, tgt, &owned(tgt_drops), true).await;
+    run(&s, src, &owned(drops), true).await;
+}
+
+#[tokio::test]
+async fn objects_oracle_to_dameng() {
+    let ddl = [
+        "CREATE TABLE ow_t (id NUMBER(10) PRIMARY KEY, name VARCHAR2(50))",
+        "INSERT INTO ow_t VALUES (1, 'a')",
+        "INSERT INTO ow_t VALUES (2, NULL)",
+        "CREATE VIEW ow_v1 AS SELECT id, NVL(name, '-') AS name FROM ow_t",
+        "CREATE VIEW ow_v2 AS SELECT v.id, DECODE(v.name, '-', 0, 1) AS named FROM ow_v1 v WHERE ROWNUM <= 10",
+        "CREATE OR REPLACE PROCEDURE ow_p (p_id IN NUMBER) AS\n  v_name ow_t.name%TYPE;\nBEGIN\n  SELECT name INTO v_name FROM ow_t WHERE id = p_id;\nEND;",
+    ];
+    let drops = ["DROP VIEW ow_v2", "DROP VIEW ow_v1", "DROP PROCEDURE ow_p", "DROP TABLE ow_t"];
+    objects_flow("DATLUMA_TEST_ORACLE_URL", "DATLUMA_TEST_DM_URL", &ddl, &drops, &drops).await;
 }

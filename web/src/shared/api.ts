@@ -1000,6 +1000,33 @@ export interface MigrationSummary {
   tables_done: number
   tables_total: number
   running: boolean
+  /** 数据已迁完，只剩未迁移对象没处理完。 */
+  finished: boolean
+  objects_open: number
+}
+
+/** 未迁移对象工作台（迁移做深 T2）。 */
+export type ObjectState = 'pending' | 'converted' | 'done' | 'failed' | 'ignored'
+export interface ObjectWork {
+  kind: string
+  name: string
+  table?: string
+  source: string | null
+  sql: string | null
+  state: ObjectState
+  error: string | null
+  reason: string | null
+}
+export interface ObjectsView {
+  record: string
+  source: string
+  target: string
+  can_try: boolean
+  objects: ObjectWork[]
+}
+export interface ObjectKey {
+  kind: string
+  name: string
 }
 
 export type NoteLevel = 'info' | 'lossy' | 'unsupported'
@@ -2087,6 +2114,15 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
       (await request<{ id: string }>('POST', `/migrations/${encodeURIComponent(id)}/resume`)).id,
     /** 放弃：删除迁移记录（不动目标库）。 */
     discardMigration: (id: string) => request<null>('DELETE', `/migrations/${encodeURIComponent(id)}`),
+    /** 未迁移对象工作台：清单、批量操作、保存手改的语句、AI 转换、导出 Excel。 */
+    migrationObjects: (id: string) => request<ObjectsView>('GET', `/migrations/${encodeURIComponent(id)}/objects`),
+    runMigrationObjects: (id: string, action: 'try' | 'execute' | 'ignore' | 'reset', keys: ObjectKey[], reason?: string) =>
+      request<ObjectsView>('POST', `/migrations/${encodeURIComponent(id)}/objects`, { action, keys, reason }),
+    saveMigrationObject: (id: string, key: ObjectKey, sql: string) =>
+      request<ObjectWork>('POST', `/migrations/${encodeURIComponent(id)}/objects/sql`, { ...key, sql }),
+    convertMigrationObject: (id: string, key: ObjectKey) =>
+      request<ObjectWork>('POST', `/migrations/${encodeURIComponent(id)}/objects/convert`, key),
+    migrationObjectsExportUrl: (id: string) => `/api/migrations/${encodeURIComponent(id)}/objects/export${q({ token })}`,
     /** 开始数据比对，返回任务 id；任务结束后用 dataCompareResult 取结果。 */
     startDataCompare: async (req: DataCompareRequest) =>
       (

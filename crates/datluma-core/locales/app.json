@@ -3099,5 +3099,57 @@
   "migrate.assess.risk_dblink_text": {
     "zh-CN": "同义词指向其他数据库，目标库需另行配置",
     "en": "The synonym points to another database; configure it separately on the target"
+  },
+  "migrate.objects.no_source": {
+    "zh-CN": "取不到 %{name} 的源定义",
+    "en": "The source definition of %{name} is not available"
+  },
+  "migrate.objects.no_sql": {
+    "zh-CN": "AI 的回答里没有 SQL 语句",
+    "en": "The AI reply has no SQL statement"
+  },
+  "migrate.objects.cannot_try": {
+    "zh-CN": "目标不兼容源库的语法，不能原样试建",
+    "en": "The target does not accept the source syntax; cannot create as is"
+  },
+  "migrate.objects.title": {
+    "zh-CN": "未迁移的对象",
+    "en": "Objects not migrated"
+  },
+  "migrate.objects.state": {
+    "zh-CN": "状态",
+    "en": "State"
+  },
+  "migrate.objects.error": {
+    "zh-CN": "错误",
+    "en": "Error"
+  },
+  "migrate.objects.reason": {
+    "zh-CN": "忽略原因",
+    "en": "Reason"
+  },
+  "migrate.objects.sql": {
+    "zh-CN": "最终语句",
+    "en": "Statement"
+  },
+  "migrate.objects.state_pending": {
+    "zh-CN": "待处理",
+    "en": "Open"
+  },
+  "migrate.objects.state_converted": {
+    "zh-CN": "已转换",
+    "en": "Converted"
+  },
+  "migrate.objects.state_done": {
+    "zh-CN": "已建成",
+    "en": "Created"
+  },
+  "migrate.objects.state_failed": {
+    "zh-CN": "失败",
+    "en": "Failed"
+  },
+  "migrate.objects.state_ignored": {
+    "zh-CN": "忽略",
+    "en": "Ignored"
   }
 }

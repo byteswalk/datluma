@@ -32,7 +32,7 @@ fn fixed() -> Option<&'static Fixed> {
 }
 
 /// 本次请求可用的提供方和数据边界。
-fn resolve(s: &AppState) -> Result<(ProviderConfig, Option<String>, bool, bool), Error> {
+pub(crate) fn resolve(s: &AppState) -> Result<(ProviderConfig, Option<String>, bool, bool), Error> {
     if let Some(f) = fixed() {
         return Ok((f.config.clone(), f.key.clone(), false, false));
     }

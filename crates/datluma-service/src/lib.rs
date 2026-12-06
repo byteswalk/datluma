@@ -85,8 +85,8 @@ pub use mask::{MaskKind, MaskedColumn, Masker, mask_text, mask_value};
 pub use metadata::{METADATA_POOL_SIZE, MetadataCache, MetadataService, SearchHit};
 pub use migrate::{
     AssessFormat, AssessmentRequest, DataOptions, MigrationEnd, MigrationMode, MigrationPhase, MigrationPlan,
-    MigrationPreview, MigrationProgress, MigrationSummary, Mismatch, OtherObject, TableState, TableView,
-    Verify,
+    MigrationPreview, MigrationProgress, MigrationSummary, Mismatch, ObjectAction, ObjectKey, ObjectState,
+    ObjectWork, ObjectsRun, ObjectsView, OtherObject, TableState, TableView, Verify,
 };
 pub use model::{
     DEFAULT_DIAGRAM, Diagram, DiagramDisplay, DiagramSummary, DiagramTable, DiagramTables, DiagramView,
