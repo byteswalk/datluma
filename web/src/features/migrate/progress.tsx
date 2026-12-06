@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { useApi } from '../../app/context'
 import type { MigrationProgress } from '../../shared/api'
 import { withVault } from '../connections/vault'
+import { leftParts } from './plan'
 
 const STATE_COLOR: Record<MigrationProgress['tables'][number]['state'], string> = {
   pending: 'default',
@@ -20,9 +21,18 @@ const STATE_COLOR: Record<MigrationProgress['tables'][number]['state'], string> 
 export function ProgressTable({ progress }: { progress: MigrationProgress }) {
   const { t } = useTranslation()
   if (!progress.tables.length) return null
+  const left = (ms: number) => {
+    const p = leftParts(ms)
+    return p.unit === 'hours' ? t('migrate.progress.hours', { h: p.h, m: p.m }) : t(`migrate.progress.${p.unit}`, { n: p.n })
+  }
   return (
     <div className="migrate-progress">
       <b>{t(`migrate.phase.${progress.phase}`)}</b>
+      {progress.remaining_ms !== null && progress.phase === 'data' && (
+        <span className="muted" style={{ marginLeft: 8 }}>
+          {t('migrate.progress.overallLeft', { time: left(progress.remaining_ms) })}
+        </span>
+      )}
       <Table
         size="small"
         pagination={false}
@@ -40,7 +50,16 @@ export function ProgressTable({ progress }: { progress: MigrationProgress }) {
           },
           { title: t('migrate.progress.rows'), render: (_, r) => `${r.rows.toLocaleString()}${r.estimate !== null ? ` / ${r.estimate.toLocaleString()}` : ''}` },
           { title: t('migrate.progress.skipped'), render: (_, r) => r.skipped || '' },
-          { title: t('migrate.progress.time'), render: (_, r) => `${(r.elapsed_ms / 1000).toFixed(1)} s` },
+          {
+            title: t('migrate.progress.rate'),
+            render: (_, r) => (r.rate !== null ? t('migrate.progress.perSecond', { n: r.rate.toLocaleString() }) : ''),
+          },
+          {
+            title: t('migrate.progress.time'),
+            render: (_, r) =>
+              `${(r.elapsed_ms / 1000).toFixed(1)} s` +
+              (r.state === 'copying' && r.remaining_ms !== null ? ` · ${t('migrate.progress.left', { time: left(r.remaining_ms) })}` : ''),
+          },
           {
             title: t('migrate.progress.verify'),
             render: (_, r) =>

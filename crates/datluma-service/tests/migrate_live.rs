@@ -1576,3 +1576,239 @@ async fn objects_oracle_to_dameng() {
     let drops = ["DROP VIEW ow_v2", "DROP VIEW ow_v1", "DROP PROCEDURE ow_p", "DROP TABLE ow_t"];
     objects_flow("DATLUMA_TEST_ORACLE_URL", "DATLUMA_TEST_DM_URL", &ddl, &drops, &drops).await;
 }
+
+/// 宽表（20 列）的建表语句：Oracle、MySQL、SQL Server 作源。
+fn wide_ddl(end: &End, name: &str) -> String {
+    let (int, big, s, dec, ts, dbl, ch) = match end.driver {
+        DriverId::Oracle => {
+            ("NUMBER(10)", "NUMBER(19)", "VARCHAR2", "NUMBER", "TIMESTAMP(0)", "BINARY_DOUBLE", "CHAR")
+        }
+        DriverId::SqlServer => ("INT", "BIGINT", "NVARCHAR", "DECIMAL", "DATETIME2(0)", "FLOAT", "NCHAR"),
+        _ => ("INT", "BIGINT", "VARCHAR", "DECIMAL", "DATETIME", "DOUBLE", "CHAR"),
+    };
+    let q = |n: &str| if end.upper() { n.to_uppercase() } else { n.to_string() };
+    let cols = [
+        format!("{} {int} NOT NULL PRIMARY KEY", q("id")),
+        format!("{} {s}(50)", q("c_name")),
+        format!("{} {s}(30)", q("c_city")),
+        format!("{} {s}(200)", q("c_addr")),
+        format!("{} {s}(20)", q("c_phone")),
+        format!("{} {s}(100)", q("c_email")),
+        format!("{} {dec}(12,2)", q("c_amt")),
+        format!("{} {int}", q("c_qty")),
+        format!("{} {dec}(8,4)", q("c_rate")),
+        format!("{} {int}", q("c_flag")),
+        format!("{} {ts}", q("c_created")),
+        format!("{} DATE", q("c_day")),
+        format!("{} {s}(500)", q("c_note")),
+        format!("{} {ch}(10)", q("c_code")),
+        format!("{} {dbl}", q("c_score")),
+        format!("{} {big}", q("c_big")),
+        format!("{} {s}(300)", q("c_desc")),
+        format!("{} {s}(20)", q("c_tag")),
+        format!("{} {s}(10)", q("c_status")),
+        format!("{} {int}", q("c_ver")),
+    ];
+    let quoted = match end.driver {
+        DriverId::Mysql => format!("`{name}`"),
+        DriverId::SqlServer => format!("[{name}]"),
+        _ => format!("\"{name}\""),
+    };
+    format!("CREATE TABLE {quoted} ({})", cols.join(", "))
+}
+
+/// 迁移做深 T4：大表性能实测。设置 `DATLUMA_PERF_ROWS`（不超过 100 万）、`DATLUMA_PERF_SRC`、`DATLUMA_PERF_TGT`（连接串所在的环境变量名）时运行，
+/// `DATLUMA_PERF_BATCHES` 是逗号分隔的批大小（默认 5000）。源表用测试数据生成功能写入；每个批大小迁一次，迁移中途记下速度和剩余时间的估计，
+/// 最后用测试数据生成往目标表写同样的行数，作为目标库批量写入能力的参照。结果打印到标准错误。
+#[tokio::test]
+async fn perf_large_table() {
+    let (Ok(rows), Ok(src_env), Ok(tgt_env)) = (
+        std::env::var("DATLUMA_PERF_ROWS"),
+        std::env::var("DATLUMA_PERF_SRC"),
+        std::env::var("DATLUMA_PERF_TGT"),
+    ) else {
+        return;
+    };
+    let rows: u64 = rows.parse().unwrap();
+    let batches: Vec<usize> = std::env::var("DATLUMA_PERF_BATCHES")
+        .unwrap_or_else(|_| "5000".into())
+        .split(',')
+        .map(|b| b.trim().parse().unwrap())
+        .collect();
+    let Some((s, ends, _dir)) = setup([src_env.as_str(), tgt_env.as_str()]).await else { return };
+    let (src, tgt) = (&ends[0], &ends[1]);
+    let route = format!("{src_env} → {tgt_env}");
+    let name = if src.upper() { "T4_WIDE".to_string() } else { "t4_wide".to_string() };
+    let tgt_names = [name.to_lowercase(), name.to_uppercase()];
+    let drop_src = || drops(src, std::slice::from_ref(&name), "t4_nothing");
+    let drop_tgt = || drops(tgt, &tgt_names, "t4_nothing");
+    run(&s, src, &drop_src(), true).await;
+    run(&s, tgt, &drop_tgt(), true).await;
+    run(&s, src, &[wide_ddl(src, &name)], false).await;
+
+    // 源表：测试数据生成
+    let fill = |end: &End, table: String| {
+        let s = s.clone();
+        let (profile, catalog, schema) = (end.profile.clone(), end.catalog.clone(), end.schema.clone());
+        async move {
+            let columns = s.fake_suggest(&profile, catalog.as_deref(), &schema, &table).await.unwrap();
+            let req =
+                datluma_service::FakeRequest { profile_id: profile, catalog, schema, table, rows, columns };
+            let started = std::time::Instant::now();
+            let id = s.start_fake(req).await.unwrap();
+            let st = loop {
+                let st = s.tasks.status(&id).unwrap();
+                if !matches!(st.state, TaskState::Running | TaskState::Confirm) {
+                    break st;
+                }
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            };
+            assert_eq!((st.state, st.progress.rows_written), (TaskState::Done, rows), "{st:?}");
+            started.elapsed().as_secs_f64()
+        }
+    };
+    let secs = fill(src, name.clone()).await;
+    eprintln!("[perf] {route} 源表写入 {rows} 行 {secs:.1} s，{:.0} 行/秒", rows as f64 / secs);
+    // 生产上的大表都有统计信息：剩余时间靠它估计。刚灌的表先收集一次
+    let analyze = match src.driver {
+        DriverId::Oracle => format!("BEGIN DBMS_STATS.GATHER_TABLE_STATS('{}', '{name}'); END;", src.schema),
+        DriverId::Dameng => format!("SP_TAB_STAT_INIT('{}', '{name}')", src.schema),
+        DriverId::Mysql => format!("ANALYZE TABLE {name}"),
+        DriverId::SqlServer => format!("UPDATE STATISTICS {name}"),
+        _ => format!("ANALYZE {name}"),
+    };
+    run(&s, src, &[analyze], false).await;
+
+    for batch in batches {
+        run(&s, tgt, &drop_tgt(), true).await;
+        let data = DataOptions { batch_size: batch, parallel: 1, on_error: OnError::Stop, sample: 100 };
+        let started = std::time::Instant::now();
+        let id = s.start_migration(plan(src, tgt, std::slice::from_ref(&name), None, data)).await.unwrap();
+        // 每半秒看一次进度：记下过半时的剩余时间估计和这张表搬完的时刻，事后比较
+        let mut guess: Option<(f64, u64, u64)> = None;
+        let mut copied_at: Option<f64> = None;
+        let st = loop {
+            let st = s.tasks.status(&id).unwrap();
+            if copied_at.is_none()
+                && st.migration.as_ref().and_then(|m| m.tables.first()).is_some_and(|t| t.state == TableState::Done)
+            {
+                copied_at = Some(started.elapsed().as_secs_f64());
+            }
+            if !matches!(st.state, TaskState::Running | TaskState::Confirm) {
+                break st;
+            }
+            if let Some(t) = st.migration.as_ref().and_then(|m| m.tables.first())
+                && guess.is_none()
+                && t.state == TableState::Copying
+                && t.rows * 2 >= rows
+                && let (Some(rate), Some(left)) = (t.rate, t.remaining_ms)
+            {
+                guess = Some((started.elapsed().as_secs_f64(), rate, left));
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        };
+        let total = started.elapsed().as_secs_f64();
+        assert_eq!(st.state, TaskState::Done, "{route}：{st:?}");
+        let m = st.migration.unwrap();
+        let t = &m.tables[0];
+        let v = t.verify.as_ref().unwrap();
+        assert_eq!((v.expected_rows, v.target_rows), (rows, rows), "{route}：{v:?}");
+        assert!(v.mismatches.is_empty(), "{route}：{v:?}");
+        let copy = t.elapsed_ms as f64 / 1000.0;
+        let guess = guess.map_or("没取到过半时的估计".to_string(), |(at, rate, left)| {
+            format!(
+                "过半时 {rate} 行/秒，估计还要 {:.1} s，实际 {:.1} s",
+                left as f64 / 1000.0,
+                (copied_at.unwrap_or(total) - at).max(0.0)
+            )
+        });
+        // 分两行打：PowerShell 记下的标准错误行太长会被截断
+        eprintln!("[perf] {route} 批 {batch}：搬运 {copy:.1} s（{:.0} 行/秒），整个任务 {total:.1} s", rows as f64 / copy);
+        eprintln!("[perf]   {guess}");
+    }
+
+    // 参照：用测试数据生成往目标表写同样行数（目标表是迁移建的，先清空数据）
+    let tgt_table = s
+        .metadata
+        .tables(&s.profile(&tgt.profile).unwrap(), &tgt.schema, None)
+        .await
+        .ok()
+        .and_then(|ts| ts.into_iter().find(|t| t.name.eq_ignore_ascii_case(&name)).map(|t| t.name));
+    if let Some(table) = tgt_table {
+        let quoted = match tgt.driver {
+            DriverId::Mysql => format!("`{table}`"),
+            DriverId::SqlServer => format!("[{table}]"),
+            _ => format!("\"{table}\""),
+        };
+        run(&s, tgt, &[format!("DELETE FROM {quoted}")], false).await;
+        let secs = fill(tgt, table).await;
+        eprintln!(
+            "[perf] {route} 参照：测试数据生成写目标 {rows} 行 {secs:.1} s，{:.0} 行/秒",
+            rows as f64 / secs
+        );
+    }
+    run(&s, tgt, &drop_tgt(), true).await;
+    run(&s, src, &drop_src(), true).await;
+}
+
+/// 迁移做深 T5：迁移后在目标种下差异，带迁移编号做全量数据比对，结论写回迁移记录；迁移报告另存为 Word、Excel 时有比对结论。
+#[tokio::test]
+async fn compare_into_report_pg_to_dameng() {
+    use std::io::Read;
+    let Some((s, ends, _dir)) = setup(["DATLUMA_TEST_PG_URL", "DATLUMA_TEST_DM_URL"]).await else { return };
+    let (src, tgt) = (&ends[0], &ends[1]);
+    let p = "t5r";
+    let (src_names, tgt_names, seq) = prepare(&s, src, tgt, p).await;
+    let data = DataOptions { batch_size: 300, parallel: 2, on_error: OnError::Stop, sample: 100 };
+    let id = s.start_migration(plan(src, tgt, &src_names, Some(seq.as_str()), data)).await.unwrap();
+    let st = wait(&s, &id).await;
+    assert_eq!(st.state, TaskState::Done, "{st:?}");
+    let record = st.migration.unwrap().record;
+    // 目标：删一行、改一行
+    let fold = |n: &str| if tgt.upper() { n.to_uppercase() } else { n.to_string() };
+    let cust = tgt_names.iter().find(|n| n.to_lowercase().ends_with("_cust")).unwrap();
+    let (cid, cname) = (fold("id"), fold("name"));
+    run(
+        &s,
+        tgt,
+        &[
+            format!("DELETE FROM \"{cust}\" WHERE \"{cid}\" = 5"),
+            format!("UPDATE \"{cust}\" SET \"{cname}\" = 'changed' WHERE \"{cid}\" = 7"),
+        ],
+        false,
+    )
+    .await;
+    let side = |e: &End| datluma_service::DataSide {
+        profile: e.profile.clone(),
+        catalog: e.catalog.clone(),
+        schema: e.schema.clone(),
+    };
+    let req = datluma_service::DataCompareRequest {
+        source: side(src),
+        target: side(tgt),
+        tables: src_names.clone(),
+        migration: Some(record.clone()),
+    };
+    let cmp = s.start_data_compare(req).await.unwrap();
+    assert_eq!(wait(&s, &cmp).await.state, TaskState::Done);
+    let result = s.data_compare_result(&cmp).unwrap();
+    let line = result.tables.iter().find(|t| t.source.to_lowercase().ends_with("_cust")).unwrap();
+    assert_eq!((line.inserts, line.updates, line.deletes), (1, 1, 0), "{line:?}");
+    for format in [datluma_service::AssessFormat::Docx, datluma_service::AssessFormat::Xlsx] {
+        let task = s.start_migration_report(&record, format, None, false).unwrap();
+        assert_eq!(wait(&s, &task).await.state, TaskState::Done);
+        let (path, name) = s.tasks.report(&task).unwrap();
+        assert!(name.starts_with("迁移报告"), "{name}");
+        let mut z = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        let part =
+            if format == datluma_service::AssessFormat::Docx { "word/document.xml" } else { "xl/sharedStrings.xml" };
+        let mut text = String::new();
+        z.by_name(part).unwrap().read_to_string(&mut text).unwrap();
+        for want in ["迁移报告", "概况", "全量比对", "有差异", "一致", "t5r_cust"] {
+            assert!(text.contains(want), "{format:?}：缺 {want}");
+        }
+    }
+    // 本地路径输出要桌面版（allow_path）
+    assert!(s.start_migration_report(&record, datluma_service::AssessFormat::Docx, Some("x.docx".into()), false).is_err());
+    cleanup(&s, src, tgt, p, (&src_names, &tgt_names, &seq)).await;
+}

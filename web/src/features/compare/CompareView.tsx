@@ -157,7 +157,7 @@ export default function CompareView({ tab, profiles }: { tab: QueryTab; profiles
   const [focus, setFocus] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
-  const [mode, setMode] = useState<'structure' | 'data'>('structure')
+  const [mode, setMode] = useState<'structure' | 'data'>(target.migration ? 'data' : 'structure')
   // 审计版隐藏数据比对：它把两边的行读出来比，绕开结果遮掩和导出审批
   const dataHidden = !!useHost().hidden?.('compare:data')
 
@@ -290,7 +290,7 @@ export default function CompareView({ tab, profiles }: { tab: QueryTab; profiles
         )}
       </div>
       {mode === 'data' && !dataHidden ? (
-        <DataCompare source={target.source} target={target.target} profiles={profiles} />
+        <DataCompare source={target.source} target={target.target} profiles={profiles} migration={target.migration} />
       ) : (
       <>
       <div className="row toolbar" style={{ gap: 12 }}>

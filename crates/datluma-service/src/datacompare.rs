@@ -55,6 +55,9 @@ pub struct DataCompareRequest {
     /// 只比这些表（源表名）；为空时比两边同名的全部表。
     #[serde(default)]
     pub tables: Vec<String>,
+    /// 从迁移结果打开时的迁移编号：比对结束后把结论写回迁移记录（进迁移报告）。
+    #[serde(default)]
+    pub migration: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -554,6 +557,11 @@ impl Service {
                 report(&policy, ctx, sql, &outcome).await;
             }
             let result = result.map(|(result, changes)| {
+                if let Some(m) = &req.migration
+                    && let Err(e) = service.record_migration_compare(m, &task_id, &result)
+                {
+                    tracing::warn!("写回迁移记录 {m} 的比对结论失败：{e}");
+                }
                 service
                     .data_diffs
                     .put(task_id, Stored { owner, result, target_profile: tp, target_dialect: td, changes });

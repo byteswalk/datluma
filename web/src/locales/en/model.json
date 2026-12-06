@@ -123,6 +123,7 @@
     "hint": "Pick a connection and schema on both sides, then click Compare data. Tables with the same name are compared by primary key; tables without one are skipped.",
     "databaseOnly": "Data comparison needs a connection on both sides",
     "keyNote": "Compared by primary key; columns on one side only are ignored",
+    "fromMigration": "Prefilled from the migration: {{count}} tables with copied data; the result goes into the migration report",
     "progress": "{{done}}/{{total}} tables compared, {{rows}} rows read",
     "summary": "{{changed}} of {{total}} tables differ",
     "table": "Table",

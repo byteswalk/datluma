@@ -3,6 +3,8 @@
 //! ```text
 //! datluma-server [--listen 127.0.0.1:8742] [--data-dir 目录] [--web-dir 目录] [--allow-origin 来源]...
 //!               [--update-url 地址] [--no-update-check]
+//! datluma-server mcp [--data-dir 目录]
+//! datluma-server backup --profile 连接 --schema 模式 --dir 目录 [--tables a,b] [--content all|schema|data] [--keep N]
 //! ```
 //!
 //! 启动时生成一次访问令牌并打印出来，本次运行期间有效。首期只供单用户使用，多用户鉴权留给团队版。
@@ -20,6 +22,7 @@ use datluma_api::{ApiConfig, new_token, router, serve, with_web};
 use datluma_core::msg;
 use datluma_service::{Service, default_data_dir};
 
+mod backup_cli;
 mod update;
 
 const DEFAULT_LISTEN: &str = "127.0.0.1:8742";
@@ -88,7 +91,19 @@ fn resolve_web_dir(arg: Option<PathBuf>, exe: Option<PathBuf>) -> Option<PathBuf
 #[tokio::main]
 async fn main() {
     tracing_subscriber::fmt().with_writer(std::io::stderr).init();
-    let args = match parse_args(std::env::args().skip(1)) {
+    let mut raw = std::env::args().skip(1).peekable();
+    if raw.peek().map(String::as_str) == Some("backup") {
+        raw.next();
+        let code = match backup_cli::parse(raw) {
+            Ok(a) => backup_cli::run(a).await,
+            Err(msg) => {
+                eprintln!("{msg}");
+                2
+            }
+        };
+        std::process::exit(code);
+    }
+    let args = match parse_args(raw) {
         Ok(a) => a,
         Err(msg) => {
             eprintln!("{msg}");

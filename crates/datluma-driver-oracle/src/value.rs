@@ -126,25 +126,45 @@ pub(crate) fn oracle_value(v: &SqlValue, lob_limit: usize) -> Result<Value> {
     Ok(value)
 }
 
+/// 文字参数按固定的声明长度绑定。Oracle 按绑定的类型和长度档（32、128、2000、4000 字节）区分子游标：
+/// 按实际长度绑定时，多行 `INSERT ALL`（每条上万个参数）几乎每条的长度组合都不同，条条硬解析，写入每秒只有几百行。
+/// 2000 字节以内（含 NULL）一律声明 2000，更长的按实际长度。
+struct Text(Option<String>);
+
+const TEXT_BIND: u32 = 2000;
+
+impl ToSql for Text {
+    fn oratype(&self, _conn: &oracle::Connection) -> oracle::Result<OracleType> {
+        let len = self.0.as_ref().map_or(0, |s| s.len() as u32);
+        Ok(OracleType::NVarchar2(len.max(TEXT_BIND)))
+    }
+    fn to_sql(&self, val: &mut SqlValue) -> oracle::Result<()> {
+        match &self.0 {
+            Some(s) => s.to_sql(val),
+            None => val.set_null(),
+        }
+    }
+}
+
 /// 把参数转换为可绑定的值。
 pub(crate) fn to_binds(params: &[Value]) -> Result<Vec<Box<dyn ToSql>>> {
     params
         .iter()
         .map(|v| -> Result<Box<dyn ToSql>> {
             Ok(match v {
-                Value::Null => Box::new(None::<String>),
+                Value::Null => Box::new(Text(None)),
                 Value::Bool(b) => Box::new(*b),
                 Value::Int(i) => Box::new(*i),
                 Value::UInt(u) => Box::new(*u),
                 Value::Float(f) => Box::new(*f),
-                Value::Decimal(s) | Value::String(s) | Value::Interval(s) => Box::new(s.clone()),
+                Value::Decimal(s) | Value::String(s) | Value::Interval(s) => Box::new(Text(Some(s.clone()))),
                 Value::Bytes(b) => Box::new(b.clone()),
                 Value::Date(d) => Box::new(*d),
-                Value::Time(t) => Box::new(t.to_string()),
+                Value::Time(t) => Box::new(Text(Some(t.to_string()))),
                 Value::DateTime(dt) => Box::new(*dt),
                 Value::DateTimeTz(dt) => Box::new(*dt),
-                Value::Json(j) => Box::new(j.to_string()),
-                Value::Uuid(u) => Box::new(u.to_string()),
+                Value::Json(j) => Box::new(Text(Some(j.to_string()))),
+                Value::Uuid(u) => Box::new(Text(Some(u.to_string()))),
                 Value::Lob(_) | Value::Other { .. } => {
                     return Err(Error::internal(msg!("driver.unbindable_value", value = format!("{v:?}"))));
                 }

@@ -4,6 +4,7 @@ import type { MigrationPreview } from '../../shared/api'
 import {
   emptyPlan,
   existingActions,
+  leftParts,
   notesOf,
   parsePlan,
   ready,
@@ -131,5 +132,16 @@ describe('迁移方案', () => {
     expect(p?.tables).toBeNull()
     expect(parsePlan('{"source": 1}')).toBeNull()
     expect(parsePlan('not json')).toBeNull()
+  })
+})
+
+describe('leftParts', () => {
+  it('rounds remaining time to a readable unit', () => {
+    expect(leftParts(0)).toEqual({ unit: 'seconds', n: 1 })
+    expect(leftParts(42_300)).toEqual({ unit: 'seconds', n: 43 })
+    expect(leftParts(60_000)).toEqual({ unit: 'minutes', n: 1 })
+    expect(leftParts(61_000)).toEqual({ unit: 'minutes', n: 2 })
+    expect(leftParts(3_600_000)).toEqual({ unit: 'hours', h: 1, m: 0 })
+    expect(leftParts(5_000_000)).toEqual({ unit: 'hours', h: 1, m: 24 })
   })
 })

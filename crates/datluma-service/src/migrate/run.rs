@@ -31,6 +31,8 @@ pub struct MigrationProgress {
     pub record: String,
     pub phase: MigrationPhase,
     pub tables: Vec<TableView>,
+    /// 按正在搬运的表合计速度估计的剩余时间（还没有速度、或没有行数估计时为空）。
+    pub remaining_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -42,6 +44,10 @@ pub struct TableView {
     pub skipped: u64,
     pub estimate: Option<u64>,
     pub elapsed_ms: u64,
+    /// 每秒行数：搬运中按这一轮算，完成后按总用时算。
+    pub rate: Option<u64>,
+    /// 按行数估计和当前速度算的剩余时间。
+    pub remaining_ms: Option<u64>,
     pub error: Option<String>,
     pub verify: Option<Verify>,
 }
@@ -132,28 +138,68 @@ impl Ctx {
 }
 
 pub fn progress(r: &MigrationRecord) -> MigrationProgress {
-    MigrationProgress {
-        record: r.id.clone(),
-        phase: r.phase,
-        tables: r
-            .copies
-            .iter()
-            .filter_map(|c| {
-                let p = r.tables.get(&c.source)?;
-                Some(TableView {
-                    source: c.source.clone(),
-                    target: c.target.clone(),
-                    state: p.state,
-                    rows: p.rows,
-                    skipped: p.skipped,
-                    estimate: p.estimate,
-                    elapsed_ms: p.elapsed_ms,
-                    error: p.error.clone(),
-                    verify: p.verify.clone(),
-                })
+    let tables: Vec<TableView> = r
+        .copies
+        .iter()
+        .filter_map(|c| {
+            let p = r.tables.get(&c.source)?;
+            let live = p.run_started.map(|(at, rows)| (at.elapsed().as_millis() as u64, rows));
+            let (rate, remaining_ms) = speed(p.state, p.rows, p.estimate, p.elapsed_ms, live);
+            Some(TableView {
+                source: c.source.clone(),
+                target: c.target.clone(),
+                state: p.state,
+                rows: p.rows,
+                skipped: p.skipped,
+                estimate: p.estimate,
+                elapsed_ms: p.elapsed_ms + live.map_or(0, |(ms, _)| ms),
+                rate,
+                remaining_ms,
+                error: p.error.clone(),
+                verify: p.verify.clone(),
             })
-            .collect(),
+        })
+        .collect();
+    let remaining_ms = overall_remaining(&tables);
+    MigrationProgress { record: r.id.clone(), phase: r.phase, tables, remaining_ms }
+}
+
+/// 一张表的速度（行/秒）和剩余时间。`live` 是这一轮已用的毫秒数和开始时的行数；不足 1 秒或还没写入时不算速度。
+pub(crate) fn speed(
+    state: TableState,
+    rows: u64,
+    estimate: Option<u64>,
+    elapsed_ms: u64,
+    live: Option<(u64, u64)>,
+) -> (Option<u64>, Option<u64>) {
+    match (state, live) {
+        (TableState::Copying, Some((ms, start_rows))) => {
+            let done = rows.saturating_sub(start_rows);
+            if ms < 1000 || done == 0 {
+                return (None, None);
+            }
+            let rate = done * 1000 / ms;
+            let remaining = estimate
+                .filter(|_| rate > 0)
+                .map(|e| e.saturating_sub(rows) * 1000 / rate.max(1));
+            (Some(rate.max(1)), remaining)
+        }
+        (TableState::Done, _) if elapsed_ms >= 1000 && rows > 0 => (Some(rows * 1000 / elapsed_ms), None),
+        _ => (None, None),
     }
+}
+
+/// 整体剩余时间：没迁完的表按行数估计合计剩余行数，除以正在搬运的表的速度之和（并行时各表同时进行）。
+pub(crate) fn overall_remaining(tables: &[TableView]) -> Option<u64> {
+    let rate: u64 = tables.iter().filter(|t| t.state == TableState::Copying).filter_map(|t| t.rate).sum();
+    if rate == 0 {
+        return None;
+    }
+    let mut left = 0u64;
+    for t in tables.iter().filter(|t| matches!(t.state, TableState::Pending | TableState::Copying)) {
+        left += t.estimate?.saturating_sub(t.rows);
+    }
+    Some(left * 1000 / rate)
 }
 
 /// 查询结果的第一行第一列。
@@ -314,6 +360,11 @@ async fn data(ctx: &Ctx) -> Result<()> {
         set.spawn(async move {
             let _permit = permit;
             let started = Instant::now();
+            let _ = ctx.with(|r| {
+                if let Some(t) = r.tables.get_mut(&c.source) {
+                    t.run_started = Some((started, t.rows));
+                }
+            });
             let result = copy_table(&ctx, &c).await;
             let rows = ctx.with(|r| r.tables.get(&c.source).map_or(0, |t| t.rows)).unwrap_or(0);
             let summary = format!("-- copy {} -> {}", c.source, c.target);
@@ -321,6 +372,7 @@ async fn data(ctx: &Ctx) -> Result<()> {
             let _ = ctx.with(|r| {
                 if let Some(t) = r.tables.get_mut(&c.source) {
                     t.elapsed_ms += started.elapsed().as_millis() as u64;
+                    t.run_started = None;
                     match &result {
                         Ok(()) => {
                             t.state = TableState::Done;
@@ -553,6 +605,53 @@ mod tests {
     use crate::compare::tests::service;
     use crate::migrate::record::tests::record;
     use crate::task::{TaskKind, TaskState};
+
+    fn view(state: TableState, rows: u64, estimate: Option<u64>, rate: Option<u64>) -> TableView {
+        TableView {
+            source: String::new(),
+            target: String::new(),
+            state,
+            rows,
+            skipped: 0,
+            estimate,
+            elapsed_ms: 0,
+            rate,
+            remaining_ms: None,
+            error: None,
+            verify: None,
+        }
+    }
+
+    #[test]
+    fn speed_and_remaining_time() {
+        // 续传：这一轮从 40 万行开始，4 秒写了 20 万行 → 5 万行/秒，还剩 40 万行 → 8 秒
+        let s = speed(TableState::Copying, 600_000, Some(1_000_000), 0, Some((4_000, 400_000)));
+        assert_eq!(s, (Some(50_000), Some(8_000)));
+        // 不足 1 秒、还没写入时不估计
+        assert_eq!(speed(TableState::Copying, 10, Some(100), 0, Some((500, 0))), (None, None));
+        assert_eq!(speed(TableState::Copying, 0, Some(100), 0, Some((5_000, 0))), (None, None));
+        // 没有行数估计：只有速度
+        assert_eq!(speed(TableState::Copying, 3_000, None, 0, Some((3_000, 0))), (Some(1_000), None));
+        // 实际行数超过估计：剩余 0
+        assert_eq!(speed(TableState::Copying, 200, Some(100), 0, Some((2_000, 0))).1, Some(0));
+        // 完成后按总用时
+        assert_eq!(speed(TableState::Done, 90_000, Some(90_000), 3_000, None), (Some(30_000), None));
+        assert_eq!(speed(TableState::Pending, 0, Some(10), 0, None), (None, None));
+
+        // 整体：两张表并行（各 1 万行/秒），剩余 3 万 + 1 万 + 等待中的 6 万 = 10 万行 → 5 秒
+        let tables = vec![
+            view(TableState::Copying, 10_000, Some(40_000), Some(10_000)),
+            view(TableState::Copying, 20_000, Some(30_000), Some(10_000)),
+            view(TableState::Pending, 0, Some(60_000), None),
+            view(TableState::Done, 5_000, Some(5_000), Some(9_000)),
+        ];
+        assert_eq!(overall_remaining(&tables), Some(5_000));
+        // 还没有速度，或有表没有行数估计：不估计
+        assert_eq!(overall_remaining(&tables[2..]), None);
+        let mut unknown = tables.clone();
+        unknown[2].estimate = None;
+        assert_eq!(overall_remaining(&unknown), None);
+    }
 
     #[tokio::test]
     async fn statements_skip_dependents_and_resume_retries_failures() {

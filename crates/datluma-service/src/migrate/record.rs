@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use datluma_core::schema::{Column, Sequence};
 use datluma_core::{Error, Result, Value, msg};
@@ -93,6 +93,9 @@ pub struct TableProgress {
     pub error: Option<String>,
     pub elapsed_ms: u64,
     pub verify: Option<Verify>,
+    /// 这一轮开始搬运的时刻和当时的行数（算速度用，不保存）。
+    #[serde(skip)]
+    pub run_started: Option<(Instant, u64)>,
 }
 
 impl TableProgress {
@@ -107,6 +110,7 @@ impl TableProgress {
             error: None,
             elapsed_ms: 0,
             verify: None,
+            run_started: None,
         }
     }
 }
@@ -160,6 +164,37 @@ pub struct MigrationRecord {
     #[serde(default)]
     pub objects: Vec<ObjectWork>,
     pub finished: bool,
+    /// 迁移后的全量数据比对（从迁移结果打开的数据比对结束时写回）。
+    #[serde(default)]
+    pub compare: Option<CompareSummary>,
+}
+
+/// 全量数据比对的结论（迁移做深 T5）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompareSummary {
+    /// 比对任务的编号。
+    pub task: String,
+    pub at: i64,
+    pub tables: Vec<CompareLine>,
+}
+
+/// 一张表的比对结论：目标缺少（insert）、值不同（update）、目标多出（delete）的行数；没比的写原因。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompareLine {
+    pub source: String,
+    pub target: String,
+    pub source_rows: u64,
+    pub target_rows: u64,
+    pub inserts: u64,
+    pub updates: u64,
+    pub deletes: u64,
+    pub note: Option<String>,
+}
+
+impl CompareLine {
+    pub fn same(&self) -> bool {
+        self.note.is_none() && self.inserts == 0 && self.updates == 0 && self.deletes == 0
+    }
 }
 
 pub fn now_ms() -> i64 {
@@ -333,6 +368,7 @@ pub(crate) mod tests {
             others: vec![],
             objects: vec![],
             finished: false,
+            compare: None,
         }
     }
 

@@ -80,6 +80,8 @@ export interface DataCompareRequest {
   target: DataSide
   /** 只比这些表（源表名）；为空时比两边同名的全部表。 */
   tables: string[]
+  /** 从迁移结果打开时的迁移编号：比对结论写回迁移报告。 */
+  migration?: string
 }
 
 export interface RowSample {
@@ -834,12 +836,14 @@ export interface BackupToolInfo {
 
 export interface BackupTools {
   /** 不支持的数据库为 null。 */
-  kit: 'mysql' | 'postgres' | 'dameng' | null
+  kit: 'mysql' | 'postgres' | 'kingbase' | 'opengauss' | 'dameng' | 'sqlite' | null
   dump: BackupToolInfo | null
   restore: BackupToolInfo | null
   tool_dir: string | null
   extension: string | null
   data_only: boolean
+  /** 只能整个文件（SQLite，程序内完成，不用外部工具）。 */
+  whole_file: boolean
 }
 
 export type BackupContent = 'all' | 'schema' | 'data'
@@ -851,7 +855,34 @@ export interface BackupRequest {
   /** 桌面版：写到这个路径；浏览器模式为 null，结束后下载。 */
   path: string | null
   file_name: string
+  /** 只备份这些表；不给或空为整个模式。 */
+  tables?: string[]
 }
+
+/** 一条备份记录（`GET /backups`）。 */
+export interface BackupRun {
+  id: string
+  at: number
+  profile_id: string
+  profile_name: string
+  driver: string
+  schema: string
+  tables: string[]
+  content: BackupContent
+  /** 本机文件；作为下载给出的备份为 null。 */
+  path: string | null
+  file_name: string
+  size: number | null
+  sha256: string | null
+  tool: string | null
+  elapsed_ms: number
+  error: string | null
+  origin: 'ui' | 'cli'
+  /** 文件已按保留份数清理。 */
+  cleaned: boolean
+}
+
+export type BackupCheck = 'same' | 'changed' | 'missing' | 'no_file'
 
 export interface RestoreRequest {
   profile_id: string
@@ -984,9 +1015,14 @@ export interface MigrationProgress {
     skipped: number
     estimate: number | null
     elapsed_ms: number
+    /** 每秒行数 */
+    rate: number | null
+    remaining_ms: number | null
     error: string | null
     verify: MigrationVerify | null
   }[]
+  /** 整体剩余时间（按正在搬运的表的合计速度） */
+  remaining_ms: number | null
 }
 
 /** 没有完成的迁移。 */
@@ -1994,6 +2030,15 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
     setBackupToolDir: (dir: string | null) => request<null>('PUT', '/backup/tool-dir', { dir }),
     startBackup: async (req: BackupRequest) => (await request<{ id: string }>('POST', '/backups', withCatalog(req))).id,
     startRestore: async (req: RestoreRequest) => (await request<{ id: string }>('POST', '/restores', withCatalog(req))).id,
+    backupRuns: (profileId?: string, schema?: string) =>
+      request<BackupRun[]>('GET', `/backups${q({ profile_id: profileId, schema })}`),
+    verifyBackupRun: async (id: string) =>
+      (await request<{ check: BackupCheck }>('POST', `/backups/${encodeURIComponent(id)}/verify`)).check,
+    deleteBackupRun: (id: string, withFile: boolean) =>
+      request<null>('DELETE', `/backups/${encodeURIComponent(id)}${q({ with_file: withFile ? 'true' : undefined })}`),
+    /** 导出备份记录（Word、Excel），返回文档任务。 */
+    exportBackupRuns: async (format: 'docx' | 'xlsx', profileId?: string, output?: string) =>
+      (await request<{ id: string }>('POST', '/backups/export', { format, profile_id: profileId, output })).id,
     fakePreview: (req: FakeRequest) => request<FakePreview>('POST', '/fake/preview', withCatalog(req)),
     startFake: async (req: FakeRequest) => (await request<{ id: string }>('POST', '/fake', withCatalog(req))).id,
     /** 多表生成：各表的建议（外键列为引用父表）。 */
@@ -2107,6 +2152,9 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
     /** 迁移评估报告（Word、Excel），返回任务 id。 */
     startMigrationAssessment: async (req: AssessmentRequest) =>
       (await request<{ id: string }>('POST', '/migrations/assessment', { ...req, plan: planEnds(req.plan) })).id,
+    /** 迁移报告另存为 Word、Excel：文档任务，返回任务 id。 */
+    startMigrationReport: async (record: string, format: 'docx' | 'xlsx', output?: string) =>
+      (await request<{ id: string }>('POST', `/migrations/${encodeURIComponent(record)}/report`, { format, output })).id,
     /** 没有完成的迁移。 */
     unfinishedMigrations: () => request<MigrationSummary[]>('GET', '/migrations'),
     /** 继续一个没有完成的迁移，返回任务 id。 */

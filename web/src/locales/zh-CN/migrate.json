@@ -99,6 +99,8 @@
   "failed": "迁移失败",
   "cancelled": "迁移已取消",
   "report": "迁移报告",
+  "fullCompare": "全量比对…",
+  "reportTitle": "迁移报告",
   "level": {
     "info": "说明",
     "lossy": "有损",
@@ -145,7 +147,14 @@
     "time": "用时",
     "verify": "校验",
     "verifyOk": "一致",
-    "verifyBad": "应有 {{expected}} 行，目标 {{target}} 行，{{mismatches}} 处值不同"
+    "verifyBad": "应有 {{expected}} 行，目标 {{target}} 行，{{mismatches}} 处值不同",
+    "rate": "速度",
+    "perSecond": "{{n}} 行/秒",
+    "left": "剩约 {{time}}",
+    "overallLeft": "预计还需 {{time}}",
+    "seconds": "{{n}} 秒",
+    "minutes": "{{n}} 分",
+    "hours": "{{h}} 小时 {{m}} 分"
   },
   "unfinished": {
     "title": "未完成的迁移",

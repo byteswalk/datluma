@@ -109,7 +109,8 @@ interface Loaded {
 }
 
 /** 能用自带工具备份恢复的数据库（mysqldump、pg_dump、达梦 dexp）。 */
-const BACKUP_DRIVERS = new Set(['mysql', 'postgres', 'dameng'])
+// 金仓、openGauss 走 postgres 驱动，用各自的工具；SQLite 在程序内复制整个文件
+const BACKUP_DRIVERS = new Set(['mysql', 'postgres', 'dameng', 'sqlite'])
 
 const CATEGORY_ICON: Record<CategoryKind, ReactNode> = {
   tables: <IconTable size={16} className="ic-table" />,
@@ -235,7 +236,7 @@ async function loadChildren(api: Api, profiles: Profile[], k: NodeKey): Promise<
 /** 通用 JDBC 连接上不显示的菜单项：要生成 DDL 或依赖库专有功能的。
  * 只靠 DatabaseMetaData 和标准 SQL 的（ER 图、模型、数据字典、规范检查、作迁移源、导入、测试数据）照常显示。 */
 const JDBC_HIDDEN = new Set([
-  'privileges', 'new-table', 'import-new', 'backup', 'restore', 'compare-model',
+  'privileges', 'new-table', 'import-new', 'backup', 'restore', 'backup-runs', 'backup-table', 'compare-model',
   'design', 'ddl', 'grant-to', 'who-can-access', 'drop-table',
 ])
 
@@ -704,6 +705,7 @@ export default function ObjectTree() {
         ? [
             { key: 'backup', label: t('tree.menu.backup') },
             { key: 'restore', label: t('tree.menu.restore') },
+            { key: 'backup-runs', label: t('tree.menu.backupRuns') },
           ]
         : []),
       { type: 'divider' },
@@ -726,6 +728,11 @@ export default function ObjectTree() {
     if (target === 'table') items.push({ key: 'design', label: t('tree.menu.design') })
     if (target === 'table') items.push({ key: 'import', label: t('tree.menu.import') })
     if (target === 'table') items.push({ key: 'fake-data', label: t('tree.menu.fakeData') })
+    // 表级备份（SQLite 只能整个文件）
+    const driver = driverOf(k.profileId) ?? ''
+    if (target === 'table' && BACKUP_DRIVERS.has(driver) && driver !== 'sqlite') {
+      items.push({ key: 'backup-table', label: t('tree.menu.backupTable') })
+    }
     if (target) items.push({ key: 'export-data', label: t('tree.menu.exportData') })
     if (ddlKind(k.kind, k.routineKind)) items.push({ key: 'ddl', label: t('tree.menu.viewDdl') })
     if (target) {
@@ -799,6 +806,10 @@ export default function ObjectTree() {
         useImportDialogs.getState().openImport({ profileId: k.profileId, schema: k.schema, table: k.name, create: false })
       } else if ((key === 'backup' || key === 'restore') && k.type === 's') {
         useImportDialogs.getState().openBackup({ profileId: k.profileId, schema: k.schema, mode: key })
+      } else if (key === 'backup-table' && k.type === 'o') {
+        useImportDialogs.getState().openBackup({ profileId: k.profileId, schema: k.schema, mode: 'backup', tables: [k.name] })
+      } else if (key === 'backup-runs' && k.type === 's') {
+        useImportDialogs.getState().openRuns({ profileId: k.profileId, schema: k.schema })
       } else if (key === 'fake-batch' && k.type === 's') {
         useImportDialogs.getState().openFakeBatch({ profileId: k.profileId, schema: k.schema, tables: [] })
       } else if (key === 'fake-data' && k.type === 'o') {

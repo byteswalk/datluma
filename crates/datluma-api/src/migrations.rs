@@ -8,8 +8,8 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use datluma_service::ai::AiAccess;
 use datluma_service::{
-    AssessmentRequest, MigrationPlan, MigrationPreview, MigrationSummary, ObjectKey, ObjectWork, ObjectsRun,
-    ObjectsView,
+    AssessFormat, AssessmentRequest, MigrationPlan, MigrationPreview, MigrationSummary, ObjectKey, ObjectWork,
+    ObjectsRun, ObjectsView,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -41,6 +41,23 @@ pub async fn assessment(
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     let id = s.service.start_migration_assessment(req, s.config.local_files).await?;
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+}
+
+/// 迁移报告另存为 Word、Excel（迁移做深 T5）：`{format, output?}`，作为文档任务写，返回任务 id。
+#[derive(Deserialize)]
+pub struct ReportRequest {
+    format: AssessFormat,
+    #[serde(default)]
+    output: Option<std::path::PathBuf>,
+}
+
+pub async fn report(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<ReportRequest>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let task = s.service.start_migration_report(&id, req.format, req.output, s.config.local_files)?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": task }))))
 }
 
 /// 没有完成的迁移。

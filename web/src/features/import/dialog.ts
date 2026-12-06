@@ -36,6 +36,16 @@ export interface BackupTarget {
   profileId: string
   schema: string
   mode: 'backup' | 'restore'
+  /** 备份：预选这些表（表级备份）。 */
+  tables?: string[]
+  /** 恢复：从备份记录带来的文件。 */
+  file?: { source: { path: string }; name: string; size: number | null }
+}
+
+/** 备份记录：某个连接（可再限定模式）的。 */
+export interface BackupRunsTarget {
+  profileId: string
+  schema?: string
 }
 
 interface DialogState {
@@ -44,6 +54,9 @@ interface DialogState {
   fakeTarget: FakeTarget | null
   fakeBatchTarget: FakeBatchTarget | null
   backupTarget: BackupTarget | null
+  runsTarget: BackupRunsTarget | null
+  openRuns(target: BackupRunsTarget): void
+  closeRuns(): void
   openFakeBatch(target: FakeBatchTarget): void
   closeFakeBatch(): void
   openImport(target: ImportTarget): void
@@ -62,6 +75,9 @@ export const useImportDialogs = create<DialogState>()((set) => ({
   fakeTarget: null,
   fakeBatchTarget: null,
   backupTarget: null,
+  runsTarget: null,
+  openRuns: (runsTarget) => set({ runsTarget }),
+  closeRuns: () => set({ runsTarget: null }),
   openFakeBatch: (fakeBatchTarget) => set({ fakeBatchTarget }),
   closeFakeBatch: () => set({ fakeBatchTarget: null }),
   openBackup: (backupTarget) => set({ backupTarget }),

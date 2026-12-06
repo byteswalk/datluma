@@ -99,6 +99,8 @@
   "failed": "Migration failed",
   "cancelled": "Migration cancelled",
   "report": "Migration Report",
+  "fullCompare": "Full compare…",
+  "reportTitle": "Migration report",
   "level": {
     "info": "Info",
     "lossy": "Lossy",
@@ -145,7 +147,14 @@
     "time": "Time",
     "verify": "Verification",
     "verifyOk": "Matched",
-    "verifyBad": "{{expected}} rows expected, {{target}} in target, {{mismatches}} differing values"
+    "verifyBad": "{{expected}} rows expected, {{target}} in target, {{mismatches}} differing values",
+    "rate": "Speed",
+    "perSecond": "{{n}} rows/s",
+    "left": "~{{time}} left",
+    "overallLeft": "About {{time}} left",
+    "seconds": "{{n}} s",
+    "minutes": "{{n}} min",
+    "hours": "{{h}} h {{m}} min"
   },
   "unfinished": {
     "title": "Unfinished migrations",

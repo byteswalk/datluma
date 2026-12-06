@@ -117,6 +117,27 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     );",
     // 版本 11：设计说明书的章节文字和修订记录（ER 做深 T5，JSON），按连接的模式保存
     "ALTER TABLE er_local ADD COLUMN spec TEXT;",
+    // 版本 12：备份记录（备份做深 T2）。不挂外键：连接删了记录还要留着备查
+    "CREATE TABLE backup_runs (
+        id           TEXT PRIMARY KEY,
+        at           INTEGER NOT NULL,
+        profile_id   TEXT NOT NULL,
+        profile_name TEXT NOT NULL,
+        driver       TEXT NOT NULL,
+        schema       TEXT NOT NULL,
+        tables       TEXT,
+        content      TEXT NOT NULL,
+        path         TEXT,
+        file_name    TEXT NOT NULL,
+        size         INTEGER,
+        sha256       TEXT,
+        tool         TEXT,
+        elapsed_ms   INTEGER NOT NULL,
+        error        TEXT,
+        origin       TEXT NOT NULL,
+        cleaned      INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX backup_runs_at ON backup_runs(at);",
 ];
 
 pub(crate) fn db_err(e: rusqlite::Error) -> Error {

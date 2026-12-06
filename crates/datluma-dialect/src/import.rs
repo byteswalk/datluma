@@ -11,6 +11,8 @@ use crate::{Dialect, Family, Variant};
 
 /// 每条语句至多包含的行数。
 pub const MAX_ROWS_PER_STATEMENT: usize = 500;
+/// Oracle 的 `INSERT ALL` 每多一行解析就慢一截（实测见 docs/notes/m5-deepening.md T4）。
+pub const ORACLE_ROWS_PER_STATEMENT: usize = 100;
 /// 每条语句至多包含的参数个数。
 pub const MAX_PARAMS_PER_STATEMENT: usize = 30000;
 
@@ -138,7 +140,7 @@ impl Dialect {
         let per_statement = if merge || self.family() == Family::Informix {
             1
         } else {
-            (self.max_params() / cols.len()).clamp(1, MAX_ROWS_PER_STATEMENT)
+            (self.max_params() / cols.len()).clamp(1, if self.family() == Family::Oracle { ORACLE_ROWS_PER_STATEMENT } else { MAX_ROWS_PER_STATEMENT })
         };
         let target = self.qualified(Some(schema), &table.name);
         let names: Vec<String> = cols.iter().map(|c| self.ident(&c.name)).collect();

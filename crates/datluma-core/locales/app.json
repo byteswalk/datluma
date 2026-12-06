@@ -1632,6 +1632,102 @@
     "zh-CN": "不一致：应有 %{expected} 行，目标 %{target} 行，%{mismatches} 处值不同",
     "en": "Mismatch: %{expected} rows expected, %{target} in target, %{mismatches} differing values"
   },
+  "migrate.report.doc_title": {
+    "zh-CN": "迁移报告：%{source} → %{target}",
+    "en": "Migration report: %{source} → %{target}"
+  },
+  "migrate.report.file": {
+    "zh-CN": "迁移报告",
+    "en": "Migration report"
+  },
+  "migrate.report.overview": {
+    "zh-CN": "概况",
+    "en": "Overview"
+  },
+  "migrate.report.overview_header": {
+    "zh-CN": "项目 | 内容",
+    "en": "Item | Value"
+  },
+  "migrate.report.f_source": {
+    "zh-CN": "源",
+    "en": "Source"
+  },
+  "migrate.report.f_target": {
+    "zh-CN": "目标",
+    "en": "Target"
+  },
+  "migrate.report.f_started": {
+    "zh-CN": "开始时间",
+    "en": "Started"
+  },
+  "migrate.report.f_updated": {
+    "zh-CN": "最后更新",
+    "en": "Last updated"
+  },
+  "migrate.report.f_statements": {
+    "zh-CN": "结构语句",
+    "en": "Structure statements"
+  },
+  "migrate.report.compare": {
+    "zh-CN": "全量比对",
+    "en": "Full data comparison"
+  },
+  "migrate.report.compare_at": {
+    "zh-CN": "比对时间：%{at}",
+    "en": "Compared at %{at}"
+  },
+  "migrate.report.compare_header": {
+    "zh-CN": "表 | 源行数 | 目标行数 | 目标缺少 | 值不同 | 目标多出 | 结论",
+    "en": "Table | Source rows | Target rows | Missing in target | Different | Extra in target | Result"
+  },
+  "migrate.report.compare_ok": {
+    "zh-CN": "一致",
+    "en": "Identical"
+  },
+  "migrate.report.compare_diff": {
+    "zh-CN": "有差异",
+    "en": "Different"
+  },
+  "migrate.report.failures_header": {
+    "zh-CN": "语句 | 错误",
+    "en": "Statement | Error"
+  },
+  "migrate.report.objects_state": {
+    "zh-CN": "未迁移对象的处理结果",
+    "en": "Objects not migrated"
+  },
+  "migrate.report.objects_header": {
+    "zh-CN": "类别 | 名称 | 状态 | 最后一次错误 / 原因",
+    "en": "Kind | Name | State | Last error / reason"
+  },
+  "migrate.report.not_handled": {
+    "zh-CN": "未处理",
+    "en": "Not handled"
+  },
+  "migrate.report.skipped_header": {
+    "zh-CN": "表 | 主键 | 错误",
+    "en": "Table | Key | Error"
+  },
+  "migrate.report.ts_pending": {
+    "zh-CN": "等待",
+    "en": "Pending"
+  },
+  "migrate.report.ts_copying": {
+    "zh-CN": "迁移中",
+    "en": "Copying"
+  },
+  "migrate.report.ts_done": {
+    "zh-CN": "完成",
+    "en": "Done"
+  },
+  "migrate.report.ts_failed": {
+    "zh-CN": "失败",
+    "en": "Failed"
+  },
+  "migrate.report.ts_skipped": {
+    "zh-CN": "跳过",
+    "en": "Skipped"
+  },
   "migrate.report.verify_ok": {
     "zh-CN": "一致（抽样 %{sampled} 行）",
     "en": "Matched (%{sampled} rows sampled)"
@@ -2096,6 +2192,14 @@
     "zh-CN": "数据目录：%{dir}",
     "en": "Data directory: %{dir}"
   },
+  "server.missing_arg": {
+    "zh-CN": "缺少必填参数 %{arg}",
+    "en": "Missing required argument %{arg}"
+  },
+  "server.bad_value": {
+    "zh-CN": "%{arg} 的值无效：%{value}",
+    "en": "Invalid value for %{arg}: %{value}"
+  },
   "server.missing_value": {
     "zh-CN": "%{arg} 后面缺少参数",
     "en": "%{arg} needs a value"
@@ -2132,9 +2236,21 @@
     "zh-CN": "无法访问更新源 %{url}：%{error}",
     "en": "Cannot reach the update source %{url}: %{error}"
   },
+  "server.backup_usage": {
+    "zh-CN": "用法：datluma-server backup --profile 连接名或id --schema 模式 --dir 目录\n                       [--tables 表1,表2] [--content all|schema|data] [--keep 保留份数] [--data-dir 目录]",
+    "en": "Usage: datluma-server backup --profile name-or-id --schema schema --dir folder\n                       [--tables t1,t2] [--content all|schema|data] [--keep count] [--data-dir dir]"
+  },
+  "server.backup_done": {
+    "zh-CN": "备份完成：%{file}（%{size} 字节，SHA-256 %{sha256}），清理旧备份 %{removed} 份",
+    "en": "Backup done: %{file} (%{size} bytes, SHA-256 %{sha256}); removed %{removed} old backups"
+  },
+  "server.backup_failed": {
+    "zh-CN": "备份失败：%{error}",
+    "en": "Backup failed: %{error}"
+  },
   "server.usage": {
-    "zh-CN": "用法：datluma-server [--listen 地址:端口] [--data-dir 目录] [--web-dir 目录] [--allow-origin 来源]...\n                     [--update-url 地址] [--no-update-check]\n       datluma-server mcp [--data-dir 目录]    以 MCP 服务方式运行（标准输入输出），给本机智能体用",
-    "en": "Usage: datluma-server [--listen host:port] [--data-dir dir] [--web-dir dir] [--allow-origin origin]...\n                     [--update-url url] [--no-update-check]\n       datluma-server mcp [--data-dir dir]    run as an MCP server on stdin/stdout for local agents"
+    "zh-CN": "用法：datluma-server [--listen 地址:端口] [--data-dir 目录] [--web-dir 目录] [--allow-origin 来源]...\n                     [--update-url 地址] [--no-update-check]\n       datluma-server mcp [--data-dir 目录]    以 MCP 服务方式运行（标准输入输出），给本机智能体用\n       datluma-server backup --profile 连接 --schema 模式 --dir 目录 [--keep N] ...    命令行备份，给计划任务用",
+    "en": "Usage: datluma-server [--listen host:port] [--data-dir dir] [--web-dir dir] [--allow-origin origin]...\n                     [--update-url url] [--no-update-check]\n       datluma-server mcp [--data-dir dir]    run as an MCP server on stdin/stdout for local agents\n       datluma-server backup --profile name --schema schema --dir folder [--keep N] ...    back up from the command line, for scheduled tasks"
   },
   "session.broken_reconnect": {
     "zh-CN": "连接已断开，请先重新连接",
@@ -2724,6 +2840,22 @@
     "zh-CN": "不是一个目录：%{path}",
     "en": "Not a directory: %{path}"
   },
+  "backup.cli.no_connection": {
+    "zh-CN": "没有名为 %{name} 的连接",
+    "en": "No connection named %{name}"
+  },
+  "backup.cli.bad_dir": {
+    "zh-CN": "不能使用目录 %{path}：%{error}",
+    "en": "Cannot use folder %{path}: %{error}"
+  },
+  "backup.cli.no_record": {
+    "zh-CN": "备份结束了，但没有找到这次的备份记录",
+    "en": "The backup finished but its record was not found"
+  },
+  "backup.cli.failed": {
+    "zh-CN": "备份失败：%{error}",
+    "en": "Backup failed: %{error}"
+  },
   "backup.history": {
     "zh-CN": "备份模式 %{schema} 到 %{file}",
     "en": "Back up schema %{schema} to %{file}"
@@ -2747,6 +2879,98 @@
   "backup.run_failed": {
     "zh-CN": "运行备份工具失败：%{error}",
     "en": "Failed to run the backup tool: %{error}"
+  },
+  "backup.runs.title": {
+    "zh-CN": "备份记录",
+    "en": "Backup records"
+  },
+  "backup.runs.not_found": {
+    "zh-CN": "备份记录不存在：%{id}",
+    "en": "Backup record not found: %{id}"
+  },
+  "backup.runs.delete_failed": {
+    "zh-CN": "删除备份文件失败：%{error}",
+    "en": "Failed to delete the backup file: %{error}"
+  },
+  "backup.runs.h_at": {
+    "zh-CN": "时间",
+    "en": "Time"
+  },
+  "backup.runs.h_connection": {
+    "zh-CN": "连接",
+    "en": "Connection"
+  },
+  "backup.runs.h_schema": {
+    "zh-CN": "模式",
+    "en": "Schema"
+  },
+  "backup.runs.h_scope": {
+    "zh-CN": "范围",
+    "en": "Scope"
+  },
+  "backup.runs.h_content": {
+    "zh-CN": "内容",
+    "en": "Content"
+  },
+  "backup.runs.h_file": {
+    "zh-CN": "文件",
+    "en": "File"
+  },
+  "backup.runs.h_size": {
+    "zh-CN": "大小",
+    "en": "Size"
+  },
+  "backup.runs.h_sha256": {
+    "zh-CN": "SHA-256",
+    "en": "SHA-256"
+  },
+  "backup.runs.h_tool": {
+    "zh-CN": "工具",
+    "en": "Tool"
+  },
+  "backup.runs.h_elapsed": {
+    "zh-CN": "耗时",
+    "en": "Elapsed"
+  },
+  "backup.runs.h_result": {
+    "zh-CN": "结果",
+    "en": "Result"
+  },
+  "backup.runs.whole_schema": {
+    "zh-CN": "整个模式",
+    "en": "Whole schema"
+  },
+  "backup.runs.content_all": {
+    "zh-CN": "结构和数据",
+    "en": "Structure and data"
+  },
+  "backup.runs.content_schema": {
+    "zh-CN": "只要结构",
+    "en": "Structure only"
+  },
+  "backup.runs.content_data": {
+    "zh-CN": "只要数据",
+    "en": "Data only"
+  },
+  "backup.runs.ok": {
+    "zh-CN": "成功",
+    "en": "Succeeded"
+  },
+  "backup.runs.failed": {
+    "zh-CN": "失败",
+    "en": "Failed"
+  },
+  "backup.runs.cleaned": {
+    "zh-CN": "成功（文件已按保留份数清理）",
+    "en": "Succeeded (file removed by the keep limit)"
+  },
+  "backup.sqlite_file": {
+    "zh-CN": "连接的数据库文件不存在或不是绝对路径",
+    "en": "The connection's database file does not exist or is not an absolute path"
+  },
+  "backup.sqlite_whole": {
+    "zh-CN": "SQLite 只能备份整个数据库文件",
+    "en": "SQLite can only back up the whole database file"
   },
   "backup.tool_missing": {
     "zh-CN": "找不到 %{tool}。请安装数据库客户端工具，或在备份对话框里指定工具所在的目录。",

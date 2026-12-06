@@ -45,6 +45,8 @@ export type ErTarget = { kind: 'model'; path: string; schema: string; diagram: s
 export interface CompareTarget {
   source: CompareSide | null
   target: CompareSide | null
+  /** 从迁移结果打开的全量比对：迁移记录和迁过数据的表（源表名），比对结论写回迁移报告。换了两边就不再带。 */
+  migration?: { record: string; tables: string[] }
 }
 
 export interface QueryTab {
@@ -139,7 +141,9 @@ function isMigratePlan(v: unknown): v is MigrationPlan {
 
 function isCompareTarget(v: unknown): v is CompareTarget {
   const c = v as CompareTarget | null
-  return !!c && isCompareSide(c.source) && isCompareSide(c.target)
+  const m = c?.migration
+  const migrationOk = m === undefined || (typeof m?.record === 'string' && Array.isArray(m.tables))
+  return !!c && isCompareSide(c.source) && isCompareSide(c.target) && migrationOk
 }
 
 /** 是否同一个对象的数据标签。 */

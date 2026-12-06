@@ -196,3 +196,12 @@ export function parsePlan(text: string): MigrationPlan | null {
     return null
   }
 }
+
+/** 剩余时间取整到合适的单位：1 分钟内按秒（至少 1 秒），1 小时内按分（进一），再往上按小时和分。 */
+export function leftParts(ms: number): { unit: 'seconds'; n: number } | { unit: 'minutes'; n: number } | { unit: 'hours'; h: number; m: number } {
+  const s = Math.max(1, Math.ceil(ms / 1000))
+  if (s < 60) return { unit: 'seconds', n: s }
+  const min = Math.ceil(s / 60)
+  if (min < 60) return { unit: 'minutes', n: min }
+  return { unit: 'hours', h: Math.floor(min / 60), m: min % 60 }
+}

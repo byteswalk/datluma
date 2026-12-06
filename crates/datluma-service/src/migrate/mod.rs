@@ -504,6 +504,7 @@ impl Service {
             notes,
             others: preview.others,
             objects: vec![],
+            compare: None,
             finished: false,
         })
     }

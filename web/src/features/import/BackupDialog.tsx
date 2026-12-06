@@ -1,8 +1,9 @@
-// 备份与恢复：调用数据库自带的工具（mysqldump/mysql、pg_dump/psql、达梦 dexp/dimp）。
+// 备份与恢复：调用数据库自带的工具（mysqldump/mysql、pg_dump/psql、金仓 sys_dump/ksql、openGauss gs_dump/gsql、
+// 达梦 dexp/dimp）；SQLite 在程序内复制整个数据库文件。
 // 先显示用哪个工具、找没找到；找不到时可以指定工具所在的目录。备份完成后浏览器模式下载文件，桌面版直接写到选的位置。
 
 import { useQuery } from '@tanstack/react-query'
-import { Alert, App, Button, Input, Modal, Radio } from 'antd'
+import { Alert, App, Button, Input, Modal, Radio, Select } from 'antd'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -30,6 +31,9 @@ export default function BackupDialog() {
   const close = useImportDialogs((s) => s.closeBackup)
   const track = useTaskTracker()
   const [content, setContent] = useState<BackupContent>('all')
+  // 范围：整个模式，或选几张表（表级备份）
+  const [scope, setScope] = useState<'schema' | 'tables'>('schema')
+  const [tables, setTables] = useState<string[]>([])
   const [file, setFile] = useState<PickedFile | null>(null)
   const [dir, setDir] = useState('')
   const [busy, setBusy] = useState(false)
@@ -43,10 +47,19 @@ export default function BackupDialog() {
     gcTime: 0,
   })
   const { data: profiles = [] } = useQuery({ queryKey: ['profiles'], queryFn: () => api.profiles() })
+  const tableList = useQuery({
+    queryKey: ['backup-tables', target?.profileId, target?.schema],
+    queryFn: () => withVault(api, () => api.objects(target!.profileId, target!.schema, 'tables')),
+    enabled: !!target && target.mode === 'backup' && scope === 'tables',
+    retry: false,
+    gcTime: 0,
+  })
 
   useEffect(() => {
     setContent('all')
-    setFile(null)
+    setScope(target?.tables?.length ? 'tables' : 'schema')
+    setTables(target?.tables ?? [])
+    setFile(target?.file ?? null)
     setError(null)
   }, [target])
   useEffect(() => setDir(tools.data?.tool_dir ?? ''), [tools.data])
@@ -95,7 +108,14 @@ export default function BackupDialog() {
           name = path.split(/[\\/]/).pop() ?? name
         }
         const id = await withVault(api, () =>
-          api.startBackup({ profile_id: target.profileId, schema: target.schema, content, path, file_name: name }),
+          api.startBackup({
+            profile_id: target.profileId,
+            schema: target.schema,
+            content,
+            path,
+            file_name: name,
+            tables: scope === 'tables' ? tables : [],
+          }),
         )
         close()
         void track(id, { title: t('import.backup.backupTask', { schema: label }), profileId: target.profileId, schema: target.schema })
@@ -118,7 +138,12 @@ export default function BackupDialog() {
     })
   }
 
-  const ready = !!tool?.path && (!restore || !!file)
+  const ready =
+    (!!info?.whole_file || !!tool?.path) && (restore ? !!file : scope === 'schema' || tables.length > 0)
+  const openRuns = () => {
+    close()
+    useImportDialogs.getState().openRuns({ profileId: target.profileId, schema: target.schema })
+  }
   return (
     <Modal
       open
@@ -131,6 +156,9 @@ export default function BackupDialog() {
       onCancel={close}
       footer={
         <>
+          <Button type="link" style={{ float: 'left', paddingInline: 0 }} onClick={openRuns}>
+            {t('import.backup.runs.open')}
+          </Button>
           <Button onClick={close}>{t('import.backup.cancel')}</Button>
           <Button type="primary" danger={restore && prod} loading={busy} disabled={!ready} onClick={submit}>
             {t(restore ? 'import.backup.restore' : 'import.backup.backup')}
@@ -161,7 +189,34 @@ export default function BackupDialog() {
             </div>
           </div>
         )}
-        {!restore && info?.kit && (
+        {!restore && info?.kit && !info.whole_file && (
+          <div className="col" style={{ gap: 6 }}>
+            <div className="row" style={{ gap: 8 }}>
+              <span className="muted">{t('import.backup.scope')}</span>
+              <Radio.Group
+                value={scope}
+                onChange={(e) => setScope(e.target.value as 'schema' | 'tables')}
+                options={[
+                  { value: 'schema', label: t('import.backup.wholeSchema') },
+                  { value: 'tables', label: t('import.backup.someTables') },
+                ]}
+              />
+            </div>
+            {scope === 'tables' && (
+              <Select
+                mode="multiple"
+                size="small"
+                allowClear
+                value={tables}
+                onChange={setTables}
+                loading={tableList.isLoading}
+                placeholder={t('import.backup.pickTables')}
+                options={(tableList.data ?? []).map((o) => ({ value: o.name, label: o.name }))}
+              />
+            )}
+          </div>
+        )}
+        {!restore && info?.kit && !info.whole_file && (
           <div className="row" style={{ gap: 8 }}>
             <span className="muted">{t('import.backup.content')}</span>
             <Radio.Group
@@ -179,6 +234,9 @@ export default function BackupDialog() {
           <>
             <FileField value={file} onChange={setFile} filters={[{ name: t('import.backup.fileType'), extensions: [ext] }]} />
             <div className="muted">{t(`import.backup.restoreNote.${info.kit}`, { schema: label })}</div>
+            {!!target.tables?.length && (
+              <div className="muted">{t('import.backup.tablesNote', { tables: target.tables.join(', ') })}</div>
+            )}
           </>
         )}
         {restore && prod && <Alert type="error" showIcon title={t('import.backup.prodNote')} />}

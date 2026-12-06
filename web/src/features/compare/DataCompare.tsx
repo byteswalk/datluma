@@ -150,10 +150,12 @@ function SyncDataDialog({ request, profile, onDone, onClose }: {
   )
 }
 
-export default function DataCompare({ source, target, profiles }: {
+export default function DataCompare({ source, target, profiles, migration }: {
   source: CompareSide | null
   target: CompareSide | null
   profiles: Profile[]
+  /** 从迁移结果打开：只比迁过数据的表，结论写回迁移报告 */
+  migration?: { record: string; tables: string[] }
 }) {
   const api = useApi()
   const { t } = useTranslation()
@@ -188,7 +190,8 @@ export default function DataCompare({ source, target, profiles }: {
         api.startDataCompare({
           source: { profile: src.profile, schema: src.schema },
           target: { profile: tgt.profile, schema: tgt.schema },
-          tables: [],
+          tables: migration?.tables ?? [],
+          migration: migration?.record,
         }),
       )
       setProgress({ id, state: 'running', progress: { statements_done: 0, statements_total: 0, rows_read: 0 } } as TaskStatus)
@@ -248,7 +251,9 @@ export default function DataCompare({ source, target, profiles }: {
           </>
         )}
         <span className="grow" />
-        <span className="muted">{t('model.dataCompare.keyNote')}</span>
+        <span className="muted">
+          {migration ? t('model.dataCompare.fromMigration', { count: migration.tables.length }) : t('model.dataCompare.keyNote')}
+        </span>
       </div>
       {error && <Alert type="error" showIcon title={error} />}
       {!r ? (

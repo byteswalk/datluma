@@ -2,6 +2,7 @@
 
 pub mod ai;
 mod backup;
+mod backup_runs;
 mod cell;
 mod changes;
 mod compare;
@@ -45,6 +46,7 @@ mod task;
 mod tunnel;
 
 pub use backup::{BackupContent, BackupKit, BackupRequest, BackupTools, RestoreRequest, ToolInfo};
+pub use backup_runs::{BackupCheck, BackupOrigin, BackupRun, CliBackup};
 pub use cell::CellRequest;
 pub use changes::ChangeSet;
 pub use compare::{

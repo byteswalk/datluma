@@ -123,6 +123,7 @@
     "hint": "选好两边的连接和 schema 后点“比对数据”。按主键比对同名表，没有主键的表跳过。",
     "databaseOnly": "数据比对只支持两边都是连接",
     "keyNote": "按主键比对；只在一边的列不比对",
+    "fromMigration": "按迁移预填：比 {{count}} 张迁过数据的表，结论写进迁移报告",
     "progress": "已比 {{done}}/{{total}} 张表，读了 {{rows}} 行",
     "summary": "{{changed}} 张表有差异，共 {{total}} 张",
     "table": "表",

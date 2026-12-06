@@ -355,6 +355,35 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
       message.error((e as Error).message)
     }
   }
+  // 迁移报告另存为 Word、Excel（带全量比对结论和未迁移对象的处理结果）
+  const saveReportAs = async (format: 'docx' | 'xlsx') => {
+    const record = task?.migration?.record
+    if (!record) return
+    const title = t('migrate.reportTitle')
+    let output: string | undefined
+    if (desktop) {
+      const path = await desktop.saveDialog(`${title}.${format}`, [{ name: format === 'docx' ? 'Word' : 'Excel', extensions: [format] }])
+      if (!path) return
+      output = path
+    }
+    try {
+      const id = await api.startMigrationReport(record, format, output)
+      void docTrack(id, title, output ?? null)
+    } catch (e) {
+      message.error((e as Error).message)
+    }
+  }
+  // 全量比对：按这次迁移预填两边和迁过数据的表，结论写回迁移记录
+  const fullCompare = () => {
+    const m = task?.migration
+    const ran = ranPlan ? (JSON.parse(ranPlan) as MigrationPlan) : null
+    if (!m || !ran?.target.profile) return
+    useTabs.getState().openCompare({
+      source: { kind: 'database', profile: ran.source.profile, schema: ran.source.schema },
+      target: { kind: 'database', profile: ran.target.profile, schema: ran.target.schema },
+      migration: { record: m.record, tables: m.tables.filter((x) => x.state === 'done').map((x) => x.source) },
+    })
+  }
   const openPlan = async (f: File | undefined) => {
     if (!f) return
     const next = parsePlan(await f.text())
@@ -719,10 +748,28 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
                       {t('migrate.objects.openCount', { count: objectsOpen })}
                     </Button>
                   )}
-                  {task.report && (
-                    <Button size="small" onClick={() => void saveReport()}>
-                      {t('migrate.report')}
+                  {task.migration?.record && task.migration.tables.some((x) => x.state === 'done') && (
+                    <Button size="small" onClick={fullCompare}>
+                      {t('migrate.fullCompare')}
                     </Button>
+                  )}
+                  {task.report && (
+                    <Dropdown
+                      menu={{
+                        items: [
+                          { key: 'md', label: 'Markdown' },
+                          ...(task.migration?.record
+                            ? [
+                                { key: 'docx', label: 'Word' },
+                                { key: 'xlsx', label: 'Excel' },
+                              ]
+                            : []),
+                        ],
+                        onClick: ({ key }) => void (key === 'md' ? saveReport() : saveReportAs(key as 'docx' | 'xlsx')),
+                      }}
+                    >
+                      <Button size="small">{t('migrate.report')}</Button>
+                    </Dropdown>
                   )}
                 </Space>
               }

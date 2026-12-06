@@ -261,10 +261,70 @@ pub async fn set_backup_tool_dir(
 
 pub async fn backup(
     State(s): State<AppState>,
-    Json(req): Json<BackupRequest>,
+    Json(mut req): Json<BackupRequest>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     local_only(&s)?;
+    req.origin = datluma_service::BackupOrigin::Ui;
     let id = s.service.start_backup(req, s.config.local_files).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BackupRunsQuery {
+    #[serde(default)]
+    profile_id: Option<String>,
+    #[serde(default)]
+    schema: Option<String>,
+}
+
+/// 备份记录。
+pub async fn backup_runs(
+    State(s): State<AppState>,
+    Query(q): Query<BackupRunsQuery>,
+) -> ApiResult<Json<Vec<datluma_service::BackupRun>>> {
+    local_only(&s)?;
+    Ok(Json(s.service.backup_runs(q.profile_id.as_deref(), q.schema.as_deref())?))
+}
+
+/// 校验备份文件。
+pub async fn verify_backup_run(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    local_only(&s)?;
+    let check = s.service.verify_backup_run(&id).await?;
+    Ok(Json(json!({ "check": check })))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DeleteBackupRunQuery {
+    #[serde(default)]
+    with_file: bool,
+}
+
+pub async fn delete_backup_run(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<DeleteBackupRunQuery>,
+) -> ApiResult<StatusCode> {
+    local_only(&s)?;
+    s.service.delete_backup_run(&id, q.with_file)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BackupRunsExport {
+    format: datluma_service::AssessFormat,
+    #[serde(default)]
+    output: Option<PathBuf>,
+    #[serde(default)]
+    profile_id: Option<String>,
+}
+
+/// 导出备份记录（Excel、Word），返回文档任务。
+pub async fn export_backup_runs(
+    State(s): State<AppState>,
+    Json(b): Json<BackupRunsExport>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    local_only(&s)?;
+    let id = s.service.start_backup_runs_export(b.profile_id.as_deref(), b.format, b.output, s.config.local_files)?;
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
 

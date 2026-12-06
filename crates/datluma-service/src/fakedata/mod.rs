@@ -386,6 +386,17 @@ fn generate(c: &Compiled, col: &Column, i: u64, rng: &mut impl rand::Rng) -> Opt
 }
 
 /// 按列名和类型建议的生成方式。`next_key` 是单列整数主键的下一个值（现有最大值加一）。
+/// 整数或不带小数的定点数（Oracle、达梦的 `NUMBER(p)`、`DECIMAL(p,0)`）：主键可以用序列。
+fn integral(t: &LogicalType) -> bool {
+    matches!(
+        t,
+        LogicalType::Int { .. }
+            | LogicalType::UInt { .. }
+            | LogicalType::Decimal { scale: Some(0), .. }
+            | LogicalType::Decimal { precision: Some(_), scale: None }
+    )
+}
+
 pub fn suggest(table: &Table, next_key: Option<i64>) -> Vec<FakeColumn> {
     let pk: Vec<&str> = table
         .primary_key
@@ -409,9 +420,7 @@ pub fn suggest(table: &Table, next_key: Option<i64>) -> Vec<FakeColumn> {
             let generator = match &c.data_type.logical {
                 _ if c.generated.is_some() || c.auto_increment => Generator::Skip,
                 _ if special.is_some() => special.clone().expect("刚判断过"),
-                LogicalType::Int { .. } | LogicalType::UInt { .. } if is_pk => {
-                    Generator::Sequence { start: next_key.unwrap_or(1), step: 1 }
-                }
+                l if is_pk && integral(l) => Generator::Sequence { start: next_key.unwrap_or(1), step: 1 },
                 LogicalType::Int { bits } | LogicalType::UInt { bits } => {
                     let max = match bits {
                         8 => 100,
@@ -427,10 +436,11 @@ pub fn suggest(table: &Table, next_key: Option<i64>) -> Vec<FakeColumn> {
                     }
                 }
                 LogicalType::Float { .. } => Generator::DecimalRange { min: 0.0, max: 1000.0, scale: 2 },
-                LogicalType::Decimal { scale, .. } => Generator::DecimalRange {
+                // NUMBER(p) 不写小数位就是整数
+                LogicalType::Decimal { precision, scale } => Generator::DecimalRange {
                     min: 0.0,
                     max: 10_000.0,
-                    scale: scale.unwrap_or(2).clamp(0, 6) as u32,
+                    scale: scale.unwrap_or(if precision.is_some() { 0 } else { 2 }).clamp(0, 6) as u32,
                 },
                 LogicalType::Bool => Generator::Bool,
                 LogicalType::Uuid => Generator::Uuid,
@@ -738,10 +748,7 @@ impl Service {
         let mut next = None;
         if let Some(pk) = t.primary_key.as_ref().filter(|p| p.columns.len() == 1) {
             let col = t.columns.iter().find(|c| c.name == pk.columns[0]);
-            if col.is_some_and(|c| {
-                matches!(c.data_type.logical, LogicalType::Int { .. } | LogicalType::UInt { .. })
-                    && !c.auto_increment
-            }) {
+            if col.is_some_and(|c| integral(&c.data_type.logical) && !c.auto_increment) {
                 let dialect = self.metadata.dialect(&profile).await?;
                 let sql = format!(
                     "SELECT MAX({}) FROM {}",
@@ -985,6 +992,24 @@ mod tests {
         assert!(matches!(s[3].generator, Generator::DateTimeRange { .. }));
         assert_eq!(s[4].generator, Generator::Null);
         assert_eq!(s[5].generator, Generator::Regex { pattern: "[A-Z]{2}[0-9]{8}".into() });
+    }
+
+    #[test]
+    fn oracle_number_key_uses_sequence() {
+        // Oracle 的 NUMBER(10) 主键：序列，不是随机小数（100 万行时会撞主键）
+        let mut t = Table { name: "T".into(), ..Default::default() };
+        t.columns = vec![
+            col("ID", LogicalType::Decimal { precision: Some(10), scale: None }),
+            col("QTY", LogicalType::Decimal { precision: Some(10), scale: None }),
+            col("AMT", LogicalType::Decimal { precision: Some(12), scale: Some(2) }),
+            col("X", LogicalType::Decimal { precision: None, scale: None }),
+        ];
+        t.primary_key = Some(PrimaryKey { name: None, columns: vec!["ID".into()] });
+        let s = suggest(&t, None);
+        assert_eq!(s[0].generator, Generator::Sequence { start: 1, step: 1 });
+        assert!(matches!(s[1].generator, Generator::DecimalRange { scale: 0, .. }), "{:?}", s[1]);
+        assert!(matches!(s[2].generator, Generator::DecimalRange { scale: 2, .. }), "{:?}", s[2]);
+        assert!(matches!(s[3].generator, Generator::DecimalRange { scale: 2, .. }), "{:?}", s[3]);
     }
 
     #[test]
