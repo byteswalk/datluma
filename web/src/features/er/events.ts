@@ -2,9 +2,10 @@
 // 另有 ER 图与设计器之间的通知：在 ER 图中点"新建表"打开设计器，设计器保存新表后把表加进这张主题图。
 // 关闭标签前用 hasErChanges 判断要不要确认放弃。
 
+import { useEffect } from 'react'
 import { create } from 'zustand'
 
-import type { ErDisplay, ErPosition } from '../../shared/api'
+import type { ErDiagram, ErDisplay, ErPosition } from '../../shared/api'
 
 export interface ErTabState {
   positions: Record<string, ErPosition>
@@ -55,4 +56,36 @@ export const useErTabs = create<ErTabs>()((set, get) => ({
 
 export function hasErChanges(tabId: string): boolean {
   return !!useErTabs.getState().tabs[tabId]?.dirty
+}
+
+/** 标签读到的图：指纹为空表示库图没在本机保存过。 */
+export interface ErLoaded {
+  diagram: Pick<ErDiagram, 'positions' | 'display' | 'tables'>
+  fingerprint: string | null
+  tables: readonly unknown[]
+}
+
+/**
+ * 把读到的图放进标签状态：第一次读到、文件变了（且没有未保存的改动）时取文件中的布局；之后的刷新保留未保存的改动。
+ * 刷新会清掉标签的状态；重新读到的数据没变时 react-query 返回同一个 data，
+ * 所以状态被清掉时也要重新放进去，否则位置一直为空，表全叠在原点，重排（patch）也不生效。
+ */
+export function useLoadErState(tabId: string, data: ErLoaded | undefined, large: number): void {
+  const loaded = useErTabs((s) => !!s.tabs[tabId])
+  useEffect(() => {
+    if (!data) return
+    const key = `${tabId}:${data.fingerprint ?? 'none'}`
+    const cur = useErTabs.getState().tabs[tabId]
+    if (!cur || (!cur.dirty && cur.loadedKey !== key)) {
+      const big = data.fingerprint === null && data.tables.length > large
+      useErTabs.getState().set(tabId, {
+        positions: data.diagram.positions ?? {},
+        display: big ? 'names' : data.diagram.display,
+        tables: data.diagram.tables,
+        fingerprint: data.fingerprint,
+        dirty: false,
+        loadedKey: key,
+      })
+    }
+  }, [data, tabId, large, loaded])
 }
