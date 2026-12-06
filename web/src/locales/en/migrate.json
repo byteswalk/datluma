@@ -124,5 +124,23 @@
     "running": "Running"
   },
   "unfinishedDone": "The migration did not finish; continue it from \"Unfinished migrations\" above",
-  "aiConvert": "AI convert"
+  "aiConvert": "AI convert",
+  "connections": "Connections",
+  "typeOnly": "Database type only (assessment report)",
+  "dbType": {
+    "dameng": "Dameng",
+    "kingbase_oracle": "KingbaseES (Oracle mode)",
+    "kingbase_pg": "KingbaseES (PG mode)",
+    "opengauss": "openGauss",
+    "opengauss_a": "openGauss (A compatibility)",
+    "oceanbase": "OceanBase (MySQL mode)",
+    "oceanbase_oracle": "OceanBase (Oracle mode)",
+    "gbase8a": "GBase 8a",
+    "mysql": "MySQL",
+    "postgres": "PostgreSQL",
+    "oracle": "Oracle",
+    "sqlserver": "SQL Server"
+  },
+  "assess": "Assessment…",
+  "assessTitle": "Migration assessment"
 }

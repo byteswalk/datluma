@@ -2,6 +2,7 @@
 //! 开始时建迁移记录（`record`），作为任务依次建表、迁数据、建约束、调整序列和自增、校验（`run`、`copy`），
 //! 最后写迁移报告（`report`）。没有完成的迁移可以继续或放弃。结构的转换在 `datluma_dialect::migrate`。
 
+mod assess;
 mod copy;
 mod record;
 mod report;
@@ -15,8 +16,8 @@ use datluma_core::schema::{RoutineKind, Sequence, Table};
 use datluma_core::{Error, Msg, Result, current_lang, msg, scope_lang};
 use datluma_dialect::meta::{self, MetaArgs, MetaKey};
 use datluma_dialect::migrate::{
-    ExistingAction, MigrationDraft, MigrationInput, MigrationSettings, MigrationStatement, NoteLevel,
-    migrate, migration_script, script_text,
+    self as migrate, ExistingAction, MigrationDraft, MigrationInput, MigrationSettings, MigrationStatement,
+    NoteLevel, migrate, migration_script, script_text,
 };
 use datluma_dialect::{DdlKind, Dialect, Variant};
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,7 @@ use crate::policy::{ExecContext, Operation};
 use crate::profile::Profile;
 use crate::service::Service;
 use crate::task::{TaskKind, TaskPhase};
+pub use assess::{AssessFormat, AssessmentRequest};
 pub use record::{MigrationPhase, MigrationRecords, MigrationSummary, Mismatch, TableState, Verify};
 use record::{MigrationRecord, TableCopy, TableProgress, now_ms};
 use run::Ctx;
@@ -39,6 +41,17 @@ pub struct MigrationEnd {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog: Option<String>,
     pub schema: String,
+    /// 只给数据库类型、不连库的目标（迁移做深 T1）：键见 `datluma_dialect::migrate::TARGET_TYPES`，`profile` 为空。
+    /// 这种方案只能预览和出评估报告，不能开始迁移。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub db_type: Option<String>,
+}
+
+impl MigrationEnd {
+    /// 只给了数据库类型。
+    pub fn type_only(&self) -> bool {
+        self.db_type.is_some()
+    }
 }
 
 /// 迁移的模式（M5b 设计文档 3.1 节）：结构和数据、只迁结构、只迁数据（目标表必须已存在）。
@@ -131,7 +144,8 @@ pub struct MigrationPreview {
 /// 读出的两端。
 struct Loaded {
     source: Profile,
-    target: Profile,
+    /// 只给类型的目标没有连接。
+    target: Option<Profile>,
     source_dialect: Dialect,
     target_dialect: Dialect,
     tables: Vec<Table>,
@@ -144,7 +158,9 @@ struct Loaded {
 /// 开始前检查（不读库的部分）：有不支持的项、同名表没有选择处理方式、没有要迁移的对象、源和目标相同。
 fn problems(plan: &MigrationPlan, draft: &MigrationDraft) -> Vec<Msg> {
     let mut out = Vec::new();
-    if plan.source == plan.target {
+    if plan.target.type_only() {
+        out.push(msg!("migrate.type_only_target"));
+    } else if plan.source == plan.target {
         out.push(msg!("migrate.same_target"));
     }
     if draft.tables.is_empty() && draft.sequences.is_empty() {
@@ -181,19 +197,31 @@ impl Service {
     /// 读两端的结构。`fresh`：跳过元数据缓存（开始执行前以库中最新的结构为准）。
     async fn load_migration(&self, plan: &MigrationPlan, fresh: bool) -> Result<Loaded> {
         let source = self.scoped_profile(&plan.source.profile, plan.source.catalog.as_deref())?;
-        let target = self.scoped_profile(&plan.target.profile, plan.target.catalog.as_deref())?;
         let source_dialect = self.metadata.dialect(&source).await?;
-        let target_dialect = self.metadata.dialect(&target).await?;
-        let schemas = self.metadata.schemas(&target, None).await?;
-        if !schemas.iter().any(|s| s.name == plan.target.schema) {
-            return Err(Error::not_found(msg!(
-                "noun.object",
-                kind = "schema",
-                name = format!("{}.{}", target.input.name, plan.target.schema)
-            )));
-        }
+        let (target, target_dialect) = match &plan.target.db_type {
+            Some(key) => {
+                let d = migrate::target_dialect(key)
+                    .ok_or_else(|| Error::invalid(msg!("migrate.unknown_type", name = key.clone())))?;
+                (None, d)
+            }
+            None => {
+                let target = self.scoped_profile(&plan.target.profile, plan.target.catalog.as_deref())?;
+                let d = self.metadata.dialect(&target).await?;
+                let schemas = self.metadata.schemas(&target, None).await?;
+                if !schemas.iter().any(|s| s.name == plan.target.schema) {
+                    return Err(Error::not_found(msg!(
+                        "noun.object",
+                        kind = "schema",
+                        name = format!("{}.{}", target.input.name, plan.target.schema)
+                    )));
+                }
+                (Some(target), d)
+            }
+        };
         if fresh {
-            for (p, schema) in [(&source, &plan.source.schema), (&target, &plan.target.schema)] {
+            let ends =
+                [Some((&source, &plan.source.schema)), target.as_ref().map(|t| (t, &plan.target.schema))];
+            for (p, schema) in ends.into_iter().flatten() {
                 let args = MetaArgs { schema: Some(schema.clone()), ..Default::default() };
                 for key in MetaKey::TABLE_DETAIL.into_iter().chain([MetaKey::Sequences]) {
                     self.metadata.cache().forget(&p.id, key, &args);
@@ -210,11 +238,22 @@ impl Service {
         } else {
             vec![]
         };
-        let target_tables = self.metadata.tables(&target, &plan.target.schema, None).await?;
-        let target_sequences = if target_dialect.has_meta(MetaKey::Sequences) {
-            self.metadata.sequences(&target, &plan.target.schema).await?.into_iter().map(|s| s.name).collect()
-        } else {
-            vec![]
+        let (target_tables, target_sequences) = match &target {
+            Some(target) => {
+                let tables = self.metadata.tables(target, &plan.target.schema, None).await?;
+                let sequences = if target_dialect.has_meta(MetaKey::Sequences) {
+                    self.metadata
+                        .sequences(target, &plan.target.schema)
+                        .await?
+                        .into_iter()
+                        .map(|s| s.name)
+                        .collect()
+                } else {
+                    vec![]
+                };
+                (tables, sequences)
+            }
+            None => (vec![], vec![]),
         };
         let others = self.other_objects(&source, &source_dialect, &plan.source.schema, &tables).await?;
         Ok(Loaded {
@@ -310,8 +349,10 @@ impl Service {
             &l.target_tables,
         )?;
         let sqls: Vec<String> = statements.iter().map(|s| s.sql.clone()).collect();
-        let (denied, confirm) =
-            self.check_policy(&l.target, l.target_dialect, Operation::Migrate, &sqls).await;
+        let (denied, confirm) = match &l.target {
+            Some(target) => self.check_policy(target, l.target_dialect, Operation::Migrate, &sqls).await,
+            None => (None, vec![]),
+        };
         let preview = MigrationPreview {
             source_variant: l.source_dialect.variant(),
             target_variant: l.target_dialect.variant(),
@@ -439,7 +480,14 @@ impl Service {
             created_at: now,
             updated_at: now,
             source_name: format!("{} / {}", l.source.input.name, plan.source.schema),
-            target_name: format!("{} / {}", l.target.input.name, plan.target.schema),
+            target_name: format!(
+                "{} / {}",
+                l.target.as_ref().map_or_else(
+                    || plan.target.db_type.clone().unwrap_or_default(),
+                    |t| t.input.name.clone()
+                ),
+                plan.target.schema
+            ),
             plan,
             phase: MigrationPhase::Structure,
             statements: preview.statements,
@@ -562,7 +610,7 @@ pub(crate) mod tests {
     use super::*;
 
     fn end(p: &str, s: &str) -> MigrationEnd {
-        MigrationEnd { profile: p.into(), catalog: None, schema: s.into() }
+        MigrationEnd { profile: p.into(), catalog: None, schema: s.into(), db_type: None }
     }
 
     pub(crate) fn plan() -> MigrationPlan {
@@ -585,6 +633,20 @@ pub(crate) mod tests {
             columns: vec![],
             exists,
         }
+    }
+
+    #[test]
+    fn type_only_target_cannot_start() {
+        let draft = MigrationDraft { tables: vec![mapping("T1", false)], sequences: vec![], notes: vec![] };
+        let mut p = plan();
+        p.target = MigrationEnd {
+            profile: String::new(),
+            catalog: None,
+            schema: "s".into(),
+            db_type: Some("dameng".into()),
+        };
+        let found: Vec<_> = problems(&p, &draft).iter().map(|m| m.render(Lang::En)).collect();
+        assert_eq!(found, [msg!("migrate.type_only_target").render(Lang::En)]);
     }
 
     #[test]

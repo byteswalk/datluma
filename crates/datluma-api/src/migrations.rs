@@ -4,7 +4,7 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use datluma_service::{MigrationPlan, MigrationPreview, MigrationSummary};
+use datluma_service::{AssessmentRequest, MigrationPlan, MigrationPreview, MigrationSummary};
 use serde_json::{Value, json};
 
 use crate::AppState;
@@ -24,6 +24,15 @@ pub async fn start(
     Json(plan): Json<MigrationPlan>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     let id = s.service.start_migration(plan).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+}
+
+/// 迁移评估报告（迁移做深 T1）：作为任务写 Word 或 Excel，返回任务 id；浏览器版完成后按任务下载。
+pub async fn assessment(
+    State(s): State<AppState>,
+    Json(req): Json<AssessmentRequest>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let id = s.service.start_migration_assessment(req, s.config.local_files).await?;
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
 

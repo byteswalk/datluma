@@ -37,10 +37,30 @@ export function existingActions(mode: MigrationMode): ExistingAction[] {
   return ['skip', 'recreate', 'missing_only', 'append', 'replace']
 }
 
-/** 两端都选好了 schema。 */
+/** 只选数据库类型时可选的目标（与后端 `TARGET_TYPES` 一致）。 */
+export const MIGRATION_TYPES = [
+  'dameng',
+  'kingbase_oracle',
+  'kingbase_pg',
+  'opengauss',
+  'opengauss_a',
+  'oceanbase',
+  'oceanbase_oracle',
+  'gbase8a',
+  'mysql',
+  'postgres',
+  'oracle',
+  'sqlserver',
+] as const
+export type MigrationType = (typeof MIGRATION_TYPES)[number]
+
+/** 两端都选好了 schema（目标可以只选类型）。 */
 export function ready(plan: MigrationPlan): boolean {
-  return !!(plan.source.profile && plan.source.schema && plan.target.profile && plan.target.schema)
+  return !!(plan.source.profile && plan.source.schema && (plan.target.profile || plan.target.db_type) && plan.target.schema)
 }
+
+/** 目标只选了数据库类型。 */
+export const typeOnly = (plan: MigrationPlan) => !!plan.target.db_type
 
 /** 去掉值为 undefined 或 false 的项、空对象。 */
 function compact<T extends object>(o: T): T | undefined {
@@ -144,7 +164,8 @@ const isList = (v: unknown) => v === null || (Array.isArray(v) && v.every((x) =>
 
 /** 方案文件中库和架构分开存（`planEnds`），读回时合成界面用的 schema。 */
 function joinEnd(e: MigrationEnd): MigrationEnd {
-  return { profile: e.profile, schema: e.catalog ? joinCatalog(e.catalog, e.schema) : e.schema }
+  const end = { profile: e.profile, schema: e.catalog ? joinCatalog(e.catalog, e.schema) : e.schema }
+  return typeof e.db_type === 'string' ? { ...end, db_type: e.db_type } : end
 }
 
 /** 解析另存的方案；格式不对时返回 null。缺的设置项补默认值。 */

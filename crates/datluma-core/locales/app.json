@@ -2823,5 +2823,281 @@
   "jdbc.read_only": {
     "zh-CN": "通用 JDBC 连接只能查询、浏览和导出",
     "en": "A generic JDBC connection can only query, browse and export"
+  },
+  "migrate.type_only_target": {
+    "zh-CN": "目标只选了数据库类型，只能出评估报告，不能开始迁移",
+    "en": "The target is only a database type: you can export an assessment report but not start a migration"
+  },
+  "migrate.unknown_type": {
+    "zh-CN": "不认识的数据库类型：%{name}",
+    "en": "Unknown database type: %{name}"
+  },
+  "migrate.db_type.dameng": {
+    "zh-CN": "达梦",
+    "en": "Dameng"
+  },
+  "migrate.db_type.kingbase_oracle": {
+    "zh-CN": "人大金仓（Oracle 模式）",
+    "en": "KingbaseES (Oracle mode)"
+  },
+  "migrate.db_type.kingbase_pg": {
+    "zh-CN": "人大金仓（PG 模式）",
+    "en": "KingbaseES (PG mode)"
+  },
+  "migrate.db_type.opengauss": {
+    "zh-CN": "openGauss",
+    "en": "openGauss"
+  },
+  "migrate.db_type.opengauss_a": {
+    "zh-CN": "openGauss（A 兼容模式）",
+    "en": "openGauss (A compatibility)"
+  },
+  "migrate.db_type.oceanbase": {
+    "zh-CN": "OceanBase（MySQL 模式）",
+    "en": "OceanBase (MySQL mode)"
+  },
+  "migrate.db_type.oceanbase_oracle": {
+    "zh-CN": "OceanBase（Oracle 模式）",
+    "en": "OceanBase (Oracle mode)"
+  },
+  "migrate.db_type.gbase8a": {
+    "zh-CN": "GBase 8a",
+    "en": "GBase 8a"
+  },
+  "migrate.db_type.mysql": {
+    "zh-CN": "MySQL",
+    "en": "MySQL"
+  },
+  "migrate.db_type.postgres": {
+    "zh-CN": "PostgreSQL",
+    "en": "PostgreSQL"
+  },
+  "migrate.db_type.oracle": {
+    "zh-CN": "Oracle",
+    "en": "Oracle"
+  },
+  "migrate.db_type.sqlserver": {
+    "zh-CN": "SQL Server",
+    "en": "SQL Server"
+  },
+  "migrate.assess.title": {
+    "zh-CN": "迁移评估报告",
+    "en": "Migration assessment"
+  },
+  "migrate.assess.overview": {
+    "zh-CN": "概况",
+    "en": "Overview"
+  },
+  "migrate.assess.item": {
+    "zh-CN": "项目",
+    "en": "Item"
+  },
+  "migrate.assess.value": {
+    "zh-CN": "内容",
+    "en": "Value"
+  },
+  "migrate.assess.source": {
+    "zh-CN": "源库",
+    "en": "Source"
+  },
+  "migrate.assess.source_type": {
+    "zh-CN": "源库类型",
+    "en": "Source type"
+  },
+  "migrate.assess.target_type": {
+    "zh-CN": "目标库类型",
+    "en": "Target type"
+  },
+  "migrate.assess.target_schema": {
+    "zh-CN": "目标模式",
+    "en": "Target schema"
+  },
+  "migrate.assess.generated": {
+    "zh-CN": "评估时间",
+    "en": "Assessed at"
+  },
+  "migrate.assess.objects": {
+    "zh-CN": "对象清单",
+    "en": "Objects"
+  },
+  "migrate.assess.kind": {
+    "zh-CN": "类别",
+    "en": "Kind"
+  },
+  "migrate.assess.count": {
+    "zh-CN": "数量",
+    "en": "Count"
+  },
+  "migrate.assess.kind_table": {
+    "zh-CN": "表",
+    "en": "Tables"
+  },
+  "migrate.assess.kind_column": {
+    "zh-CN": "列",
+    "en": "Columns"
+  },
+  "migrate.assess.kind_index": {
+    "zh-CN": "索引",
+    "en": "Indexes"
+  },
+  "migrate.assess.kind_constraint": {
+    "zh-CN": "约束",
+    "en": "Constraints"
+  },
+  "migrate.assess.kind_sequence": {
+    "zh-CN": "序列",
+    "en": "Sequences"
+  },
+  "migrate.assess.kind_view": {
+    "zh-CN": "视图",
+    "en": "View"
+  },
+  "migrate.assess.kind_mview": {
+    "zh-CN": "物化视图",
+    "en": "Materialized view"
+  },
+  "migrate.assess.kind_procedure": {
+    "zh-CN": "过程",
+    "en": "Procedure"
+  },
+  "migrate.assess.kind_function": {
+    "zh-CN": "函数",
+    "en": "Function"
+  },
+  "migrate.assess.kind_package": {
+    "zh-CN": "包",
+    "en": "Package"
+  },
+  "migrate.assess.kind_package_body": {
+    "zh-CN": "包体",
+    "en": "Package body"
+  },
+  "migrate.assess.kind_trigger": {
+    "zh-CN": "触发器",
+    "en": "Trigger"
+  },
+  "migrate.assess.kind_synonym": {
+    "zh-CN": "同义词",
+    "en": "Synonym"
+  },
+  "migrate.assess.convert": {
+    "zh-CN": "表结构转换",
+    "en": "Table conversion"
+  },
+  "migrate.assess.convert_summary": {
+    "zh-CN": "%{tables} 张表、%{columns} 列；有损 %{lossy} 处，不支持 %{unsupported} 处，其余等价转换。",
+    "en": "%{tables} tables, %{columns} columns; %{lossy} lossy and %{unsupported} unsupported items, the rest convert as is."
+  },
+  "migrate.assess.convert_groups": {
+    "zh-CN": "按提示汇总",
+    "en": "By note"
+  },
+  "migrate.assess.convert_detail": {
+    "zh-CN": "明细",
+    "en": "Details"
+  },
+  "migrate.assess.level": {
+    "zh-CN": "级别",
+    "en": "Level"
+  },
+  "migrate.assess.level_info": {
+    "zh-CN": "提示",
+    "en": "Info"
+  },
+  "migrate.assess.level_lossy": {
+    "zh-CN": "有损",
+    "en": "Lossy"
+  },
+  "migrate.assess.level_unsupported": {
+    "zh-CN": "不支持",
+    "en": "Unsupported"
+  },
+  "migrate.assess.note": {
+    "zh-CN": "说明",
+    "en": "Note"
+  },
+  "migrate.assess.object": {
+    "zh-CN": "对象",
+    "en": "Object"
+  },
+  "migrate.assess.manual": {
+    "zh-CN": "需人工处理的对象",
+    "en": "Objects to handle manually"
+  },
+  "migrate.assess.manual_summary": {
+    "zh-CN": "共 %{count} 个对象，源定义合计 %{lines} 行；按行数从多到少排列，用于估算改写工作量。",
+    "en": "%{count} objects, %{lines} lines of source definitions in total; sorted by size to help estimate the rewrite effort."
+  },
+  "migrate.assess.name": {
+    "zh-CN": "名称",
+    "en": "Name"
+  },
+  "migrate.assess.table": {
+    "zh-CN": "表",
+    "en": "Table"
+  },
+  "migrate.assess.lines": {
+    "zh-CN": "行数",
+    "en": "Lines"
+  },
+  "migrate.assess.unknown": {
+    "zh-CN": "未知",
+    "en": "Unknown"
+  },
+  "migrate.assess.none": {
+    "zh-CN": "无。",
+    "en": "None."
+  },
+  "migrate.assess.data": {
+    "zh-CN": "数据量",
+    "en": "Data volume"
+  },
+  "migrate.assess.data_summary": {
+    "zh-CN": "按统计信息估计合计约 %{rows} 行；%{unknown} 张表没有统计信息。未执行 COUNT(*)。",
+    "en": "About %{rows} rows in total by statistics; %{unknown} tables have no statistics. COUNT(*) was not run."
+  },
+  "migrate.assess.row_estimate": {
+    "zh-CN": "行数估计",
+    "en": "Estimated rows"
+  },
+  "migrate.assess.risks": {
+    "zh-CN": "风险提示",
+    "en": "Risks"
+  },
+  "migrate.assess.category": {
+    "zh-CN": "类别",
+    "en": "Category"
+  },
+  "migrate.assess.risk_type": {
+    "zh-CN": "特殊类型",
+    "en": "Special type"
+  },
+  "migrate.assess.risk_type_text": {
+    "zh-CN": "%{ty} 类型在目标库没有对应写法或语义不同，需确认数据如何处理",
+    "en": "%{ty} has no equivalent or different semantics in the target; decide how to handle the data"
+  },
+  "migrate.assess.risk_empty": {
+    "zh-CN": "空串",
+    "en": "Empty string"
+  },
+  "migrate.assess.risk_empty_text": {
+    "zh-CN": "源库把空串当 NULL，这个非空字符列在源库不可能存空串；迁到目标后应用写入空串的行为会变",
+    "en": "The source treats empty strings as NULL, so this NOT NULL column never holds one; applications writing empty strings will behave differently on the target"
+  },
+  "migrate.assess.risk_cross": {
+    "zh-CN": "跨模式外键",
+    "en": "Cross-schema key"
+  },
+  "migrate.assess.risk_cross_text": {
+    "zh-CN": "引用 %{schema}.%{table}，需要那个模式也迁过去",
+    "en": "References %{schema}.%{table}; that schema must be migrated too"
+  },
+  "migrate.assess.risk_dblink": {
+    "zh-CN": "DBLINK",
+    "en": "DBLINK"
+  },
+  "migrate.assess.risk_dblink_text": {
+    "zh-CN": "同义词指向其他数据库，目标库需另行配置",
+    "en": "The synonym points to another database; configure it separately on the target"
   }
 }

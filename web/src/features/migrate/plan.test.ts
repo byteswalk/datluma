@@ -68,6 +68,8 @@ describe('迁移方案', () => {
     const p = emptyPlan(src)
     expect(ready(p)).toBe(false)
     expect(ready({ ...p, target: { profile: 'b', schema: 't' } })).toBe(true)
+    // 目标只选类型
+    expect(ready({ ...p, target: { profile: '', schema: 't', db_type: 'dameng' } })).toBe(true)
   })
 
   it('逐列覆盖：合并修改，恢复默认时去掉空的项', () => {

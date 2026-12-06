@@ -158,7 +158,7 @@ fn read_file(path: &Path) -> Result<Vec<u8>> {
 }
 
 /// 文件名中不能用的字符换成下划线。
-fn file_name(name: &str) -> String {
+pub(crate) fn file_name(name: &str) -> String {
     let s: String =
         name.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) || c.is_control() { '_' } else { c }).collect();
     let s = s.trim().trim_end_matches('.').to_string();
@@ -166,7 +166,7 @@ fn file_name(name: &str) -> String {
 }
 
 /// 写文件：先写临时文件再改名。
-fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
     let tmp = path.with_extension("datluma-tmp");
     let fail = |e: std::io::Error| Error::internal(msg!("document.write_failed", error = e));
     std::fs::write(&tmp, data).map_err(fail)?;

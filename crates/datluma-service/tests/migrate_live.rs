@@ -629,6 +629,7 @@ fn plan(src: &End, tgt: &End, tables: &[String], seq: Option<&str>, data: DataOp
             profile: src.profile.clone(),
             catalog: src.catalog.clone(),
             schema: src.schema.clone(),
+            db_type: None,
         },
         tables: Some(tables.iter().rev().cloned().collect()),
         sequences: Some(seq.into_iter().map(String::from).collect()),
@@ -636,6 +637,7 @@ fn plan(src: &End, tgt: &End, tables: &[String], seq: Option<&str>, data: DataOp
             profile: tgt.profile.clone(),
             catalog: tgt.catalog.clone(),
             schema: tgt.schema.clone(),
+            db_type: None,
         },
         mode: Default::default(),
         settings: Default::default(),
@@ -1309,6 +1311,76 @@ async fn domestic_lint_sqlserver_to_dameng() {
         "dameng",
         "CREATE TABLE dl_ok (id INT PRIMARY KEY, name NVARCHAR(50), amt DECIMAL(12,2), created DATETIME2(3), note NVARCHAR(MAX))",
         "CREATE TABLE dl_bad (id INT PRIMARY KEY, v SQL_VARIANT)",
+    )
+    .await;
+}
+
+/// 迁移评估报告（迁移做深 T1）：目标只给类型，源库建几张表和一个视图、一个过程，出 Word 和 Excel，
+/// 解压核对标题、表名、需人工处理的对象。
+async fn assessment_flow(src_env: &str, db_type: &str, ddl: &[&str], drops: &[&str], view: &str, routine: &str) {
+    use std::io::Read;
+    let Some((s, ends, _dir)) = setup([src_env, src_env]).await else { return };
+    let src = &ends[0];
+    let route = format!("{src_env} → {db_type}");
+    let fold = |n: &str| if src.upper() { n.to_uppercase() } else { n.to_string() };
+    run(&s, src, &drops.iter().map(|x| x.to_string()).collect::<Vec<_>>(), true).await;
+    run(&s, src, &ddl.iter().map(|x| x.to_string()).collect::<Vec<_>>(), false).await;
+    let mut p = plan(src, src, &[fold("as_dept"), fold("as_emp")], None, DataOptions::default());
+    p.sequences = Some(vec![]);
+    p.target = MigrationEnd { profile: String::new(), catalog: None, schema: "APP".into(), db_type: Some(db_type.into()) };
+    let preview = s.preview_migration(&p).await.unwrap();
+    assert!(!preview.problems.is_empty(), "{route}：只给类型的方案不能开始");
+    assert!(s.start_migration(p.clone()).await.is_err(), "{route}");
+    for format in [datluma_service::AssessFormat::Docx, datluma_service::AssessFormat::Xlsx] {
+        let req = datluma_service::AssessmentRequest { plan: p.clone(), format, output: None };
+        let id = s.start_migration_assessment(req, false).await.unwrap();
+        let st = wait(&s, &id).await;
+        assert_eq!(st.state, TaskState::Done, "{route}：{st:?}");
+        let (path, name) = s.tasks.report(&id).unwrap();
+        assert!(name.starts_with("迁移评估报告"), "{name}");
+        let mut z = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        let part = if format == datluma_service::AssessFormat::Docx { "word/document.xml" } else { "xl/sharedStrings.xml" };
+        let mut text = String::new();
+        z.by_name(part).unwrap().read_to_string(&mut text).unwrap();
+        for want in ["迁移评估报告", &fold("as_emp"), &fold(view), &fold(routine), "风险提示"] {
+            assert!(text.contains(want), "{route} {format:?}：缺 {want}");
+        }
+    }
+    run(&s, src, &drops.iter().map(|x| x.to_string()).collect::<Vec<_>>(), true).await;
+}
+
+#[tokio::test]
+async fn assessment_oracle_to_dameng_type() {
+    assessment_flow(
+        "DATLUMA_TEST_ORACLE_URL",
+        "dameng",
+        &[
+            "CREATE TABLE as_dept (id NUMBER(10) PRIMARY KEY, name VARCHAR2(50) NOT NULL)",
+            "CREATE TABLE as_emp (id NUMBER(10) PRIMARY KEY, dept_id NUMBER(10) REFERENCES as_dept(id), note LONG, born TIMESTAMP WITH TIME ZONE)",
+            "CREATE VIEW as_v AS SELECT e.id, d.name FROM as_emp e JOIN as_dept d ON d.id = e.dept_id",
+            "CREATE OR REPLACE PROCEDURE as_p AS\nBEGIN\n  UPDATE as_dept SET name = NVL(name, 'x');\nEND;",
+        ],
+        &["DROP VIEW as_v", "DROP PROCEDURE as_p", "DROP TABLE as_emp", "DROP TABLE as_dept"],
+        "as_v",
+        "as_p",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn assessment_pg_to_kingbase_type() {
+    assessment_flow(
+        "DATLUMA_TEST_PG_URL",
+        "kingbase_pg",
+        &[
+            "CREATE TABLE as_dept (id INT PRIMARY KEY, name VARCHAR(50) NOT NULL)",
+            "CREATE TABLE as_emp (id INT PRIMARY KEY, dept_id INT REFERENCES as_dept(id), tags TEXT[], born TIMESTAMPTZ)",
+            "CREATE VIEW as_v AS SELECT e.id, d.name FROM as_emp e JOIN as_dept d ON d.id = e.dept_id",
+            "CREATE FUNCTION as_p() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$",
+        ],
+        &["DROP VIEW IF EXISTS as_v", "DROP FUNCTION IF EXISTS as_p()", "DROP TABLE IF EXISTS as_emp", "DROP TABLE IF EXISTS as_dept"],
+        "as_v",
+        "as_p",
     )
     .await;
 }

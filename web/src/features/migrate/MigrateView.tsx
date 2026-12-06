@@ -5,7 +5,7 @@
 
 import { IconDeviceFloppy, IconFolderOpen, IconPlayerPlay, IconRefresh, IconSettings } from '@tabler/icons-react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Checkbox, Empty, Input, InputNumber, Modal, Progress, Select, Space, Spin, Table, Tag } from 'antd'
+import { Alert, App, Button, Checkbox, Dropdown, Empty, Input, InputNumber, Modal, Progress, Select, type SelectProps, Space, Spin, Table, Tag } from 'antd'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -33,8 +33,11 @@ import { useQueryActions } from '../editor/actions'
 import SqlBox from '../design/SqlBox'
 import { type QueryTab, useTabs } from '../editor/tabs'
 import { ProgressTable, UnfinishedList } from './progress'
+import { useDocTracker } from '../document/track'
 import {
   existingActions,
+  MIGRATION_TYPES,
+  type MigrationType,
   notesOf,
   parsePlan,
   ready,
@@ -45,6 +48,7 @@ import {
   setTable,
   statementsOf,
   summary,
+  typeOnly,
   unchosen,
   worst,
 } from './plan'
@@ -52,11 +56,14 @@ import {
 const LEVEL_COLOR: Record<NoteLevel, string> = { info: 'default', lossy: 'orange', unsupported: 'red' }
 
 /** 一端的选择：连接，再选 schema。 */
-function EndPicker({ label, value, profiles, onChange }: {
+function EndPicker({ label, value, profiles, onChange, types, defaultSchema }: {
   label: string
   value: MigrationEnd
   profiles: Profile[]
   onChange(v: MigrationEnd): void
+  /** 目标：还可以只选数据库类型（只出评估报告），schema 默认取源的。 */
+  types?: readonly MigrationType[]
+  defaultSchema?: string
 }) {
   const api = useApi()
   const { t } = useTranslation()
@@ -73,22 +80,47 @@ function EndPicker({ label, value, profiles, onChange }: {
         size="small"
         style={{ width: 180 }}
         placeholder={t('migrate.pickProfile')}
-        value={value.profile || undefined}
-        onChange={(profile) => onChange({ profile, schema: '' })}
+        popupMatchSelectWidth={false}
+        value={value.db_type ? `type:${value.db_type}` : value.profile || undefined}
+        onChange={(v: string) =>
+          v.startsWith('type:')
+            ? onChange({ profile: '', schema: value.db_type ? value.schema : (defaultSchema ?? ''), db_type: v.slice(5) })
+            : onChange({ profile: v, schema: '' })
+        }
         showSearch
         optionFilterProp="label"
-        options={profiles.map((p) => ({ value: p.id, label: p.name }))}
+        options={
+          (types
+            ? [
+                { label: t('migrate.connections'), options: profiles.map((p) => ({ value: p.id, label: p.name })) },
+                {
+                  label: t('migrate.typeOnly'),
+                  options: types.map((k) => ({ value: `type:${k}`, label: t(`migrate.dbType.${k}`) })),
+                },
+              ]
+            : profiles.map((p) => ({ value: p.id, label: p.name }))) as SelectProps['options']
+        }
       />
-      <Select
-        size="small"
-        style={{ width: 160 }}
-        showSearch
-        placeholder="schema"
-        disabled={!value.profile}
-        value={value.schema || undefined}
-        onChange={(schema) => onChange({ ...value, schema })}
-        options={schemas}
-      />
+      {value.db_type ? (
+        <Input
+          size="small"
+          style={{ width: 160 }}
+          placeholder="schema"
+          value={value.schema}
+          onChange={(e) => onChange({ ...value, schema: e.target.value })}
+        />
+      ) : (
+        <Select
+          size="small"
+          style={{ width: 160 }}
+          showSearch
+          placeholder="schema"
+          disabled={!value.profile}
+          value={value.schema || undefined}
+          onChange={(schema) => onChange({ ...value, schema })}
+          options={schemas}
+        />
+      )}
     </Space.Compact>
   )
 }
@@ -194,9 +226,11 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
         profile_id: plan.source.profile,
         schema: plan.source.schema,
         object: { kind: o.kind, name: o.name, definition },
-        target: { profile_id: plan.target.profile },
+        target: plan.target.profile ? { profile_id: plan.target.profile } : { product: t(`migrate.dbType.${plan.target.db_type as MigrationType}`) },
       },
-      actions: [{ label: t('ai.dialog.openInTarget'), needsSql: true, run: (r) => openSql(r.sql!, plan.target.profile) }],
+      actions: plan.target.profile
+        ? [{ label: t('ai.dialog.openInTarget'), needsSql: true, run: (r) => openSql(r.sql!, plan.target.profile) }]
+        : [],
     })
   }
 
@@ -292,6 +326,23 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
       message.error((e as Error).message)
     }
   }
+  // 迁移评估报告：桌面版先选保存位置，浏览器版完成后下载
+  const docTrack = useDocTracker()
+  const assess = async (format: 'docx' | 'xlsx') => {
+    const title = t('migrate.assessTitle')
+    let output: string | undefined
+    if (desktop) {
+      const path = await desktop.saveDialog(`${title}.${format}`, [{ name: format === 'docx' ? 'Word' : 'Excel', extensions: [format] }])
+      if (!path) return
+      output = path
+    }
+    try {
+      const id = await withVault(api, () => api.startMigrationAssessment({ plan, format, output }))
+      void docTrack(id, title, output ?? null)
+    } catch (e) {
+      message.error((e as Error).message)
+    }
+  }
   const openPlan = async (f: File | undefined) => {
     if (!f) return
     const next = parsePlan(await f.text())
@@ -350,6 +401,8 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
           label={t('migrate.target')}
           value={plan.target}
           profiles={profiles.filter((p) => p.driver !== 'jdbc')}
+          types={MIGRATION_TYPES}
+          defaultSchema={plan.source.schema}
           onChange={(x) => setEnds(plan.source, x)}
         />
         <Button
@@ -672,6 +725,17 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
             )}
             <span className="grow" />
             {data && <span className="muted">{t('migrate.sourceHint')}</span>}
+            <Dropdown
+              menu={{
+                items: [
+                  { key: 'docx', label: 'Word' },
+                  { key: 'xlsx', label: 'Excel' },
+                ],
+                onClick: ({ key }) => void assess(key as 'docx' | 'xlsx'),
+              }}
+            >
+              <Button size="small">{t('migrate.assess')}</Button>
+            </Dropdown>
             <Button size="small" icon={<IconDeviceFloppy size={16} />} disabled={!p.statements.length} onClick={() => void saveScript()}>
               {t('migrate.saveScript')}
             </Button>
@@ -681,7 +745,7 @@ export default function MigrateView({ tab, profiles }: { tab: QueryTab; profiles
               danger={!!p.confirm.length}
               icon={<IconPlayerPlay size={16} />}
               loading={busy}
-              disabled={running || isFetching || !!p.problems.length || !!p.denied || pending.length > 0 || (!data && !p.statements.length)}
+              disabled={typeOnly(plan) || running || isFetching || !!p.problems.length || !!p.denied || pending.length > 0 || (!data && !p.statements.length)}
               onClick={confirmStart}
             >
               {t('migrate.start')}

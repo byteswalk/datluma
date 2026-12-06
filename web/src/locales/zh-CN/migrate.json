@@ -124,5 +124,23 @@
     "running": "执行中"
   },
   "unfinishedDone": "迁移没有全部完成，可在上方\"未完成的迁移\"中继续",
-  "aiConvert": "AI 转换"
+  "aiConvert": "AI 转换",
+  "connections": "连接",
+  "typeOnly": "只选数据库类型（出评估报告）",
+  "dbType": {
+    "dameng": "达梦",
+    "kingbase_oracle": "人大金仓（Oracle 模式）",
+    "kingbase_pg": "人大金仓（PG 模式）",
+    "opengauss": "openGauss",
+    "opengauss_a": "openGauss（A 兼容模式）",
+    "oceanbase": "OceanBase（MySQL 模式）",
+    "oceanbase_oracle": "OceanBase（Oracle 模式）",
+    "gbase8a": "GBase 8a",
+    "mysql": "MySQL",
+    "postgres": "PostgreSQL",
+    "oracle": "Oracle",
+    "sqlserver": "SQL Server"
+  },
+  "assess": "评估报告…",
+  "assessTitle": "迁移评估报告"
 }

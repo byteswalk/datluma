@@ -194,6 +194,7 @@ pub fn api_routes() -> Router<AppState> {
         .route("/migrations/{id}/resume", post(migrations::resume))
         .route("/migrations/{id}", delete(migrations::discard))
         .route("/migrations/preview", post(migrations::preview))
+        .route("/migrations/assessment", post(migrations::assessment))
         .route("/exports", post(exports::create))
         .route("/exports/{id}", get(exports::status).delete(exports::cancel_or_remove))
         .route("/exports/{id}/file", get(exports::file))

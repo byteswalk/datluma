@@ -4,8 +4,10 @@
 use datluma_core::schema::RoutineKind;
 use datluma_core::{LogicalType, msg};
 use datluma_dialect::ident::is_reserved_word;
-use datluma_dialect::migrate::{MigrationInput, MigrationSettings, NameCase, NoteLevel, migrate};
-use datluma_dialect::{Compat, Dialect, Family, Variant};
+use datluma_dialect::migrate::{
+    MigrationInput, MigrationSettings, NameCase, NoteLevel, migrate, target_dialect,
+};
+use datluma_dialect::{Dialect, Family, Variant};
 
 use super::naming::{names, report};
 use super::{Check, Ctx, Finding, ParamDef, ParamDefault, Params, RuleDef};
@@ -50,15 +52,7 @@ pub(super) const RULES: &[RuleDef] = &[
 ];
 
 fn target(p: &Params) -> Dialect {
-    match p.text("target_db").as_str() {
-        "kingbase_oracle" => Dialect::new(Variant::Kingbase).with_compat(Compat::Oracle),
-        "kingbase_pg" => Dialect::new(Variant::Kingbase),
-        "opengauss" => Dialect::new(Variant::OpenGauss),
-        "oceanbase" => Dialect::new(Variant::OceanBase),
-        "oceanbase_oracle" => Dialect::new(Variant::OceanBaseOracle),
-        "gbase8a" => Dialect::new(Variant::Gbase8a),
-        _ => Dialect::new(Variant::Dameng),
-    }
+    target_dialect(&p.text("target_db")).unwrap_or_else(|| Dialect::new(Variant::Dameng))
 }
 
 /// 源结构的方言：只知道家族，取家族的代表产品。
@@ -151,7 +145,10 @@ fn empty_string(ctx: &Ctx, p: &Params) -> Check {
     let db = label(p);
     let mut out = Vec::new();
     for t in ctx.tables() {
-        for c in t.columns.iter().filter(|c| !c.nullable && matches!(c.data_type.logical, LogicalType::Char { .. } | LogicalType::VarChar { .. })) {
+        for c in t.columns.iter().filter(|c| {
+            !c.nullable
+                && matches!(c.data_type.logical, LogicalType::Char { .. } | LogicalType::VarChar { .. })
+        }) {
             out.push(Finding::column(t, c, msg!("lint.issue.target_empty_string", target = db.clone())));
         }
     }
@@ -175,9 +172,9 @@ fn objects(ctx: &Ctx, p: &Params) -> Check {
         }
     }
     if !oracle_like {
-        for r in s.routines.iter().filter(|r| {
-            matches!(r.kind, RoutineKind::Package | RoutineKind::PackageBody)
-        }) {
+        for r in
+            s.routines.iter().filter(|r| matches!(r.kind, RoutineKind::Package | RoutineKind::PackageBody))
+        {
             out.push(Finding::object(&r.name, msg!("lint.issue.target_package", target = db.clone())));
         }
     }
@@ -200,7 +197,10 @@ mod tests {
     #[test]
     fn reserved_words_of_the_target() {
         // LEVEL 在达梦是保留字，在 MySQL 不是
-        let i = input(schema(vec![table("T1", vec![int("LEVEL"), int("NAME1")])]), datluma_dialect::Family::MySql);
+        let i = input(
+            schema(vec![table("T1", vec![int("LEVEL"), int("NAME1")])]),
+            datluma_dialect::Family::MySql,
+        );
         assert_eq!(objects(&i, "target.reserved", json!({"target_db": "dameng"})), ["T1.LEVEL"]);
     }
 
@@ -233,7 +233,12 @@ mod tests {
     #[test]
     fn synonyms_into_mysql_like_targets() {
         let mut s = schema(vec![]);
-        s.synonyms.push(Synonym { name: "S1".into(), target_schema: None, target_name: "T".into(), db_link: None });
+        s.synonyms.push(Synonym {
+            name: "S1".into(),
+            target_schema: None,
+            target_name: "T".into(),
+            db_link: None,
+        });
         let i = input(s, datluma_dialect::Family::Oracle);
         assert_eq!(objects(&i, "target.objects", json!({"target_db": "oceanbase"})), ["S1"]);
         assert!(objects(&i, "target.objects", json!({"target_db": "dameng"})).is_empty());

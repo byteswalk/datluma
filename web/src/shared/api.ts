@@ -896,6 +896,15 @@ export interface MigrationEnd {
   /** 界面中为合成的 schema（SQL Server 带库），请求和保存时拆成 `catalog` + `schema`。 */
   schema: string
   catalog?: string
+  /** 只给数据库类型、不连库的目标（只能出评估报告）；键见 `MIGRATION_TYPES`。 */
+  db_type?: string
+}
+
+/** 迁移评估报告的请求。 */
+export interface AssessmentRequest {
+  plan: MigrationPlan
+  format: 'docx' | 'xlsx'
+  output?: string
 }
 
 export type NameCase = 'keep' | 'lower' | 'upper'
@@ -2068,6 +2077,9 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
     /** 开始迁移，返回任务 id。 */
     startMigration: async (plan: MigrationPlan) =>
       (await request<{ id: string }>('POST', '/migrations', planEnds(plan))).id,
+    /** 迁移评估报告（Word、Excel），返回任务 id。 */
+    startMigrationAssessment: async (req: AssessmentRequest) =>
+      (await request<{ id: string }>('POST', '/migrations/assessment', { ...req, plan: planEnds(req.plan) })).id,
     /** 没有完成的迁移。 */
     unfinishedMigrations: () => request<MigrationSummary[]>('GET', '/migrations'),
     /** 继续一个没有完成的迁移，返回任务 id。 */

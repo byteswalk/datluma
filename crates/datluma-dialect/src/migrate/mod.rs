@@ -5,6 +5,7 @@ pub mod data;
 mod expr;
 mod names;
 mod script;
+mod target;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -24,6 +25,7 @@ use crate::{Dialect, Family, Variant};
 pub use expr::convert_expr;
 pub use names::{NameCase, max_ident_len};
 pub use script::{ExistingAction, MigrationStatement, StatementKind, migration_script, script_text};
+pub use target::{TARGET_TYPES, target_dialect};
 
 /// 迁移选项。`name_case` 为 None 时按目标库的习惯（见 `NameCase::for_target`）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
