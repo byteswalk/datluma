@@ -118,6 +118,31 @@ pub struct ToolInfo {
     pub path: Option<String>,
 }
 
+/// 备份工具比服务器旧（主版本）时的提示。pg_dump 遇到更新的服务器直接拒绝，mysqldump 可能漏掉新特性。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ToolVersionWarning {
+    pub tool: String,
+    pub client: u32,
+    pub server: u32,
+}
+
+/// 工具主版本比服务器旧时返回两边的主版本。只比 PostgreSQL 和 MySQL 本身：
+/// 金仓、openGauss 的工具版本号和服务器报告的 PG 版本不是一套，MariaDB 的 mysqldump 版本号也另算。
+fn older_tool(kit: BackupKit, variant: Variant, tool_line: &str, server: Option<u32>) -> Option<(u32, u32)> {
+    let comparable = matches!((kit, variant), (BackupKit::Postgres, Variant::Postgres) | (BackupKit::Mysql, Variant::MySql));
+    if !comparable || tool_line.contains("MariaDB") {
+        return None;
+    }
+    // 版本行里第一个带点的数字：`pg_dump (PostgreSQL) 14.11`、`mysqldump  Ver 8.0.36 for Linux`
+    let client = tool_line
+        .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .find(|w| w.contains('.') && w.starts_with(|c: char| c.is_ascii_digit()))
+        .and_then(datluma_dialect::parse_version)?
+        / 10000;
+    let server = server? / 10000;
+    (client < server).then_some((client, server))
+}
+
 /// 某个连接能不能备份、恢复，用哪些工具。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BackupTools {
@@ -635,6 +660,19 @@ impl Service {
         })
     }
 
+    /// 备份工具是否比服务器旧：要连库取服务器版本、运行一次 `--version`。不适用或取不到时为 None。
+    pub async fn backup_version_warning(&self, profile_id: &str) -> Result<Option<ToolVersionWarning>> {
+        let profile = self.profile(profile_id)?;
+        let Some(kit) = BackupKit::of(&profile).filter(|k| matches!(k, BackupKit::Postgres | BackupKit::Mysql)) else {
+            return Ok(None);
+        };
+        let Some(program) = find_tool(kit.dump_tool(), self.tool_dir()?.as_deref()) else { return Ok(None) };
+        let Some(line) = tool_version(kit, &program).await else { return Ok(None) };
+        let dialect = self.metadata.dialect(&profile).await?;
+        Ok(older_tool(kit, dialect.variant(), &line, dialect.version())
+            .map(|(client, server)| ToolVersionWarning { tool: kit.dump_tool().to_string(), client, server }))
+    }
+
     /// 准备：选工具、找程序、取密码和（可能经隧道的）地址。
     async fn backup_target(
         &self,
@@ -1036,6 +1074,20 @@ impl Service {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn older_dump_tool_is_reported_by_major_version() {
+        let pg = |line: &str, server| older_tool(BackupKit::Postgres, Variant::Postgres, line, Some(server));
+        assert_eq!(pg("pg_dump (PostgreSQL) 14.11", 160003), Some((14, 16)));
+        assert_eq!(pg("pg_dump (PostgreSQL) 17.2", 160003), None);
+        assert_eq!(pg("pg_dump (PostgreSQL) 16.1", 160003), None);
+        assert_eq!(older_tool(BackupKit::Kingbase, Variant::Kingbase, "sys_dump V8R6 12.1", Some(140000)), None);
+        let my = |line: &str, server| older_tool(BackupKit::Mysql, Variant::MySql, line, Some(server));
+        assert_eq!(my("mysqldump  Ver 5.7.44 for Linux on x86_64", 80036), Some((5, 8)));
+        assert_eq!(my("mysqldump  Ver 8.0.36 for Win64 on x86_64 (MySQL Community Server - GPL)", 80400), None);
+        assert_eq!(my("mysqldump  Ver 10.19 Distrib 10.6.16-MariaDB, for Linux", 80036), None);
+        assert_eq!(older_tool(BackupKit::Mysql, Variant::MariaDb, "mysqldump  Ver 8.0.36", Some(100611)), None);
+    }
 
     fn target() -> Target {
         Target {

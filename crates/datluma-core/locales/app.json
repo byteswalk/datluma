@@ -3512,6 +3512,14 @@
     "zh-CN": "忽略",
     "en": "Ignored"
   },
+  "archive.bad_filter": {
+    "zh-CN": "归档条件有误：%{error}",
+    "en": "The archive condition is invalid: %{error}"
+  },
+  "archive.no_rows": {
+    "zh-CN": "没有满足条件的行，不用归档",
+    "en": "No rows match the condition; nothing to archive"
+  },
   "archive.record_io": {
     "zh-CN": "读写归档记录失败：%{error}",
     "en": "Failed to read or write the archive record: %{error}"

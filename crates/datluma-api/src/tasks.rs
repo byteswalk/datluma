@@ -269,6 +269,23 @@ pub async fn backup(
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
 
+/// 浏览器版校验：请求体是用户选的本地备份文件，边收边算 SHA-256，与记录比较，不落盘。
+pub async fn verify_backup_upload(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    body: Body,
+) -> ApiResult<Json<Value>> {
+    s.service.backup_run(&id)?;
+    let mut hasher = datluma_service::BackupHasher::default();
+    let mut stream = body.into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| Error::internal(msg!("import.upload_failed", error = e)))?;
+        hasher.update(&chunk);
+    }
+    let check = s.service.compare_backup_hash(&id, &hasher.finish())?;
+    Ok(Json(json!({ "check": check })))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct BackupRunsQuery {
     #[serde(default)]
@@ -284,6 +301,11 @@ pub async fn backup_runs(
 ) -> ApiResult<Json<Vec<datluma_service::BackupRun>>> {
     local_only(&s)?;
     Ok(Json(s.service.backup_runs(q.profile_id.as_deref(), q.schema.as_deref())?))
+}
+
+/// 备份工具比服务器旧时的提示；不适用时为 null。
+pub async fn backup_version_warning(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!({ "warning": s.service.backup_version_warning(&id).await? })))
 }
 
 /// 校验备份文件。

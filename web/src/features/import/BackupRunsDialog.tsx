@@ -3,7 +3,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { App, Button, Checkbox, Dropdown, Modal, Space, Table, Tabs, Tag, Tooltip } from 'antd'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useApi } from '../../app/context'
@@ -29,6 +29,9 @@ export default function BackupRunsDialog() {
   const docTrack = useDocTracker()
   const [checks, setChecks] = useState<Record<string, BackupCheck | 'checking'>>({})
   const [tab, setTab] = useState<'backup' | 'archive'>('backup')
+  // 浏览器版：记录里没有服务器上的文件，选本地文件上传比对
+  const pickFile = useRef<HTMLInputElement>(null)
+  const [picking, setPicking] = useState<string | null>(null)
   useEffect(() => setTab(target?.tab ?? 'backup'), [target])
 
   const runs = useQuery({
@@ -39,10 +42,10 @@ export default function BackupRunsDialog() {
   })
   if (!target) return null
 
-  const verify = async (r: BackupRun) => {
+  const verify = async (r: BackupRun, file?: File) => {
     setChecks((c) => ({ ...c, [r.id]: 'checking' }))
     try {
-      const check = await api.verifyBackupRun(r.id)
+      const check = file ? await api.verifyBackupUpload(r.id, file) : await api.verifyBackupRun(r.id)
       setChecks((c) => ({ ...c, [r.id]: check }))
     } catch (e) {
       setChecks((c) => ({ ...c, [r.id]: undefined as never }))
@@ -141,6 +144,17 @@ export default function BackupRunsDialog() {
           { key: 'archive', label: t('import.backup.runs.tabArchive') },
         ]}
       />
+      <input
+        ref={pickFile}
+        type="file"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          const run = runs.data?.find((r) => r.id === picking)
+          if (f && run) void verify(run, f)
+        }}
+      />
       {tab === 'archive' ? <ArchiveRecords profileId={target.profileId} schema={target.schema} /> : <Table<BackupRun>
         size="small"
         rowKey="id"
@@ -189,9 +203,22 @@ export default function BackupRunsDialog() {
             width: 170,
             render: (_, r) => {
               const usable = !r.error && !!r.path && !r.cleaned
+              const upload = !r.error && !r.path && !!r.sha256
               return (
                 <Space size={0}>
-                  <Button type="link" size="small" disabled={!usable} onClick={() => void verify(r)}>
+                  <Button
+                    type="link"
+                    size="small"
+                    disabled={!usable && !upload}
+                    title={upload ? t('import.backup.runs.verifyUpload') : undefined}
+                    onClick={() => {
+                      if (usable) void verify(r)
+                      else {
+                        setPicking(r.id)
+                        pickFile.current?.click()
+                      }
+                    }}
+                  >
                     {t('import.backup.runs.verify')}
                   </Button>
                   <Button type="link" size="small" disabled={!usable} onClick={() => restore(r)}>

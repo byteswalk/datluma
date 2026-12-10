@@ -117,6 +117,20 @@ pub(crate) fn sha256_file(path: &Path) -> std::io::Result<(String, u64)> {
     Ok((hex, size))
 }
 
+/// 分块算 SHA-256（浏览器版上传比对用），结果为小写十六进制。
+#[derive(Default)]
+pub struct BackupHasher(Sha256);
+
+impl BackupHasher {
+    pub fn update(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+
+    pub fn finish(self) -> String {
+        self.0.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    }
+}
+
 fn content_code(c: BackupContent) -> &'static str {
     match c {
         BackupContent::All => "all",
@@ -308,6 +322,16 @@ impl Service {
             .map_err(|e| Error::internal(msg!("backup.run_failed", error = e)))?
             .map_err(|e| Error::internal(msg!("backup.run_failed", error = e)))?;
         Ok(if hash.0 == expected { BackupCheck::Same } else { BackupCheck::Changed })
+    }
+
+    /// 浏览器版校验：用户选的本地文件边上传边算出的 SHA-256 与记录比较（文件不落盘）。
+    pub fn compare_backup_hash(&self, id: &str, sha256: &str) -> Result<BackupCheck> {
+        let run = self.backup_run(id)?;
+        Ok(match run.sha256 {
+            None => BackupCheck::NoFile,
+            Some(expected) if expected.eq_ignore_ascii_case(sha256) => BackupCheck::Same,
+            Some(_) => BackupCheck::Changed,
+        })
     }
 
     /// 删除记录；`with_file` 时同时删除备份文件和说明文件（不在了不算错）。
@@ -533,6 +557,18 @@ mod tests {
         assert_eq!(all.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["r2", "r1", "r0", "bad"]);
         assert_eq!(s.verify_backup_run("r2").await.unwrap(), BackupCheck::Same);
         assert_eq!(s.verify_backup_run("bad").await.unwrap(), BackupCheck::NoFile);
+
+        // 浏览器版上传比对：同样的字节为完好，不同为已改动，失败记录无从比对
+        let hash = |bytes: &[u8]| {
+            let mut h = BackupHasher::default();
+            for chunk in bytes.chunks(3) {
+                h.update(chunk);
+            }
+            h.finish()
+        };
+        assert_eq!(s.compare_backup_hash("r2", &hash(b"backup 2")).unwrap(), BackupCheck::Same);
+        assert_eq!(s.compare_backup_hash("r2", &hash(b"backup X")).unwrap(), BackupCheck::Changed);
+        assert_eq!(s.compare_backup_hash("bad", &hash(b"x")).unwrap(), BackupCheck::NoFile);
 
         // 改动一个字节后报不一致；删掉后报不在
         std::fs::write(dir.path().join("b1.sql"), "backup X").unwrap();

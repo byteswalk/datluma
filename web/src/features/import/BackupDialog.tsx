@@ -46,6 +46,14 @@ export default function BackupDialog() {
     retry: false,
     gcTime: 0,
   })
+  // 工具比服务器旧时提示（要连库、跑一次 --version；取不到就不提示）
+  const oldTool = useQuery({
+    queryKey: ['backup-version', target?.profileId, tools.data?.dump?.path],
+    queryFn: () => api.backupVersionWarning(target!.profileId),
+    enabled: !!target && !!tools.data?.dump?.path,
+    retry: false,
+    gcTime: 0,
+  })
   const { data: profiles = [] } = useQuery({ queryKey: ['profiles'], queryFn: () => api.profiles() })
   const tableList = useQuery({
     queryKey: ['backup-tables', target?.profileId, target?.schema],
@@ -175,6 +183,9 @@ export default function BackupDialog() {
               {tool.path ? <span className="muted mono">{tool.path}</span> : <span className="err">{t('import.backup.notFound')}</span>}
             </div>
             {!tool.path && <div className="muted">{t('import.backup.install', { tool: tool.name })}</div>}
+            {tool.path && oldTool.data && (
+              <Alert type="warning" showIcon title={t('import.backup.oldTool', { ...oldTool.data })} />
+            )}
             <div className="row" style={{ gap: 8 }}>
               <Input
                 size="small"

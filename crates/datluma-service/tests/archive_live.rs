@@ -159,6 +159,14 @@ async fn flow(src_env: &str, tgt_env: &str) {
         delete_batch: 700,
         batch_size: 1000,
     };
+    // 条件写错、一行都没有时开始前就报错，不留记录
+    let before = s.archives().unwrap().len();
+    let bad = ArchiveRequest { filter: "no_such_column > 1".into(), ..req.clone() };
+    assert!(matches!(s.start_archive(bad).await, Err(datluma_core::Error::Invalid { .. })));
+    let none = ArchiveRequest { filter: format!("{old} AND 1 = 0"), ..req.clone() };
+    assert!(matches!(s.start_archive(none).await, Err(datluma_core::Error::Invalid { .. })));
+    assert_eq!(s.archives().unwrap().len(), before);
+
     let task = s.start_archive(req).await.unwrap();
     // 删掉一部分后取消，再继续
     let mut cancelled = false;

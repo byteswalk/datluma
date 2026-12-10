@@ -2074,6 +2074,19 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
     startRestore: async (req: RestoreRequest) => (await request<{ id: string }>('POST', '/restores', withCatalog(req))).id,
     backupRuns: (profileId?: string, schema?: string) =>
       request<BackupRun[]>('GET', `/backups${q({ profile_id: profileId, schema })}`),
+    /** 备份工具比服务器旧（主版本）时的提示；不适用时为 null。 */
+    backupVersionWarning: async (id: string) =>
+      (
+        await request<{ warning: { tool: string; client: number; server: number } | null }>(
+          'GET',
+          `/profiles/${encodeURIComponent(id)}/backup/version`,
+        )
+      ).warning,
+    /** 浏览器版校验：把本地备份文件传上去算 SHA-256 与记录比较，服务器不保存。 */
+    verifyBackupUpload: async (id: string, file: Blob) =>
+      ((await (await binary('POST', `/backups/${encodeURIComponent(id)}/verify-upload`, file, false)).json()) as {
+        check: BackupCheck
+      }).check,
     verifyBackupRun: async (id: string) =>
       (await request<{ check: BackupCheck }>('POST', `/backups/${encodeURIComponent(id)}/verify`)).check,
     deleteBackupRun: (id: string, withFile: boolean) =>

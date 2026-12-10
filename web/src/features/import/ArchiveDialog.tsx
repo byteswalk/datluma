@@ -63,15 +63,18 @@ export default function ArchiveDialog() {
   const sourceName = `${schemaLabel(target.schema)}.${target.table}`
   const targetName = `${targetProfile?.name ?? ''} · ${schema ? schemaLabel(schema) : ''}.${table}`
 
-  const count = async () => {
+  /** 按条件数行；条件写错时报错并返回 null。 */
+  const count = async (): Promise<number | null> => {
     setEstimate('busy')
     setError(null)
     try {
       const rows = await withVault(api, () => api.archiveEstimate(target.profileId, target.schema, target.table, filter.trim()))
       setEstimate(rows)
+      return rows
     } catch (e) {
       setEstimate(null)
       setError((e as Error).message)
+      return null
     }
   }
 
@@ -105,8 +108,15 @@ export default function ArchiveDialog() {
     }
   }
 
-  // 开始前确认一次：写清楚条件、去向、删不删源数据；生产库或要删除时用醒目的按钮
-  const submit = () =>
+  // 开始前先按条件数一遍（条件写错、一行都没有就不往下走），再确认一次：写清楚条件、行数、去向、删不删源数据；
+  // 生产库或要删除时用醒目的按钮
+  const submit = async () => {
+    const rows = await count()
+    if (rows === null) return
+    if (rows === 0) {
+      setError(t('import.archive.noRows'))
+      return
+    }
     modal.confirm({
       title: t('import.archive.confirmTitle'),
       width: 520,
@@ -114,7 +124,7 @@ export default function ArchiveDialog() {
         <div>
           <div>{t('import.archive.confirmFrom', { table: sourceName, filter: filter.trim() })}</div>
           <div>{t('import.archive.confirmTo', { table: targetName })}</div>
-          {typeof estimate === 'number' && <div>{t('import.archive.estimateRows', { count: estimate })}</div>}
+          <div>{t('import.archive.estimateRows', { count: rows })}</div>
           <div className={remove ? 'err' : 'muted'}>{remove ? t('import.archive.confirmDelete') : t('import.archive.confirmKeep')}</div>
           {prod && <div className="err">{t('import.archive.confirmProd')}</div>}
         </div>
@@ -123,6 +133,7 @@ export default function ArchiveDialog() {
       okText: t('import.archive.start'),
       onOk: run,
     })
+  }
 
   const ready = !!filter.trim() && !!profile && !!schema && !!table.trim()
   return (
@@ -144,7 +155,7 @@ export default function ArchiveDialog() {
             {t('import.archive.records')}
           </Button>
           <Button onClick={close}>{t('import.archive.cancel')}</Button>
-          <Button type="primary" disabled={!ready} loading={busy} onClick={submit}>
+          <Button type="primary" disabled={!ready} loading={busy || estimate === 'busy'} onClick={() => void submit()}>
             {t('import.archive.start')}
           </Button>
         </>

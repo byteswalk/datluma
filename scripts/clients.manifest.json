@@ -10,7 +10,8 @@
     "java.sql",
     "java.sql.rowset",
     "java.xml",
-    "jdk.charsets"
+    "jdk.charsets",
+    "jdk.compiler"
   ],
   "jdbc": [
     {

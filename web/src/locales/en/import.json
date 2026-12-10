@@ -223,6 +223,7 @@
     "tool": "Tool",
     "notFound": "not found",
     "install": "Install the database client tools (with {{tool}}), or enter the folder they are in.",
+    "oldTool": "{{tool}} is version {{client}} but the server is {{server}}; an older tool may fail or miss objects. Use client tools {{server}} or newer.",
     "dirPlaceholder": "Tool folder (empty: search PATH)",
     "setDir": "Save folder",
     "unsupported": "Backup and restore are not supported for this database yet.",
@@ -258,6 +259,7 @@
       "deleteTitle": "Delete this backup record?",
       "deleteFile": "Also delete the backup file",
       "checking": "Verifying…",
+      "verifyUpload": "Pick the local backup file; the server hashes it and compares with the record (nothing is stored)",
       "check": {
         "same": "File intact",
         "changed": "File changed",
@@ -311,6 +313,7 @@
     "filterHint": "Condition after WHERE, e.g. created_at < DATE '2024-01-01'",
     "estimate": "Count rows",
     "estimateRows": "Matching rows: {{count}}",
+    "noRows": "No rows match the condition; nothing to archive",
     "target": "Archive to",
     "table": "Archive table",
     "batch": "Rows per batch",

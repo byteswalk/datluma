@@ -48,7 +48,7 @@ mod tunnel;
 
 pub use archive::{ArchiveEstimate, ArchiveProgress, ArchiveRecord, ArchiveRequest, ArchiveStage};
 pub use backup::{BackupContent, BackupKit, BackupRequest, BackupTools, RestoreRequest, ToolInfo};
-pub use backup_runs::{BackupCheck, BackupOrigin, BackupRun, CliBackup};
+pub use backup_runs::{BackupCheck, BackupHasher, BackupOrigin, BackupRun, CliBackup};
 pub use cell::CellRequest;
 pub use changes::ChangeSet;
 pub use compare::{

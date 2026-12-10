@@ -282,6 +282,20 @@ impl Service {
         if same_place {
             return Err(Error::invalid(msg!("archive.same_table")));
         }
+        // 条件先按行数试一遍：写错的条件在这里报，不留下半截的归档记录
+        let estimate = ArchiveEstimate {
+            profile: req.source.profile.clone(),
+            catalog: req.source.catalog.clone(),
+            schema: req.source.schema.clone(),
+            table: req.table.clone(),
+            filter: req.filter.clone(),
+        };
+        match self.archive_estimate(&estimate).await {
+            Ok(0) => return Err(Error::invalid(msg!("archive.no_rows"))),
+            Ok(_) => {}
+            Err(e @ Error::Sql { .. }) => return Err(Error::invalid(msg!("archive.bad_filter", error = e))),
+            Err(e) => return Err(e),
+        }
         let preview = self.preview_migration(&migration_plan(&req)).await?;
         let source = preview.source_tables.iter().find(|t| t.name == req.table);
         if source.is_none_or(|t| t.primary_key.as_ref().is_none_or(|k| k.columns.is_empty())) {

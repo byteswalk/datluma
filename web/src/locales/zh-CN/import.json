@@ -213,6 +213,7 @@
     "tool": "使用工具",
     "notFound": "未找到",
     "install": "请安装数据库客户端工具（含 {{tool}}），或填写工具所在的目录。",
+    "oldTool": "{{tool}} 是 {{client}} 版，服务器是 {{server}} 版，工具比服务器旧可能备份失败或不完整；请换成 {{server}} 或更新的客户端工具。",
     "dirPlaceholder": "工具所在目录（留空则在 PATH 中查找）",
     "setDir": "保存目录",
     "unsupported": "这种数据库暂不支持备份恢复。",
@@ -248,6 +249,7 @@
       "deleteTitle": "删除这条备份记录？",
       "deleteFile": "同时删除备份文件",
       "checking": "校验中…",
+      "verifyUpload": "选本地的备份文件，传给服务器算 SHA-256 与记录比较（不保存文件）",
       "check": {
         "same": "文件完好",
         "changed": "文件已改动",
@@ -301,6 +303,7 @@
     "filterHint": "WHERE 后面的条件，如 created_at < DATE '2024-01-01'",
     "estimate": "预估行数",
     "estimateRows": "满足条件的行：{{count}}",
+    "noRows": "没有满足条件的行，不用归档",
     "target": "归档到",
     "table": "归档表",
     "batch": "每批行数",
