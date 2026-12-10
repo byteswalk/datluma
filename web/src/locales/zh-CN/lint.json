@@ -13,7 +13,7 @@
     "dialect": "方言",
     "pick_file": "选择文件…",
     "paste": "或在这里粘贴建表脚本",
-    "script_hint": "只解析结构语句（建表、索引、注释、约束、序列、视图、过程、触发器），不连库、不执行；依赖存储信息的条款报无法判断。"
+    "script_hint": "结构语句（建表、索引、注释、约束、序列、视图、过程、触发器）按结构条款查，查询和增删改按 SQL 语句条款查；不连库、不执行，依赖存储信息的条款报无法判断。"
   },
   "task": {
     "running": "检查中（{{read}}/{{total}}）",
@@ -44,7 +44,7 @@
     "ai_menu": "AI 修复建议",
     "ai_link": "AI 建议",
     "batch_hint": "这是一次多模式检查中的一份，导出报告时合并同批的 {{count}} 份",
-    "script_parse": "脚本解析：共 {{statements}} 条语句，识别 {{recognized}} 条，跳过 {{skipped}} 条（DML、授权等），未识别 {{failed}} 条",
+    "script_parse": "脚本解析：共 {{statements}} 条语句，结构语句 {{recognized}} 条，其他 {{skipped}} 条（查询和增删改按 SQL 语句条款查，授权等不查），未识别的结构语句 {{failed}} 条",
     "script_failed": "查看未识别的语句（前 {{count}} 条）",
     "line": "第 {{line}} 行"
   },
@@ -82,7 +82,8 @@
     "constraint": "约束",
     "consistency": "一致性",
     "distribution": "分布式",
-    "design": "设计"
+    "design": "设计",
+    "sql": "SQL 语句"
   },
   "downloaded": "已保存到“下载”文件夹",
   "runs": {
@@ -114,6 +115,7 @@
     "new_name": "新规范",
     "import": "导入",
     "imported": "已导入",
+    "import_hint": "导入 YAML，或 Excel：第一张表的分类、条款、级别、说明列，每行一条人工确认的条款",
     "modified": "已改",
     "empty": "选择一份规范查看",
     "saved": "已保存",

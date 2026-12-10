@@ -40,8 +40,9 @@ export function LintStartDialog() {
   useEffect(() => {
     if (source?.kind === 'database') setSchemas([source.schema])
     if (source?.kind === 'script') {
-      setText('')
-      setFileName('')
+      setText(source.text)
+      setFileName(source.name)
+      setDialect(source.dialect)
     }
   }, [source])
 

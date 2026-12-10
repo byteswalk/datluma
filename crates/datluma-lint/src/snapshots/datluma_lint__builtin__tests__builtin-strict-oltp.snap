@@ -720,6 +720,114 @@ expression: "serde_json::to_string_pretty(&set).unwrap()"
       "severity": "info",
       "manual_note": "Needs manual confirmation",
       "rules": []
+    },
+    {
+      "id": "sql.select_star",
+      "section": "sql",
+      "text": "Queries list the columns they need instead of SELECT *",
+      "enabled": true,
+      "severity": "error",
+      "rules": [
+        {
+          "id": "sql.select_star"
+        }
+      ]
+    },
+    {
+      "id": "sql.dml_where",
+      "section": "sql",
+      "text": "UPDATE and DELETE always carry a WHERE clause",
+      "enabled": true,
+      "severity": "error",
+      "rules": [
+        {
+          "id": "sql.dml_where"
+        }
+      ]
+    },
+    {
+      "id": "sql.insert_columns",
+      "section": "sql",
+      "text": "INSERT statements list their columns",
+      "enabled": true,
+      "severity": "error",
+      "rules": [
+        {
+          "id": "sql.insert_columns"
+        }
+      ]
+    },
+    {
+      "id": "sql.order_by_position",
+      "section": "sql",
+      "text": "ORDER BY does not use column positions",
+      "enabled": true,
+      "severity": "info",
+      "rules": [
+        {
+          "id": "sql.order_by_position"
+        }
+      ]
+    },
+    {
+      "id": "sql.cartesian",
+      "section": "sql",
+      "text": "Multi-table queries state their join conditions",
+      "enabled": true,
+      "severity": "error",
+      "rules": [
+        {
+          "id": "sql.cartesian"
+        }
+      ]
+    },
+    {
+      "id": "sql.function_on_column",
+      "section": "sql",
+      "text": "WHERE conditions do not wrap columns in functions",
+      "enabled": true,
+      "severity": "warning",
+      "rules": [
+        {
+          "id": "sql.function_on_column"
+        }
+      ]
+    },
+    {
+      "id": "sql.leading_wildcard",
+      "section": "sql",
+      "text": "LIKE patterns do not start with %",
+      "enabled": true,
+      "severity": "warning",
+      "rules": [
+        {
+          "id": "sql.leading_wildcard"
+        }
+      ]
+    },
+    {
+      "id": "sql.or_columns",
+      "section": "sql",
+      "text": "OR does not combine conditions on different columns",
+      "enabled": true,
+      "severity": "info",
+      "rules": [
+        {
+          "id": "sql.or_columns"
+        }
+      ]
+    },
+    {
+      "id": "sql.not_in_subquery",
+      "section": "sql",
+      "text": "Use NOT EXISTS rather than NOT IN with a subquery",
+      "enabled": true,
+      "severity": "warning",
+      "rules": [
+        {
+          "id": "sql.not_in_subquery"
+        }
+      ]
     }
   ]
 }

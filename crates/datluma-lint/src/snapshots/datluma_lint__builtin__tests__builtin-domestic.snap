@@ -81,6 +81,18 @@ expression: "serde_json::to_string_pretty(&set).unwrap()"
           }
         }
       ]
+    },
+    {
+      "id": "sql.oracle_syntax",
+      "section": "sql",
+      "text": "Scripts avoid Oracle-only syntax (ROWNUM, (+), DECODE)",
+      "enabled": true,
+      "severity": "warning",
+      "rules": [
+        {
+          "id": "sql.oracle_syntax"
+        }
+      ]
     }
   ]
 }

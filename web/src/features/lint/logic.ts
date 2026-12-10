@@ -13,6 +13,7 @@ export const SECTION_ORDER: LintSection[] = [
   'consistency',
   'distribution',
   'design',
+  'sql',
 ]
 
 /** 条款的最终结论：填过人工结论的以人工为准。 */

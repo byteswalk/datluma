@@ -17,6 +17,7 @@ import { useAiDialog } from '../ai/store'
 import ResultsPanel from '../results/ResultsPanel'
 import { useExportDialog } from '../export/dialog'
 import { useFavoriteDialog } from '../favorites/dialog'
+import { scriptDialect, useLintStart } from '../lint/dialog'
 import { sqlDialect } from '../sql/dialects'
 import { defaultSchema, metaKey, metaReader } from '../sql/metadata'
 import { sqlClient } from '../sql/service'
@@ -173,6 +174,12 @@ export default function QueryView({ tab, profiles }: { tab: QueryTab; profiles: 
             })
             break
           }
+          case 'lint': {
+            // 选中的部分，没有选中时为全文；为空时对话框里再粘贴
+            const text = (part()?.sql ?? model.getValue()).trim()
+            useLintStart.getState().openScript({ dialect: scriptDialect(variant, profile?.driver), name: tab.title, text })
+            break
+          }
           case 'favorite': {
             // 收藏选中的部分，没有选中时收藏光标所在的语句（解析器不可用时收藏全文）
             void statementText(selected, cursor, variant).then((sql) => {
@@ -204,7 +211,7 @@ export default function QueryView({ tab, profiles }: { tab: QueryTab; profiles: 
           }
         }
       }),
-    [runner, runPart, backslash, profile, rt.session?.variant, rt.session?.compat, message, t, tab.id, aiScope],
+    [runner, runPart, backslash, profile, rt.session?.variant, rt.session?.compat, message, t, tab.id, tab.title, aiScope],
   )
 
   // 运维查询打开的标签：打开后立即执行全文

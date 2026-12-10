@@ -5,6 +5,7 @@ mod consistency;
 mod index;
 mod naming;
 mod object;
+mod sql;
 mod table;
 mod target;
 
@@ -138,9 +139,18 @@ impl Params<'_> {
 }
 
 fn all() -> impl Iterator<Item = &'static RuleDef> {
-    [naming::RULES, table::RULES, column::RULES, index::RULES, object::RULES, consistency::RULES, target::RULES]
-        .into_iter()
-        .flatten()
+    [
+        naming::RULES,
+        table::RULES,
+        column::RULES,
+        index::RULES,
+        object::RULES,
+        consistency::RULES,
+        target::RULES,
+        sql::RULES,
+    ]
+    .into_iter()
+    .flatten()
 }
 
 pub(crate) fn exists(id: &str) -> bool {
@@ -267,7 +277,7 @@ pub(crate) mod testing {
     }
 
     pub fn input(schema: Schema, family: Family) -> LintInput {
-        LintInput { schema, family, objects_known: true, storage: None }
+        LintInput { schema, family, objects_known: true, storage: None, statements: None }
     }
 
     /// 运行一条规则，返回问题的对象名。

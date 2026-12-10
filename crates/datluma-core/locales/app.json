@@ -640,6 +640,18 @@
     "zh-CN": "这种参数类型不能传给 JDBC：%{value}",
     "en": "This parameter type cannot be sent to JDBC: %{value}"
   },
+  "lint.cli.no_ruleset": {
+    "zh-CN": "规范 %{name}（按编号和名称都没找到）",
+    "en": "ruleset %{name} (no match by id or name)"
+  },
+  "lint.cli.read_failed": {
+    "zh-CN": "读取 %{path} 失败：%{error}",
+    "en": "Could not read %{path}: %{error}"
+  },
+  "lint.cli.write_failed": {
+    "zh-CN": "写入 %{path} 失败：%{error}",
+    "en": "Could not write %{path}: %{error}"
+  },
   "lint.script_no_designer": {
     "zh-CN": "脚本来源没有表设计器",
     "en": "Script sources have no table designer"
@@ -788,9 +800,93 @@
     "zh-CN": "目标库（%{target}）没有物化视图",
     "en": "The target (%{target}) has no materialized views"
   },
+  "lint.sql.cartesian": {
+    "zh-CN": "第 %{line} 行多表查询没有连接条件，会产生笛卡尔积",
+    "en": "Line %{line} joins several tables with no join condition"
+  },
+  "lint.sql.delete_where": {
+    "zh-CN": "第 %{line} 行 DELETE 没有 WHERE 条件",
+    "en": "Line %{line}: DELETE has no WHERE clause"
+  },
+  "lint.sql.function_on_column": {
+    "zh-CN": "第 %{line} 行 WHERE 条件对字段用了函数，索引用不上",
+    "en": "Line %{line} applies a function to a column in WHERE, which defeats the index"
+  },
+  "lint.sql.insert_columns": {
+    "zh-CN": "第 %{line} 行 INSERT 没有列出字段",
+    "en": "Line %{line}: INSERT does not list its columns"
+  },
+  "lint.sql.leading_wildcard": {
+    "zh-CN": "第 %{line} 行 LIKE 以 % 开头，索引用不上",
+    "en": "Line %{line}: LIKE starts with %, which defeats the index"
+  },
+  "lint.sql.not_in_subquery": {
+    "zh-CN": "第 %{line} 行 NOT IN 跟子查询，子查询有空值时结果为空",
+    "en": "Line %{line}: NOT IN with a subquery returns nothing if the subquery yields a NULL"
+  },
+  "lint.sql.or_columns": {
+    "zh-CN": "第 %{line} 行 OR 连接了不同字段的条件",
+    "en": "Line %{line}: OR combines conditions on different columns"
+  },
+  "lint.sql.oracle_syntax": {
+    "zh-CN": "第 %{line} 行用了 Oracle 专有写法：%{items}",
+    "en": "Line %{line} uses Oracle-only syntax: %{items}"
+  },
+  "lint.sql.order_by_position": {
+    "zh-CN": "第 %{line} 行 ORDER BY 用了列序号",
+    "en": "Line %{line}: ORDER BY uses a column position"
+  },
+  "lint.sql.select_star": {
+    "zh-CN": "第 %{line} 行查询用了 SELECT *",
+    "en": "Line %{line} uses SELECT *"
+  },
+  "lint.sql.update_where": {
+    "zh-CN": "第 %{line} 行 UPDATE 没有 WHERE 条件",
+    "en": "Line %{line}: UPDATE has no WHERE clause"
+  },
   "lint.unknown.target_source": {
     "zh-CN": "通用 JDBC 来源不知道源库方言，无法按迁移判断",
     "en": "The dialect of a generic JDBC source is unknown"
+  },
+  "lint.fix.sql_cartesian": {
+    "zh-CN": "用 JOIN … ON 写明连接条件",
+    "en": "Write the join condition with JOIN … ON"
+  },
+  "lint.fix.sql_dml_where": {
+    "zh-CN": "加上 WHERE 条件；确实要全表操作时写明 WHERE 1=1 或改用 TRUNCATE",
+    "en": "Add a WHERE clause; for a deliberate full-table change write WHERE 1=1 or use TRUNCATE"
+  },
+  "lint.fix.sql_function_on_column": {
+    "zh-CN": "把函数移到比较值一侧，或建函数索引",
+    "en": "Move the function to the value side, or create a function-based index"
+  },
+  "lint.fix.sql_insert_columns": {
+    "zh-CN": "在表名后列出字段",
+    "en": "List the columns after the table name"
+  },
+  "lint.fix.sql_leading_wildcard": {
+    "zh-CN": "改成前缀匹配，或用全文索引",
+    "en": "Use a prefix match or a full-text index"
+  },
+  "lint.fix.sql_not_in_subquery": {
+    "zh-CN": "改用 NOT EXISTS",
+    "en": "Use NOT EXISTS instead"
+  },
+  "lint.fix.sql_or_columns": {
+    "zh-CN": "拆成 UNION ALL，或确认各字段都有索引",
+    "en": "Split into UNION ALL, or make sure each column is indexed"
+  },
+  "lint.fix.sql_oracle_syntax": {
+    "zh-CN": "改用标准写法：ROWNUM 换 FETCH FIRST，(+) 换 LEFT JOIN，DECODE 换 CASE",
+    "en": "Use standard SQL: FETCH FIRST for ROWNUM, LEFT JOIN for (+), CASE for DECODE"
+  },
+  "lint.fix.sql_order_by_position": {
+    "zh-CN": "ORDER BY 写字段名或别名",
+    "en": "Order by column names or aliases"
+  },
+  "lint.fix.sql_select_star": {
+    "zh-CN": "列出需要的字段",
+    "en": "List the columns you need"
   },
   "lint.fix.target_case": {
     "zh-CN": "改为目标库的惯用大小写，或在应用里统一带引号引用",
@@ -1276,6 +1372,10 @@
     "zh-CN": "主键",
     "en": "Primary key"
   },
+  "lint.section.sql": {
+    "zh-CN": "SQL 语句",
+    "en": "SQL statements"
+  },
   "lint.section.table": {
     "zh-CN": "表",
     "en": "Table"
@@ -1323,6 +1423,18 @@
   "lint.verdict.unknown": {
     "zh-CN": "无法判断",
     "en": "Undetermined"
+  },
+  "lint.xlsx.empty": {
+    "zh-CN": "第一张表里没有条款",
+    "en": "The first sheet has no clauses"
+  },
+  "lint.xlsx.no_header": {
+    "zh-CN": "第一张表的前 10 行里没找到“条款”或“检查项”列",
+    "en": "No Clause or Check item column in the first 10 rows of the first sheet"
+  },
+  "lint.xlsx.parse": {
+    "zh-CN": "无法读取 Excel：%{error}",
+    "en": "Cannot read the Excel file: %{error}"
   },
   "lint.yaml_parse": {
     "zh-CN": "无法解析 YAML：%{error}",
@@ -2196,6 +2308,26 @@
     "zh-CN": "数据目录：%{dir}",
     "en": "Data directory: %{dir}"
   },
+  "server.lint_done": {
+    "zh-CN": "检查完成：%{runs} 份，通过 %{pass}，未通过 %{fail}（错误级 %{errors}），无法判断 %{unknown}，待人工确认 %{manual}，问题 %{issues} 处",
+    "en": "Check done: %{runs} run(s), %{pass} passed, %{fail} failed (%{errors} error-level), %{unknown} unknown, %{manual} manual, %{issues} issues"
+  },
+  "server.lint_failed": {
+    "zh-CN": "检查失败：%{error}",
+    "en": "Check failed: %{error}"
+  },
+  "server.lint_one_source": {
+    "zh-CN": "--profile、--model、--script 只能给一个",
+    "en": "Give exactly one of --profile, --model and --script"
+  },
+  "server.lint_report": {
+    "zh-CN": "报告：%{path}",
+    "en": "Report: %{path}"
+  },
+  "server.lint_usage": {
+    "zh-CN": "用法：datluma-server lint --ruleset 规范编号、名称或 YAML 文件\n                     (--profile 连接名或id --schema 模式[,模式] | --model 模型目录 [--schema 模式] | --script 脚本文件 --dialect 方言)\n                     [--format docx|xlsx|html|checklist --out 报告文件] [--data-dir 目录]\n退出码：0 没有未通过的错误级条款，1 有，2 检查没能完成",
+    "en": "Usage: datluma-server lint --ruleset id, name or YAML file\n                     (--profile name-or-id --schema schema[,schema] | --model model-dir [--schema schema] | --script file.sql --dialect dialect)\n                     [--format docx|xlsx|html|checklist --out report-file] [--data-dir dir]\nExit code: 0 no error-level clause failed, 1 one did, 2 the check could not finish"
+  },
   "server.missing_arg": {
     "zh-CN": "缺少必填参数 %{arg}",
     "en": "Missing required argument %{arg}"
@@ -2845,8 +2977,8 @@
     "en": "Not a directory: %{path}"
   },
   "backup.cli.no_connection": {
-    "zh-CN": "没有名为 %{name} 的连接",
-    "en": "No connection named %{name}"
+    "zh-CN": "名为 %{name} 的连接",
+    "en": "connection named %{name}"
   },
   "backup.cli.bad_dir": {
     "zh-CN": "不能使用目录 %{path}：%{error}",

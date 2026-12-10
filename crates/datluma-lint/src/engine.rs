@@ -20,6 +20,8 @@ pub struct LintInput {
     pub objects_known: bool,
     /// 只有连接能取到的存储信息。模型和设计器里为 None，相关规则报无法判断。
     pub storage: Option<Vec<LintTable>>,
+    /// 脚本来源拆出的语句，语句规则用。其他来源为 None，语句规则报不涉及。
+    pub statements: Option<Vec<crate::statement::SqlStatement>>,
 }
 
 /// 规范里 `databases` 用的家族名。
@@ -80,6 +82,7 @@ pub fn check_table(
         family,
         objects_known: false,
         storage: None,
+        statements: None,
     };
     let mut set = ruleset.clone();
     for clause in &mut set.clauses {
@@ -170,7 +173,7 @@ mod tests {
 
     fn input(tables: Vec<Table>) -> LintInput {
         let schema = Schema { name: "s".into(), tables, ..Default::default() };
-        LintInput { schema, family: Family::Postgres, objects_known: true, storage: None }
+        LintInput { schema, family: Family::Postgres, objects_known: true, storage: None, statements: None }
     }
 
     fn rule(id: &str, databases: &[&str]) -> RuleRef {

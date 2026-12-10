@@ -63,6 +63,7 @@ fn section_label(s: Section, lang: Lang) -> String {
         Section::Consistency => msg!("lint.section.consistency"),
         Section::Distribution => msg!("lint.section.distribution"),
         Section::Design => msg!("lint.section.design"),
+        Section::Sql => msg!("lint.section.sql"),
     }
     .render(lang)
 }

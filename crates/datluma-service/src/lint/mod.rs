@@ -1,16 +1,19 @@
 //! 设计规范检查（M7a 设计文档）：规范库的增删改查、发起检查、保存结果、人工结论、导出报告。
 //! 规则引擎在 `datluma-lint`，本模块负责取结构、起任务、存本地库。
 
+mod cli;
 pub mod ddl;
 mod fix;
 mod job;
 mod report;
 mod report_office;
 mod store;
+mod xlsx_import;
 
 use datluma_lint::{ClauseResult, Section, Severity, Verdict};
 use serde::{Deserialize, Serialize};
 
+pub use cli::{CliLint, CliLintOutcome, CliLintSource};
 pub use fix::{CommentFix, CommentFixRequest, CommentScript};
 pub use job::ReportFormat;
 

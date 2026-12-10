@@ -330,6 +330,78 @@
       manual_note:
         zh-CN: 需人工确认
         en: Needs manual confirmation
+    - id: sql.select_star
+      section: sql
+      text:
+        zh-CN: 查询列出需要的字段，不用 SELECT *
+        en: Queries list the columns they need instead of SELECT *
+      severity: warning
+      rules:
+        - { id: sql.select_star }
+    - id: sql.dml_where
+      section: sql
+      text:
+        zh-CN: UPDATE、DELETE 必须带 WHERE 条件
+        en: UPDATE and DELETE always carry a WHERE clause
+      severity: error
+      rules:
+        - { id: sql.dml_where }
+    - id: sql.insert_columns
+      section: sql
+      text:
+        zh-CN: INSERT 列出字段
+        en: INSERT statements list their columns
+      severity: warning
+      rules:
+        - { id: sql.insert_columns }
+    - id: sql.order_by_position
+      section: sql
+      text:
+        zh-CN: ORDER BY 不用列序号
+        en: ORDER BY does not use column positions
+      severity: info
+      rules:
+        - { id: sql.order_by_position }
+    - id: sql.cartesian
+      section: sql
+      text:
+        zh-CN: 多表查询写明连接条件，不产生笛卡尔积
+        en: Multi-table queries state their join conditions
+      severity: error
+      rules:
+        - { id: sql.cartesian }
+    - id: sql.function_on_column
+      section: sql
+      text:
+        zh-CN: WHERE 条件不对字段套函数
+        en: WHERE conditions do not wrap columns in functions
+      severity: warning
+      rules:
+        - { id: sql.function_on_column }
+    - id: sql.leading_wildcard
+      section: sql
+      text:
+        zh-CN: LIKE 不以 % 开头
+        en: LIKE patterns do not start with %
+      severity: warning
+      rules:
+        - { id: sql.leading_wildcard }
+    - id: sql.or_columns
+      section: sql
+      text:
+        zh-CN: 不用 OR 连接不同字段的条件
+        en: OR does not combine conditions on different columns
+      severity: info
+      rules:
+        - { id: sql.or_columns }
+    - id: sql.not_in_subquery
+      section: sql
+      text:
+        zh-CN: NOT IN 不跟子查询，改用 NOT EXISTS
+        en: Use NOT EXISTS rather than NOT IN with a subquery
+      severity: warning
+      rules:
+        - { id: sql.not_in_subquery }
 
 # ============================================================
 - id: strict-oltp
@@ -754,6 +826,79 @@
       manual_note:
         zh-CN: 需人工确认
         en: Needs manual confirmation
+    - id: sql.select_star
+      section: sql
+      text:
+        zh-CN: 查询列出需要的字段，不用 SELECT *
+        en: Queries list the columns they need instead of SELECT *
+      severity: error
+      rules:
+        - { id: sql.select_star }
+    - id: sql.dml_where
+      section: sql
+      text:
+        zh-CN: UPDATE、DELETE 必须带 WHERE 条件
+        en: UPDATE and DELETE always carry a WHERE clause
+      severity: error
+      rules:
+        - { id: sql.dml_where }
+    - id: sql.insert_columns
+      section: sql
+      text:
+        zh-CN: INSERT 列出字段
+        en: INSERT statements list their columns
+      severity: error
+      rules:
+        - { id: sql.insert_columns }
+    - id: sql.order_by_position
+      section: sql
+      text:
+        zh-CN: ORDER BY 不用列序号
+        en: ORDER BY does not use column positions
+      severity: info
+      rules:
+        - { id: sql.order_by_position }
+    - id: sql.cartesian
+      section: sql
+      text:
+        zh-CN: 多表查询写明连接条件，不产生笛卡尔积
+        en: Multi-table queries state their join conditions
+      severity: error
+      rules:
+        - { id: sql.cartesian }
+    - id: sql.function_on_column
+      section: sql
+      text:
+        zh-CN: WHERE 条件不对字段套函数
+        en: WHERE conditions do not wrap columns in functions
+      severity: warning
+      rules:
+        - { id: sql.function_on_column }
+    - id: sql.leading_wildcard
+      section: sql
+      text:
+        zh-CN: LIKE 不以 % 开头
+        en: LIKE patterns do not start with %
+      severity: warning
+      rules:
+        - { id: sql.leading_wildcard }
+    - id: sql.or_columns
+      section: sql
+      text:
+        zh-CN: 不用 OR 连接不同字段的条件
+        en: OR does not combine conditions on different columns
+      severity: info
+      rules:
+        - { id: sql.or_columns }
+    - id: sql.not_in_subquery
+      section: sql
+      text:
+        zh-CN: NOT IN 不跟子查询，改用 NOT EXISTS
+        en: Use NOT EXISTS rather than NOT IN with a subquery
+      severity: warning
+      rules:
+        - { id: sql.not_in_subquery }
+
 
 # ============================================================
 - id: analytical
@@ -1028,3 +1173,11 @@
       severity: warning
       rules:
         - { id: target.objects, params: { target_db: dameng } }
+    - id: sql.oracle_syntax
+      section: sql
+      text:
+        zh-CN: 脚本不用 Oracle 专有写法（ROWNUM、(+)、DECODE）
+        en: Scripts avoid Oracle-only syntax (ROWNUM, (+), DECODE)
+      severity: warning
+      rules:
+        - { id: sql.oracle_syntax }

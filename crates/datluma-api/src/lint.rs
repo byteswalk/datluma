@@ -4,6 +4,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
+use base64::Engine;
 use datluma_core::{Error, msg};
 use datluma_lint::{RuleInfo, Ruleset, TableHit};
 use datluma_service::{
@@ -65,16 +66,31 @@ pub async fn export_ruleset(
     ))
 }
 
+/// 导入规范：YAML 文本，或 Excel 文件（base64）和文件名。
 #[derive(Deserialize)]
 pub struct ImportBody {
-    yaml: String,
+    #[serde(default)]
+    yaml: Option<String>,
+    #[serde(default)]
+    xlsx: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
 }
 
 pub async fn import_ruleset(
     State(s): State<AppState>,
     Json(b): Json<ImportBody>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
-    let id = s.service.import_lint_ruleset(&b.yaml)?;
+    let id = match (b.yaml, b.xlsx) {
+        (_, Some(data)) => {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(data.as_bytes())
+                .map_err(|e| Error::invalid(msg!("lint.xlsx.parse", error = e)))?;
+            s.service.import_lint_xlsx(b.name.as_deref().unwrap_or_default(), &bytes)?
+        }
+        (Some(yaml), None) => s.service.import_lint_ruleset(&yaml)?,
+        (None, None) => return Err(Error::invalid(msg!("lint.xlsx.empty")).into()),
+    };
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
 

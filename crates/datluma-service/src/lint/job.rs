@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use datluma_core::schema::Schema;
-use datluma_core::{Error, Result, current_lang, msg};
+use datluma_core::{Error, Lang, Result, current_lang, msg};
 use datluma_dialect::Dialect;
 use datluma_dialect::meta::{self, MetaArgs, MetaKey};
 use datluma_lint::{
@@ -168,6 +168,11 @@ impl Service {
         self.create_lint_ruleset(set)
     }
 
+    /// 导入 Excel（第一张表每行一条人工确认的条款），存为自定义规范，返回编号。
+    pub fn import_lint_xlsx(&self, file_name: &str, bytes: &[u8]) -> Result<String> {
+        self.create_lint_ruleset(super::xlsx_import::ruleset_from_xlsx(file_name, bytes)?)
+    }
+
     /// 导出规范为 YAML。
     pub fn export_lint_ruleset(&self, id: &str) -> Result<String> {
         let set = self.lint_ruleset(id)?;
@@ -297,38 +302,9 @@ impl Service {
                     if task.cancelled() {
                         return Err(Error::Cancelled);
                     }
-                    let model_path = match &item.source {
-                        LintSource::Model { model, .. } => Some(service.models.summary_of(model)?.path),
-                        _ => None,
-                    };
-                    let family = datluma_lint::family_key(item.input.family).to_string();
-                    let table_count = item.input.schema.tables.len();
-                    let results = check(&item.input, &set, lang, || task.update(|s| s.progress.read += 1));
-                    let clauses: Vec<ClauseMeta> = results
-                        .iter()
-                        .filter_map(|r| set.clauses.iter().find(|c| c.id == r.clause))
-                        .map(|c| ClauseMeta {
-                            id: c.id.clone(),
-                            section: c.section,
-                            text: c.text.clone(),
-                            severity: c.severity,
-                        })
-                        .collect();
-                    let record = LintRun {
-                        id: uuid::Uuid::new_v4().simple().to_string(),
-                        created_at: chrono::Utc::now().timestamp_millis(),
-                        target: item.target,
-                        ruleset_id: set.id.clone(),
-                        ruleset_name: set.name.clone(),
-                        family,
-                        source: Some(item.source),
-                        model_path,
-                        table_count: Some(table_count),
-                        batch: batch.clone(),
-                        script: item.script,
-                        clauses,
-                        results,
-                    };
+                    let record = service.lint_record(&set, item, lang, batch.clone(), || {
+                        task.update(|s| s.progress.read += 1)
+                    })?;
                     service.store.save_lint_run(&record)?;
                     first.get_or_insert(record.id);
                 }
@@ -342,6 +318,49 @@ impl Service {
             task.finish(result);
         });
         Ok(id)
+    }
+
+    /// 检查一份结构，生成检查记录（不保存）。每开始一条条款调用一次 `on_clause`。
+    pub(super) fn lint_record(
+        &self,
+        set: &Ruleset,
+        item: Loaded,
+        lang: Lang,
+        batch: Option<String>,
+        on_clause: impl FnMut(),
+    ) -> Result<LintRun> {
+        let model_path = match &item.source {
+            LintSource::Model { model, .. } => Some(self.models.summary_of(model)?.path),
+            _ => None,
+        };
+        let family = datluma_lint::family_key(item.input.family).to_string();
+        let table_count = item.input.schema.tables.len();
+        let results = check(&item.input, set, lang, on_clause);
+        let clauses: Vec<ClauseMeta> = results
+            .iter()
+            .filter_map(|r| set.clauses.iter().find(|c| c.id == r.clause))
+            .map(|c| ClauseMeta {
+                id: c.id.clone(),
+                section: c.section,
+                text: c.text.clone(),
+                severity: c.severity,
+            })
+            .collect();
+        Ok(LintRun {
+            id: uuid::Uuid::new_v4().simple().to_string(),
+            created_at: chrono::Utc::now().timestamp_millis(),
+            target: item.target,
+            ruleset_id: set.id.clone(),
+            ruleset_name: set.name.clone(),
+            family,
+            source: Some(item.source),
+            model_path,
+            table_count: Some(table_count),
+            batch,
+            script: item.script,
+            clauses,
+            results,
+        })
     }
 
     /// 取结构，连同对象的显示名。脚本来源按脚本里的模式分成几份。
@@ -382,8 +401,13 @@ impl Service {
                     Ok(Some(rows)) => meta::lint_tables(&rows).ok(),
                     _ => None,
                 };
-                let input =
-                    LintInput { schema: model, family: dialect.family(), objects_known: true, storage };
+                let input = LintInput {
+                    schema: model,
+                    family: dialect.family(),
+                    objects_known: true,
+                    storage,
+                    statements: None,
+                };
                 let place = catalog.as_ref().map_or_else(|| schema.clone(), |c| format!("{c}.{schema}"));
                 let target = format!("{} · {place}", profile.input.name);
                 Ok(vec![Loaded { input, target, source: source.clone(), script: None }])
@@ -394,7 +418,13 @@ impl Service {
                 let family = self.models.dialect(model)?.family();
                 let name = self.models.summary_of(model)?.info.name;
                 let model_schema = Schema { name: schema.clone(), tables, ..Default::default() };
-                let input = LintInput { schema: model_schema, family, objects_known: false, storage: None };
+                let input = LintInput {
+                    schema: model_schema,
+                    family,
+                    objects_known: false,
+                    storage: None,
+                    statements: None,
+                };
                 let target = format!("{name} · {schema}");
                 Ok(vec![Loaded { input, target, source: source.clone(), script: None }])
             }
@@ -404,6 +434,8 @@ impl Service {
                 if parsed.schemas.is_empty() {
                     parsed.schemas.insert(String::new(), Schema::default());
                 }
+                // 语句规则只在第一份里查，脚本按模式分成几份时不重复报
+                let mut statements = Some(datluma_lint::parse_statements(&dialect, text));
                 let mut out = Vec::new();
                 for (schema_name, schema) in std::mem::take(&mut parsed.schemas) {
                     let lines = parsed.lines.remove(&schema_name).unwrap_or_default();
@@ -412,8 +444,13 @@ impl Service {
                     } else {
                         format!("{name} · {schema_name}")
                     };
-                    let input =
-                        LintInput { schema, family: dialect.family(), objects_known: true, storage: None };
+                    let input = LintInput {
+                        schema,
+                        family: dialect.family(),
+                        objects_known: true,
+                        storage: None,
+                        statements: statements.take(),
+                    };
                     let script = Some(ScriptInfo { parse: parsed.parse.clone(), lines });
                     out.push(Loaded { input, target, source: source.clone(), script });
                 }

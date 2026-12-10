@@ -13,7 +13,7 @@
     "dialect": "Dialect",
     "pick_file": "Choose file…",
     "paste": "Or paste the DDL here",
-    "script_hint": "Only structure statements are parsed (tables, indexes, comments, constraints, sequences, views, routines, triggers); nothing is executed. Clauses that need storage details report unknown."
+    "script_hint": "Structure statements (tables, indexes, comments, constraints, sequences, views, routines, triggers) are checked against the structure clauses, queries and DML against the SQL statement clauses. Nothing is executed; clauses that need storage details report unknown."
   },
   "task": {
     "running": "Checking ({{read}}/{{total}})",
@@ -44,7 +44,7 @@
     "ai_menu": "AI: how to fix",
     "ai_link": "Ask AI",
     "batch_hint": "One of a multi-schema check; the report merges all {{count}} runs of the batch",
-    "script_parse": "Script: {{statements}} statements, {{recognized}} used, {{skipped}} skipped (DML, grants…), {{failed}} not recognized",
+    "script_parse": "Script: {{statements}} statements, {{recognized}} structure statements, {{skipped}} others (queries and DML go to the SQL statement clauses, grants and the like are skipped), {{failed}} structure statements not recognized",
     "script_failed": "Show unrecognized statements (first {{count}})",
     "line": "line {{line}}"
   },
@@ -82,7 +82,8 @@
     "constraint": "Constraint",
     "consistency": "Consistency",
     "distribution": "Distribution",
-    "design": "Design"
+    "design": "Design",
+    "sql": "SQL statements"
   },
   "downloaded": "Saved to your Downloads folder",
   "runs": {
@@ -114,6 +115,7 @@
     "new_name": "New ruleset",
     "import": "Import",
     "imported": "Imported",
+    "import_hint": "Import YAML, or Excel: Category, Clause, Severity and Note columns on the first sheet, one manually reviewed clause per row",
     "modified": "Modified",
     "empty": "Select a ruleset to view",
     "saved": "Saved",

@@ -11,6 +11,7 @@ export type EditorCommand =
   | 'ai-generate'
   | 'ai-explain'
   | 'ai-optimize'
+  | 'lint'
 
 const bus = new EventTarget()
 

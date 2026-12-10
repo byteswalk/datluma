@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { useApi } from '../../app/context'
 import type { LintClause, LintException, LintRuleInfo, LintRuleset, LintSeverity } from '../../shared/api'
 import { desktop } from '../../shared/shell'
+import { toBase64 } from '../results/blob'
 import { SECTION_ORDER, download } from './logic'
 
 const SEVERITIES: LintSeverity[] = ['error', 'warning', 'info']
@@ -39,7 +40,12 @@ export default function LibraryView() {
   const importFile = useRef<HTMLInputElement>(null)
   async function onImport(file: File) {
     try {
-      const id = await api.importLintRuleset(await file.text())
+      const xlsx = file.name.toLowerCase().endsWith('.xlsx')
+      const id = await api.importLintRuleset(
+        xlsx
+          ? { xlsx: toBase64(new Uint8Array(await file.arrayBuffer())), name: file.name }
+          : { yaml: await file.text() },
+      )
       void refresh()
       setSelected(id)
       message.success(t('lint.lib.imported'))
@@ -60,13 +66,13 @@ export default function LibraryView() {
           >
             {t('lint.lib.new')}
           </Button>
-          <Button size="small" onClick={() => importFile.current?.click()}>
+          <Button size="small" title={t('lint.lib.import_hint')} onClick={() => importFile.current?.click()}>
             {t('lint.lib.import')}
           </Button>
           <input
             ref={importFile}
             type="file"
-            accept=".yaml,.yml"
+            accept=".yaml,.yml,.xlsx"
             style={{ display: 'none' }}
             onChange={(e) => {
               const f = e.target.files?.[0]

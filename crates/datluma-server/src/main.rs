@@ -23,6 +23,7 @@ use datluma_core::msg;
 use datluma_service::{Service, default_data_dir};
 
 mod backup_cli;
+mod lint_cli;
 mod update;
 
 const DEFAULT_LISTEN: &str = "127.0.0.1:8742";
@@ -96,6 +97,17 @@ async fn main() {
         raw.next();
         let code = match backup_cli::parse(raw) {
             Ok(a) => backup_cli::run(a).await,
+            Err(msg) => {
+                eprintln!("{msg}");
+                2
+            }
+        };
+        std::process::exit(code);
+    }
+    if raw.peek().map(String::as_str) == Some("lint") {
+        raw.next();
+        let code = match lint_cli::parse(raw) {
+            Ok(a) => lint_cli::run(a).await,
             Err(msg) => {
                 eprintln!("{msg}");
                 2

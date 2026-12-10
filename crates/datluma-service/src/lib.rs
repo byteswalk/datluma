@@ -46,8 +46,8 @@ mod store;
 mod task;
 mod tunnel;
 
-pub use backup::{BackupContent, BackupKit, BackupRequest, BackupTools, RestoreRequest, ToolInfo};
 pub use archive::{ArchiveEstimate, ArchiveProgress, ArchiveRecord, ArchiveRequest, ArchiveStage};
+pub use backup::{BackupContent, BackupKit, BackupRequest, BackupTools, RestoreRequest, ToolInfo};
 pub use backup_runs::{BackupCheck, BackupOrigin, BackupRun, CliBackup};
 pub use cell::CellRequest;
 pub use changes::ChangeSet;
@@ -82,8 +82,9 @@ pub use import::{
     infer_type, new_table, preview_file,
 };
 pub use lint::{
-    ClauseMeta, CommentFix, CommentFixRequest, CommentScript, LintRequest, LintRun, LintRunSummary,
-    LintSource, LintTableRequest, ReportFormat, ReviewInput, RulesetSummary, ScriptInfo, WaiveInput,
+    ClauseMeta, CliLint, CliLintOutcome, CliLintSource, CommentFix, CommentFixRequest, CommentScript,
+    LintRequest, LintRun, LintRunSummary, LintSource, LintTableRequest, ReportFormat, ReviewInput,
+    RulesetSummary, ScriptInfo, WaiveInput,
 };
 pub use mask::{MaskKind, MaskedColumn, Masker, mask_text, mask_value};
 pub use metadata::{METADATA_POOL_SIZE, MetadataCache, MetadataService, SearchHit};

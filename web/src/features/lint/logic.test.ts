@@ -171,3 +171,12 @@ describe('batchOf', () => {
     expect(batchOf({ id: 'c' } as LintRun, runs)).toEqual(['c'])
   })
 })
+
+describe('scriptDialect', () => {
+  it('prefers the variant, then the driver, then mysql', async () => {
+    const { scriptDialect } = await import('./dialog')
+    expect(scriptDialect('kingbase', 'postgres')).toBe('kingbase')
+    expect(scriptDialect('gaussdb_unknown', 'postgres')).toBe('postgres')
+    expect(scriptDialect(null, 'informix')).toBe('mysql')
+  })
+})

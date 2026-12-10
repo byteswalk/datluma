@@ -1202,6 +1202,7 @@ export type LintSection =
   | 'consistency'
   | 'distribution'
   | 'design'
+  | 'sql'
 
 export interface LintRuleRef {
   id: string
@@ -2265,8 +2266,9 @@ export function createApi(token: string, fetchFn: FetchFn = (i, o) => fetch(i, o
       request<null>('PUT', `/lint/rulesets/${encodeURIComponent(id)}`, set),
     deleteLintRuleset: (id: string) => request<null>('DELETE', `/lint/rulesets/${encodeURIComponent(id)}`),
     resetLintRuleset: (id: string) => request<LintRuleset>('POST', `/lint/rulesets/${encodeURIComponent(id)}/reset`),
-    importLintRuleset: async (yaml: string) =>
-      (await request<{ id: string }>('POST', '/lint/rulesets/import', { yaml })).id,
+    /** 导入规范：YAML 文本，或 Excel（base64）和文件名。 */
+    importLintRuleset: async (body: { yaml: string } | { xlsx: string; name: string }) =>
+      (await request<{ id: string }>('POST', '/lint/rulesets/import', body)).id,
     lintRulesetExportUrl: (id: string) =>
       `/api/lint/rulesets/${encodeURIComponent(id)}/export?token=${encodeURIComponent(token)}`,
     lintRules: () => request<LintRuleInfo[]>('GET', '/lint/rules'),

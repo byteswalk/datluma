@@ -1527,6 +1527,7 @@ dependencies = [
  "serde",
  "serde-saphyr 2.0.0",
  "serde_json",
+ "sqlparser",
 ]
 
 [[package]]
@@ -1549,6 +1550,7 @@ version = "0.1.0"
 dependencies = [
  "datluma-api",
  "datluma-core",
+ "datluma-dialect",
  "datluma-mcp",
  "datluma-service",
  "reqwest",

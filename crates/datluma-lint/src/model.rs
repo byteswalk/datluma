@@ -67,6 +67,8 @@ pub enum Section {
     Consistency,
     Distribution,
     Design,
+    /// SQL 语句写法，只有脚本来源有语句可查。
+    Sql,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
