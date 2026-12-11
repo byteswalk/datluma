@@ -66,7 +66,7 @@
     },
     "gbase8a": {
       "label": "GBase 8a",
-      "note": "GBase 8a MPP, default port 5258, over the MySQL protocol. No rollback, so autocommit only; the table designer and migration are not adapted"
+      "note": "GBase 8a MPP, default port 5258, over the MySQL protocol. No rollback, so autocommit only; no unique keys, foreign keys or other constraints"
     },
     "gbase": {
       "label": "GBase"
@@ -84,7 +84,7 @@
     },
     "kingbase": {
       "label": "KingbaseES",
-      "note": "Default port 54321; Oracle and PG compatibility modes are detected on connect"
+      "note": "Default port 54321; PG, Oracle, MySQL and SQL Server compatibility modes are detected on connect"
     },
     "opengauss": {
       "label": "openGauss",
