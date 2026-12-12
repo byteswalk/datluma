@@ -5,9 +5,9 @@
 | 平台 | 产物 | 自动更新 |
 |---|---|---|
 | Windows x64 | `DATLUMA_<版本>_x64-setup.exe`（NSIS），按当前用户安装到 `%LOCALAPPDATA%\DATLUMA`，不需要管理员权限 | 支持 |
-| macOS | 通用 dmg（Intel + Apple Silicon） | 支持 |
+| macOS | Apple 芯片 `aarch64.dmg`、Intel `x64.dmg` 分开打包（内置的 Java 运行环境分架构，不做通用包） | 支持 |
 | Linux x64 | deb、rpm、AppImage | 只有 AppImage 支持；deb、rpm 只提示新版本 |
-| Linux ARM64（信创） | deb | 只提示新版本 |
+| Linux ARM64（信创） | deb、rpm、AppImage | 只有 AppImage 支持；deb、rpm 只提示新版本 |
 | 浏览器模式 | `datluma-server-<版本>-<目标平台>.zip/.tar.gz`（可执行文件 + `web/` 前端页面） | 只在日志中提示新版本 |
 
 - 没有代码签名证书（设计文档第 10 节）：
