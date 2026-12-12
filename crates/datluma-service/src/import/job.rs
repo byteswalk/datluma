@@ -428,6 +428,10 @@ impl Service {
     ) -> Result<()> {
         let (mut conn, _) = self.registry.connect(&plan.profile, password).await?;
         task.set_cancel(Some(conn.cancel_handle()))?;
+        // MySQL 系补上严格模式，超长的值报错而不是被截断
+        for sql in plan.dialect.design_prelude() {
+            exec(&mut conn, sql, &[]).await?;
+        }
         let mut created = false;
         let outcome = async {
             if let Some(sql) = &plan.create_sql {

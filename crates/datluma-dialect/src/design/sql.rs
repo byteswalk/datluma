@@ -26,10 +26,18 @@ impl Dialect {
         matches!(self.family(), Family::Postgres | Family::SqlServer | Family::Sqlite | Family::Db2)
     }
 
-    /// 改结构、迁移写入前（开始事务之前）要执行的语句：SQLite 关闭外键（事务中改不了），否则重建表删除旧表时
-    /// 会触发子表的 ON DELETE，迁移时子表可能先于父表写入。都用新连接执行，不影响其他连接。
+    /// 改结构、迁移、导入写入前（开始事务之前）要执行的语句，都用新连接执行，不影响其他连接：
+    /// - SQLite 关闭外键（事务中改不了），否则重建表删除旧表时会触发子表的 ON DELETE，迁移时子表可能先于父表写入；
+    /// - MySQL 系的会话不是严格模式时（云上的 PolarDB 等默认 sql_mode 为空）加上 STRICT_TRANS_TABLES，
+    ///   否则超长、越界的值只给警告并被截断，迁移和导入会悄悄丢数据。
     pub fn design_prelude(&self) -> &'static [&'static str] {
-        if self.family() == Family::Sqlite { &["PRAGMA foreign_keys = OFF"] } else { &[] }
+        const MYSQL_STRICT: &str = "SET SESSION sql_mode = IF(@@SESSION.sql_mode LIKE '%STRICT%', @@SESSION.sql_mode, \
+             CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'STRICT_TRANS_TABLES'))";
+        match self.variant() {
+            _ if self.family() == Family::Sqlite => &["PRAGMA foreign_keys = OFF"],
+            Variant::MySql | Variant::PolarDb | Variant::MariaDb | Variant::TiDb | Variant::OceanBase => &[MYSQL_STRICT],
+            _ => &[],
+        }
     }
 
     /// 执行前要提示的副作用。
@@ -354,6 +362,18 @@ mod tests {
     use super::fixtures::*;
     use super::*;
     use crate::Variant;
+
+    #[test]
+    fn write_prelude_makes_mysql_strict() {
+        for v in [Variant::MySql, Variant::PolarDb, Variant::MariaDb, Variant::TiDb, Variant::OceanBase] {
+            let p = Dialect::new(v).design_prelude();
+            assert!(p.len() == 1 && p[0].contains("STRICT_TRANS_TABLES"), "{v:?}");
+        }
+        for v in [Variant::GoldenDb, Variant::Gbase8a, Variant::Postgres, Variant::Oracle] {
+            assert!(Dialect::new(v).design_prelude().is_empty(), "{v:?}");
+        }
+        assert_eq!(Dialect::new(Variant::Sqlite).design_prelude(), ["PRAGMA foreign_keys = OFF"]);
+    }
 
     #[test]
     fn unsupported_changes_by_family() {
