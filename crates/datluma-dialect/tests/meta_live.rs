@@ -361,6 +361,12 @@ async fn mysql_metadata() {
     // 8.0.16 以前（如报告 8.0.13 的 PolarDB）只解析不保存检查约束
     let checks = live.d.version().is_none_or(|v| v >= 80016);
     let all = check_mysql_family(&mut live, Fx { checks, ..Fx::lower("datluma_meta") }).await;
+    // PolarDB 自带的回收站、物化视图、列存库是系统库
+    if live.d.variant() == Variant::PolarDb {
+        let schemas = meta::schemas(&live.rows(MetaKey::Schemas, &MetaArgs::default()).await).unwrap();
+        let internal: Vec<_> = schemas.iter().filter(|x| x.name.starts_with("__")).collect();
+        assert!(!internal.is_empty() && internal.iter().all(|x| x.is_system), "{schemas:?}");
+    }
     let func = table(&all, "emp").indexes.iter().find(|i| i.name == "idx_emp_upper_name").unwrap();
     assert!(has(&func.columns[0].name, "upper"), "{func:?}");
     assert_eq!(logical(table(&all, "ds_t"), "c_json"), LogicalType::Json);
