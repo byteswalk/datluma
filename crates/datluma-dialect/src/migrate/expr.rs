@@ -355,7 +355,7 @@ pub(super) fn convert_default(
         tgt.variant() == variant && tgt.version().is_some_and(|v| v < version)
     };
     // MySQL 8.0.13 起才能用表达式作默认值（括号写法）
-    let mysql_expr = !older(crate::Variant::MySql, 80013);
+    let mysql_expr = !older(crate::Variant::MySql, 80013) && !older(crate::Variant::PolarDb, 80013);
     let oracle_like = matches!(fam, Family::Oracle | Family::Dameng);
     // SQL Server 的 BIT 也只能写 1、0
     let boolean = |v: bool| -> String {
@@ -504,7 +504,7 @@ pub(super) fn convert_default(
             Some("CURRENT_DATE" | "CURDATE") => today(),
             Some("UUID" | "GEN_RANDOM_UUID" | "SYS_GUID" | "NEWID" | "UUID_GENERATE_V4" | "RANDOM_UUID") => {
                 match tgt.variant() {
-                    crate::Variant::MySql if mysql_expr => Ok(Some("(UUID())".into())),
+                    crate::Variant::MySql | crate::Variant::PolarDb if mysql_expr => Ok(Some("(UUID())".into())),
                     // PG 13 起内置，之前要装 pgcrypto
                     crate::Variant::Postgres if !older(crate::Variant::Postgres, 130000) => {
                         Ok(Some("gen_random_uuid()".into()))
@@ -669,6 +669,9 @@ mod tests {
         let pg13 = d(Variant::Postgres).with_version(Some(130000));
         assert_eq!(conv(Variant::MySql, pg12, "uuid()", "uuid"), Err(()));
         assert_eq!(conv(Variant::MySql, pg13, "uuid()", "uuid"), Ok(Some("gen_random_uuid()".into())));
+        // PolarDB MySQL 版报告 8.0.13，和 MySQL 一样能用 (UUID())
+        let polar = d(Variant::PolarDb).with_version(Some(80013));
+        assert_eq!(conv(Variant::Postgres, polar, "gen_random_uuid()", "CHAR(36)"), Ok(Some("(UUID())".into())));
     }
 
     #[test]

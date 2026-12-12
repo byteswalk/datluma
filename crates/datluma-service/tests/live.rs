@@ -2508,8 +2508,8 @@ async fn design_flow(env: &str) {
     if live.driver == DriverId::Db2 {
         draft.columns[1].nullable = false;
     }
-    // MySQL 8.0.16 以前只解析不保存检查约束（设计器提示不生效），TiDB 8.0 以前读不回，都不测
-    if (!live.caps().checks && live.variant == Variant::MySql) || live.checks_unreadable() {
+    // MySQL 8.0.16 以前（含报告 8.0.13 的 PolarDB）只解析不保存检查约束（设计器提示不生效），TiDB 8.0 以前读不回，都不测
+    if (!live.caps().checks && matches!(live.variant, Variant::MySql | Variant::PolarDb)) || live.checks_unreadable() {
         draft.checks.clear();
     }
     let request =
@@ -2807,7 +2807,7 @@ async fn design_flow(env: &str) {
         s.design_table(&live.profile_id, live.catalog().as_deref(), &live.schema, &n("m3_t")).await.unwrap();
     let mut d = t.table.clone();
     d.columns.push(col("z", types[1]));
-    if (live.caps().checks || live.variant != Variant::MySql) && !live.checks_unreadable() {
+    if (live.caps().checks || !matches!(live.variant, Variant::MySql | Variant::PolarDb)) && !live.checks_unreadable() {
         d.checks
             .push(CheckConstraint { name: Some(n("ck_m3_bad")), expression: "no_such_column > 0".into() });
     } else {

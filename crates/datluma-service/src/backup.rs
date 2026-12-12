@@ -129,7 +129,10 @@ pub struct ToolVersionWarning {
 /// 工具主版本比服务器旧时返回两边的主版本。只比 PostgreSQL 和 MySQL 本身：
 /// 金仓、openGauss 的工具版本号和服务器报告的 PG 版本不是一套，MariaDB 的 mysqldump 版本号也另算。
 fn older_tool(kit: BackupKit, variant: Variant, tool_line: &str, server: Option<u32>) -> Option<(u32, u32)> {
-    let comparable = matches!((kit, variant), (BackupKit::Postgres, Variant::Postgres) | (BackupKit::Mysql, Variant::MySql));
+    let comparable = matches!(
+        (kit, variant),
+        (BackupKit::Postgres, Variant::Postgres) | (BackupKit::Mysql, Variant::MySql | Variant::PolarDb)
+    );
     if !comparable || tool_line.contains("MariaDB") {
         return None;
     }

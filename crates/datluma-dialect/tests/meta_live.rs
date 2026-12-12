@@ -343,7 +343,8 @@ async fn check_mysql_family(live: &mut Live, fx: Fx) -> Vec<Table> {
 #[tokio::test]
 async fn mysql_metadata() {
     let Some(mut live) = connect("DATLUMA_TEST_MYSQL_URL").await else { return };
-    assert_eq!(live.d.variant(), Variant::MySql, "不是 PolarDB");
+    // PolarDB MySQL 版也用这个变量测，内核按 MySQL 8.0.13
+    assert!(matches!(live.d.variant(), Variant::MySql | Variant::PolarDb), "{:?}", live.d.variant());
     let script = include_str!("fixtures/mysql.sql");
     // 5.7：没有函数索引、表达式默认值（8.0.13）和检查约束（8.0.16），DESC 按升序建
     if live.d.version().is_some_and(|v| v < 80000) {
@@ -357,7 +358,9 @@ async fn mysql_metadata() {
     }
     live.run_script(script).await;
     live.run_script(include_str!("fixtures/mysql_only.sql")).await;
-    let all = check_mysql_family(&mut live, Fx::lower("datluma_meta")).await;
+    // 8.0.16 以前（如报告 8.0.13 的 PolarDB）只解析不保存检查约束
+    let checks = live.d.version().is_none_or(|v| v >= 80016);
+    let all = check_mysql_family(&mut live, Fx { checks, ..Fx::lower("datluma_meta") }).await;
     let func = table(&all, "emp").indexes.iter().find(|i| i.name == "idx_emp_upper_name").unwrap();
     assert!(has(&func.columns[0].name, "upper"), "{func:?}");
     assert_eq!(logical(table(&all, "ds_t"), "c_json"), LogicalType::Json);
