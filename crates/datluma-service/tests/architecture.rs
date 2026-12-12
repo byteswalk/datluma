@@ -60,6 +60,7 @@ fn connections_are_opened_in_known_places() {
             "export/job.rs",
             "import/job.rs",
             "metadata.rs",
+            "migrate/objects.rs",
             "migrate/run.rs",
             "namespace.rs",
             "privilege.rs",

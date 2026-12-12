@@ -547,7 +547,18 @@ async fn run_tool(task: &TaskHandle, inv: &Invocation) -> Result<()> {
     }
     let code = status.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into());
     let tool = inv.program.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    Err(Error::Sql { code: format!("{tool} exit {code}"), message: output_tail(&inv.log), position: None })
+    let mut message = output_tail(&inv.log);
+    if let Some(hint) = tool_hint(&message) {
+        message = format!("{message}\n{hint}");
+    }
+    Err(Error::Sql { code: format!("{tool} exit {code}"), message, position: None })
+}
+
+/// 工具报错里能认出的常见原因，附一句怎么办。
+fn tool_hint(output: &str) -> Option<String> {
+    // MySQL 9 起客户端去掉了 mysql_native_password，连 5.7、8.0 或 PolarDB 上用这种认证的账号会失败
+    (output.contains("mysql_native_password") && output.contains("cannot be loaded"))
+        .then(|| msg!("backup.hint.native_password").current())
 }
 
 /// 达梦的 dexp、dimp 认不认这个文件路径：实测（Windows 版 V8）完整路径超过 128 字节、或有以点开头的目录时报“无效的文件路径”。
@@ -1076,6 +1087,13 @@ impl Service {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn native_password_hint() {
+        let out = "mysqldump: Got error: 2059: Authentication plugin 'mysql_native_password' cannot be loaded";
+        assert!(super::tool_hint(out).is_some_and(|h| !h.is_empty()));
+        assert!(super::tool_hint("mysqldump: Got error: 1045: Access denied").is_none());
+    }
+
     use super::*;
 
     #[test]
