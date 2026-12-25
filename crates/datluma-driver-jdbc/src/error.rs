@@ -22,8 +22,10 @@ impl Flavor {
             Flavor::Gbase if code == -213 => Error::Cancelled,
             // -6515：操作被取消
             Flavor::Dameng if code == -6515 || sqlstate == "HY008" => Error::Cancelled,
-            // ORA-01013：用户请求取消当前操作
-            Flavor::Oracle if code == 1013 => Error::Cancelled,
+            // ORA-01013：用户请求取消当前操作；取消落在递归 SQL 上时外层是 ORA-00604，原因写在错误信息里
+            Flavor::Oracle if code == 1013 || (code == 604 && message.contains("ORA-01013")) => {
+                Error::Cancelled
+            }
             // 1317：语句被 KILL QUERY 打断；70100：驱动发起的取消
             Flavor::Mysql if code == 1317 || sqlstate == "70100" => Error::Cancelled,
             // SQL0952N：处理被中断（57014）
@@ -49,7 +51,9 @@ LinkInfo:",
                 Error::Sql { code: code.to_string(), message, position: None }
             }
             Flavor::Oracle => Error::Sql { code: format!("ORA-{code:05}"), message, position: None },
-            Flavor::Db2 => Error::Sql { code: code.to_string(), message: db2_message(code, &message), position: None },
+            Flavor::Db2 => {
+                Error::Sql { code: code.to_string(), message: db2_message(code, &message), position: None }
+            }
             _ => Error::Sql { code: code.to_string(), message, position: None },
         }
     }
@@ -123,6 +127,19 @@ mod h2_tests {
         assert_eq!(h2_message("a [b]"), "a [b]");
         assert!(matches!(Flavor::H2.error(57014, "57014", "c".into()), Error::Cancelled));
         assert!(matches!(Flavor::H2.login_error(28000, "x [28000-252]".into()), Error::Auth { .. }));
+    }
+}
+
+#[cfg(test)]
+mod oracle_tests {
+    use super::*;
+
+    #[test]
+    fn cancel_inside_recursive_sql_is_cancel() {
+        let error = |code, m: &str| Flavor::Oracle.error(code, "42000", m.into());
+        assert!(matches!(error(1013, "ORA-01013: x"), Error::Cancelled));
+        assert!(matches!(error(604, "ORA-00604: x\nORA-01013: y"), Error::Cancelled));
+        assert!(matches!(error(604, "ORA-00604: x\nORA-01000: y"), Error::Sql { .. }));
     }
 }
 

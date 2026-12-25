@@ -14,8 +14,7 @@ pub(crate) fn map_err(e: oracle::Error) -> Error {
         return Error::internal(message);
     }
     match db.code() {
-        // ORA-01013：用户请求取消当前操作
-        1013 => Error::Cancelled,
+        code if is_cancel(code, &message) => Error::Cancelled,
         1017 | 28000 | 28001 => Error::Auth { message: Msg::raw(message) },
         12154 | 12170 | 12505 | 12514 | 12541 | 12543 => Error::connect(message),
         code => Error::Sql {
@@ -27,6 +26,11 @@ pub(crate) fn map_err(e: oracle::Error) -> Error {
     }
 }
 
+/// ORA-01013：用户请求取消当前操作。取消落在解析阶段的递归 SQL 上时，外层是 ORA-00604，原因写在错误信息里。
+fn is_cancel(code: i32, message: &str) -> bool {
+    code == 1013 || (code == 604 && message.contains("ORA-01013"))
+}
+
 /// Linux 上 `libclntsh.so` 的依赖（如 `libnnz.so`）按系统库搜索路径找，只在连接设置里指定目录不够，
 /// 要在启动 DATLUMA 前把目录加入 `LD_LIBRARY_PATH` 或用 ldconfig 注册。2026-11-06 在麒麟 ARM64 上实测。
 fn client_hint(message: String) -> Msg {
@@ -34,5 +38,22 @@ fn client_hint(message: String) -> Msg {
         msg!("oracle.linux_library_path", error = message)
     } else {
         Msg::raw(message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancel_inside_recursive_sql_is_cancel() {
+        let wrapped = "ORA-00604: Error occurred at recursive SQL level 1. Check subsequent errors.\nORA-01013: User requested cancel of current operation.";
+        assert!(is_cancel(1013, "ORA-01013: user requested cancel of current operation"));
+        assert!(is_cancel(604, wrapped));
+        assert!(!is_cancel(
+            604,
+            "ORA-00604: error occurred at recursive SQL level 1\nORA-01000: maximum open cursors exceeded"
+        ));
+        assert!(!is_cancel(942, "ORA-00942: table or view does not exist"));
     }
 }
