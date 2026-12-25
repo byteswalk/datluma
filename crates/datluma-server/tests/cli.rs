@@ -110,5 +110,6 @@ fn reports_newer_version_from_update_url() {
         .unwrap();
     child.kill().unwrap();
     let _ = child.wait();
-    assert!(line.contains("发现新版本 99.0.0（当前 0.1.0）"), "{line}");
+    let want = concat!("发现新版本 99.0.0（当前 ", env!("CARGO_PKG_VERSION"), "）");
+    assert!(line.contains(want), "{line}");
 }
