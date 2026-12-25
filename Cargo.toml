@@ -97,6 +97,11 @@ webpki-roots = "1.0.12"
 windows = "0.101.0"
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2"] }
 
+# 安装包体积：跨 crate 链接优化。发布构建慢几分钟，主程序小三分之一左右
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
 # 打了补丁的第三方库（见 vendor/PATCHES.md）：openGauss 的 SHA256 认证；SQL Server 的影响行数和 INFO 消息
 [patch.crates-io]
 postgres-protocol = { path = "vendor/postgres-protocol" }

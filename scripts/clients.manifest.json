@@ -5,13 +5,19 @@
     "java.logging",
     "java.management",
     "java.naming",
+    "java.rmi",
     "java.security.jgss",
     "java.security.sasl",
     "java.sql",
     "java.sql.rowset",
     "java.xml",
     "jdk.charsets",
-    "jdk.compiler"
+    "jdk.compiler",
+    "jdk.crypto.ec",
+    "jdk.management",
+    "jdk.net",
+    "jdk.security.jgss",
+    "jdk.unsupported"
   ],
   "jdbc": [
     {

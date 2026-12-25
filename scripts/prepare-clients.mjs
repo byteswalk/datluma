@@ -24,8 +24,11 @@ execFileSync(
     '--strip-debug',
     '--no-header-files',
     '--no-man-pages',
+    // 不预压：安装包统一用 LZMA 压，先压过一遍反而大一倍
     '--compress',
-    'zip-6',
+    'zip-0',
+    // ct.sym 只给 javac --release 用，.lib 是开发用的导入库
+    '--exclude-files=**ct.sym,**jvm.lib,**jawt.lib',
     '--output',
     join(stage, 'jre'),
   ],
