@@ -35,7 +35,9 @@ impl Dialect {
              CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'STRICT_TRANS_TABLES'))";
         match self.variant() {
             _ if self.family() == Family::Sqlite => &["PRAGMA foreign_keys = OFF"],
-            Variant::MySql | Variant::PolarDb | Variant::MariaDb | Variant::TiDb | Variant::OceanBase => &[MYSQL_STRICT],
+            Variant::MySql | Variant::PolarDb | Variant::MariaDb | Variant::TiDb | Variant::OceanBase => {
+                &[MYSQL_STRICT]
+            }
             _ => &[],
         }
     }

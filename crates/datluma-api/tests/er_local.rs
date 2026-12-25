@@ -27,7 +27,8 @@ async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (St
     let body = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into()))
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into()))
     };
     (status, body)
 }
@@ -56,7 +57,8 @@ async fn local_diagram_keys_and_model() {
         "name": "er", "driver": "sqlite", "host": "", "port": 0, "user": "",
         "database": file.to_string_lossy(), "options": {},
     });
-    let (st, p) = call(&app, "POST", "/api/profiles", Some(json!({"profile": profile, "password": ""}))).await;
+    let (st, p) =
+        call(&app, "POST", "/api/profiles", Some(json!({"profile": profile, "password": ""}))).await;
     assert_eq!(st, StatusCode::CREATED, "{p}");
     let id = p["id"].as_str().unwrap().to_string();
     let base = format!("/api/profiles/{id}/schemas/main/er-local");
@@ -64,7 +66,8 @@ async fn local_diagram_keys_and_model() {
     let (st, v) = call(&app, "GET", &base, None).await;
     assert_eq!((st, v), (StatusCode::OK, json!({"diagram": null, "keys": {}})));
 
-    let diagram = json!({"name": "x", "tables": ["emp"], "display": "keys", "positions": {"emp": {"x": 10, "y": 20}}});
+    let diagram =
+        json!({"name": "x", "tables": ["emp"], "display": "keys", "positions": {"emp": {"x": 10, "y": 20}}});
     let (st, v) = call(&app, "PUT", &base, Some(json!({ "diagram": diagram }))).await;
     assert_eq!(st, StatusCode::NO_CONTENT, "{v}");
     let (_, v) = call(&app, "GET", &base, None).await;

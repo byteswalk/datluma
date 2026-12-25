@@ -6,7 +6,9 @@ use std::time::Instant;
 
 use datluma_core::{Error, Result, Value, msg};
 use datluma_dialect::migrate::StatementKind;
-use datluma_dialect::migrate::data::{TableRead, identity_reset_sql, sequence_next_sql, sequence_restart_sql};
+use datluma_dialect::migrate::data::{
+    TableRead, identity_reset_sql, sequence_next_sql, sequence_restart_sql,
+};
 use datluma_dialect::{Compat, Dialect, Family};
 use datluma_driver::{Connection, ExecEvent};
 use serde::Serialize;
@@ -179,9 +181,8 @@ pub(crate) fn speed(
                 return (None, None);
             }
             let rate = done * 1000 / ms;
-            let remaining = estimate
-                .filter(|_| rate > 0)
-                .map(|e| e.saturating_sub(rows) * 1000 / rate.max(1));
+            let remaining =
+                estimate.filter(|_| rate > 0).map(|e| e.saturating_sub(rows) * 1000 / rate.max(1));
             (Some(rate.max(1)), remaining)
         }
         (TableState::Done, _) if elapsed_ms >= 1000 && rows > 0 => (Some(rows * 1000 / elapsed_ms), None),

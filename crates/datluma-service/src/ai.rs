@@ -171,7 +171,6 @@ pub struct AiAccess<'a> {
     pub allow_samples: bool,
 }
 
-
 /// 一条只读语句（SELECT、WITH、SHOW、EXPLAIN 等，不含 SELECT INTO、带写操作的 WITH）；返回语句文本。
 /// 智能体的只读查询和测试数据的“查询取值”共用。
 pub(crate) fn read_only_statement(dialect: &Dialect, sql: &str) -> Result<String> {
@@ -181,9 +180,13 @@ pub(crate) fn read_only_statement(dialect: &Dialect, sql: &str) -> Result<String
     };
     let info = crate::policy::classify(dialect, &one.text);
     let write = if info.keyword == "WITH" { cte_write(&one.text) } else { None };
-    if info.kind != crate::policy::StatementKind::Dql || info.keyword == "SELECT" && has_into(&one.text) || write.is_some()
+    if info.kind != crate::policy::StatementKind::Dql
+        || info.keyword == "SELECT" && has_into(&one.text)
+        || write.is_some()
     {
-        return Err(Error::Denied { reason: msg!("mcp.read_only", keyword = write.unwrap_or(&info.keyword)) });
+        return Err(Error::Denied {
+            reason: msg!("mcp.read_only", keyword = write.unwrap_or(&info.keyword)),
+        });
     }
     Ok(one.text.clone())
 }
@@ -550,16 +553,17 @@ Reply with JSON only: {{\"columns\":[{{\"column\":\"<column>\",\"gen\":{{\"kind\
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(|s| format!("
+            .map(|s| {
+                format!(
+                    "
 
 User's requirements:
-{}", excerpt(s, 2000)))
+{}",
+                    excerpt(s, 2000)
+                )
+            })
             .unwrap_or_default();
-        let user = format!(
-            "{}{}{ask}",
-            self.notes_prefix(&profile.id),
-            crate::fakedata::ai_context(&table)
-        );
+        let user = format!("{}{}{ask}", self.notes_prefix(&profile.id), crate::fakedata::ai_context(&table));
         let prompt = Prompt { system, user };
         let text = datluma_ai::complete(access.config, access.key, &prompt, access.allow_cli).await?;
         let fake = crate::fakedata::parse_ai(&text, &table)?;

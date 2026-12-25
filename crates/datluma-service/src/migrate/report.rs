@@ -85,7 +85,12 @@ fn object_rows(r: &MigrationRecord, lang: Lang) -> Vec<Vec<String>> {
         .iter()
         .map(|o| {
             let detail = if o.state == ObjectState::Ignored { o.reason.clone() } else { o.error.clone() };
-            vec![o.kind.clone(), o.name.clone(), object_state(Some(o.state), lang), detail.unwrap_or_default()]
+            vec![
+                o.kind.clone(),
+                o.name.clone(),
+                object_state(Some(o.state), lang),
+                detail.unwrap_or_default(),
+            ]
         })
         .collect()
 }
@@ -189,7 +194,11 @@ pub(crate) fn report_blocks(r: &MigrationRecord, lang: Lang) -> Vec<Block> {
         out.push(Block::Table {
             headers: headers(&t(msg!("migrate.report.skipped_header"))),
             widths: vec![1, 1, 3],
-            rows: r.skipped_rows.iter().map(|s| vec![s.table.clone(), s.key.clone(), s.error.clone()]).collect(),
+            rows: r
+                .skipped_rows
+                .iter()
+                .map(|s| vec![s.table.clone(), s.key.clone(), s.error.clone()])
+                .collect(),
         });
     }
     if !r.notes.is_empty() {
@@ -325,7 +334,11 @@ impl Service {
         if let Some(c) = &r.compare {
             let _ = writeln!(md, "## {}\n", t(msg!("migrate.report.compare")));
             let _ = writeln!(md, "{}\n", t(msg!("migrate.report.compare_at", at = time_text(c.at))));
-            let _ = writeln!(md, "| {} |\n|---|---|---|---|---|---|---|", t(msg!("migrate.report.compare_header")));
+            let _ = writeln!(
+                md,
+                "| {} |\n|---|---|---|---|---|---|---|",
+                t(msg!("migrate.report.compare_header"))
+            );
             for row in compare_rows(c, lang) {
                 let row: Vec<String> = row.iter().map(|x| cell(x)).collect();
                 let _ = writeln!(md, "| {} |", row.join(" | "));
@@ -381,7 +394,12 @@ impl Service {
 
 impl Service {
     /// 数据比对结束时写回迁移记录（比对从迁移结果打开时带迁移编号）。
-    pub(crate) fn record_migration_compare(&self, id: &str, task: &str, result: &DataCompareResult) -> Result<()> {
+    pub(crate) fn record_migration_compare(
+        &self,
+        id: &str,
+        task: &str,
+        result: &DataCompareResult,
+    ) -> Result<()> {
         let mut r = self.migrations.load(id)?;
         r.compare = Some(CompareSummary {
             task: task.to_string(),

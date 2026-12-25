@@ -19,8 +19,8 @@ pub use content::{
 };
 pub(crate) use docx::{Body, Cell, assemble};
 pub use docx::{builtin_reference, check_reference, write as write_docx};
-pub(crate) use job::{file_name, write_atomic};
 pub use job::{DiagramImage, DocFormat, DocSource, DocumentProblem, DocumentRequest};
+pub(crate) use job::{file_name, write_atomic};
 pub use labels::label;
 pub use spec::{Revision, SpecText};
 pub use template::{TextFormat, check, render};

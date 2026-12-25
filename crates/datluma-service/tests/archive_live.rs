@@ -80,7 +80,9 @@ async fn run(s: &Service, profile: &str, sqls: &[String]) -> Option<Value> {
         s.sessions.submit(id, ExecRequest::new(sql.as_str())).await.unwrap();
         while let Some(ev) = s.sessions.next(id, 500).await.unwrap() {
             match &ev {
-                SessionEvent::Failed { error, .. } => assert!(sql.starts_with("DROP"), "{sql} 执行失败：{error}"),
+                SessionEvent::Failed { error, .. } => {
+                    assert!(sql.starts_with("DROP"), "{sql} 执行失败：{error}")
+                }
                 SessionEvent::Rows { rows } => last = rows.first().and_then(|r| r.first()).cloned(),
                 _ => {}
             }
@@ -107,7 +109,13 @@ async fn flow(src_env: &str, tgt_env: &str) {
         return;
     };
     let tgt = if tgt_env == src_env {
-        Side { profile: src.profile.clone(), schema: src.schema.clone(), upper: src.upper, mssql: src.mssql, oracle: src.oracle }
+        Side {
+            profile: src.profile.clone(),
+            schema: src.schema.clone(),
+            upper: src.upper,
+            mssql: src.mssql,
+            oracle: src.oracle,
+        }
     } else {
         let Some(t) = side(&s, tgt_env) else {
             eprintln!("跳过：没设 {tgt_env}");
@@ -123,7 +131,9 @@ async fn flow(src_env: &str, tgt_env: &str) {
 
     let mut setup = vec![
         format!("DROP TABLE {table}"),
-        format!("CREATE TABLE {table} (id INT PRIMARY KEY, created DATE, name VARCHAR(40), amount DECIMAL(12,2))"),
+        format!(
+            "CREATE TABLE {table} (id INT PRIMARY KEY, created DATE, name VARCHAR(40), amount DECIMAL(12,2))"
+        ),
     ];
     for start in (0..rows).step_by(500) {
         let values: Vec<String> = (start..(start + 500).min(rows))
@@ -148,7 +158,12 @@ async fn flow(src_env: &str, tgt_env: &str) {
     run(&s, &src.profile, &setup).await;
     run(&s, &tgt.profile, &[format!("DROP TABLE {arch}")]).await;
 
-    let end = |x: &Side| MigrationEnd { profile: x.profile.clone(), catalog: None, schema: x.schema.clone(), db_type: None };
+    let end = |x: &Side| MigrationEnd {
+        profile: x.profile.clone(),
+        catalog: None,
+        schema: x.schema.clone(),
+        db_type: None,
+    };
     let req = ArchiveRequest {
         source: end(&src),
         table: table.clone(),
@@ -172,7 +187,8 @@ async fn flow(src_env: &str, tgt_env: &str) {
     let mut cancelled = false;
     let mut st = loop {
         let st = s.tasks.status(&task).unwrap();
-        if !cancelled && st.archive.as_ref().is_some_and(|a| a.stage == ArchiveStage::Verify && a.deleted > 0) {
+        if !cancelled && st.archive.as_ref().is_some_and(|a| a.stage == ArchiveStage::Verify && a.deleted > 0)
+        {
             s.tasks.cancel_or_remove(&task).await.unwrap();
             cancelled = true;
         }
@@ -209,7 +225,12 @@ async fn flow(src_env: &str, tgt_env: &str) {
     assert_eq!((int(archived), int(archived_sum)), (rows / 2, half_sum));
     let report = s.archive_report(&record).unwrap();
     assert!(report.contains(&(rows / 2).to_string()), "{report}");
-    eprintln!("{src_env} → {tgt_env}：归档 {} 行，用时 {} ms{}", rows / 2, r.elapsed_ms, if cancelled { "（取消后继续）" } else { "" });
+    eprintln!(
+        "{src_env} → {tgt_env}：归档 {} 行，用时 {} ms{}",
+        rows / 2,
+        r.elapsed_ms,
+        if cancelled { "（取消后继续）" } else { "" }
+    );
 
     run(&s, &src.profile, &[format!("DROP TABLE {table}")]).await;
     run(&s, &tgt.profile, &[format!("DROP TABLE {arch}")]).await;
@@ -267,7 +288,8 @@ async fn pg_foreign_key_stops_at_the_batch() {
     // 第三批（每批 300 行旧数据：id 1200–1798）里有一行被引用
     setup.push("INSERT INTO ar_fk_c VALUES (1, 1500)".into());
     run(&s, &pg.profile, &setup).await;
-    let end = MigrationEnd { profile: pg.profile.clone(), catalog: None, schema: pg.schema.clone(), db_type: None };
+    let end =
+        MigrationEnd { profile: pg.profile.clone(), catalog: None, schema: pg.schema.clone(), db_type: None };
     let req = ArchiveRequest {
         source: end.clone(),
         table: "ar_fk_p".into(),
@@ -291,8 +313,15 @@ async fn pg_foreign_key_stops_at_the_batch() {
     let r = s.archives().unwrap().into_iter().find(|x| x.id == record).unwrap();
     assert_eq!((r.stage, r.copied, r.deleted), (ArchiveStage::Verify, 1000, 600), "{r:?}");
     assert!(r.error.as_deref().is_some_and(|e| e.contains("1200")), "{:?}", r.error);
-    let old_left = run(&s, &pg.profile, &["SELECT COUNT(*) FROM ar_fk_p WHERE created < DATE '2024-01-01'".into()]).await;
+    let old_left =
+        run(&s, &pg.profile, &["SELECT COUNT(*) FROM ar_fk_p WHERE created < DATE '2024-01-01'".into()])
+            .await;
     let archived = run(&s, &pg.profile, &["SELECT COUNT(*) FROM ar_fk_p_arch".into()]).await;
     assert_eq!((int(old_left), int(archived)), (400, 1000));
-    run(&s, &pg.profile, &["DROP TABLE ar_fk_c".into(), "DROP TABLE ar_fk_p".into(), "DROP TABLE ar_fk_p_arch".into()]).await;
+    run(
+        &s,
+        &pg.profile,
+        &["DROP TABLE ar_fk_c".into(), "DROP TABLE ar_fk_p".into(), "DROP TABLE ar_fk_p_arch".into()],
+    )
+    .await;
 }

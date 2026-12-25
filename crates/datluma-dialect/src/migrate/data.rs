@@ -86,7 +86,11 @@ impl TableRead<'_> {
 
     /// 按一批主键删除（历史数据归档）：条件与 `rows_by_keys` 相同，参数也是 `keys_params`。
     pub fn delete_by_keys(&self, d: &Dialect, keys: &[Vec<Value>]) -> String {
-        format!("DELETE FROM {} WHERE {}", d.qualified(Some(self.schema), self.table), self.key_conds(d, keys))
+        format!(
+            "DELETE FROM {} WHERE {}",
+            d.qualified(Some(self.schema), self.table),
+            self.key_conds(d, keys)
+        )
     }
 
     fn key_conds(&self, d: &Dialect, keys: &[Vec<Value>]) -> String {
@@ -395,6 +399,9 @@ LIMIT 50 OFFSET 0"
             read.delete_by_keys(&d(Variant::Postgres), &keys),
             "DELETE FROM app.t WHERE (id = $1) OR (id = $2)"
         );
-        assert_eq!(read.delete_by_keys(&d(Variant::SqlServer), &keys[..1]), "DELETE FROM app.t WHERE (id = @P1)");
+        assert_eq!(
+            read.delete_by_keys(&d(Variant::SqlServer), &keys[..1]),
+            "DELETE FROM app.t WHERE (id = @P1)"
+        );
     }
 }

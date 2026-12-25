@@ -41,7 +41,10 @@ fn fixture(params: ConnectParams) -> Fixture {
                 "SELECT TIMESTAMP('2024-02-29 13:45:30.123456') FROM SYSIBM.SYSDUMMY1",
                 Value::DateTime(day.and_hms_micro_opt(13, 45, 30, 123456).unwrap()),
             ),
-            ("SELECT TIME('13:45:30') FROM SYSIBM.SYSDUMMY1", Value::Time(NaiveTime::from_hms_opt(13, 45, 30).unwrap())),
+            (
+                "SELECT TIME('13:45:30') FROM SYSIBM.SYSDUMMY1",
+                Value::Time(NaiveTime::from_hms_opt(13, 45, 30).unwrap()),
+            ),
             ("SELECT BX'010203' FROM SYSIBM.SYSDUMMY1", Value::Bytes(vec![1, 2, 3])),
         ],
     }

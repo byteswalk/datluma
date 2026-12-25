@@ -12,8 +12,8 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use super::content::{DocContent, DocKey, DocKind, DocOthers, DocTable};
-use super::spec::{SECTIONS, Section, SpecText};
 use super::labels::label;
+use super::spec::{SECTIONS, Section, SpecText};
 
 const BUILTIN_PARTS: [(&str, &str); 7] = [
     ("[Content_Types].xml", include_str!("docx/content_types.xml")),
@@ -554,8 +554,9 @@ fn write_others(b: &mut Body, o: &DocOthers) {
     b.heading(1, &b.t("doc.others"), None);
     if !o.sequences.is_empty() {
         b.heading(2, &b.t("doc.others.sequences"), None);
-        let headers = ["doc.col.schema", "doc.col.name", "doc.col.start", "doc.col.increment", "doc.col.cycle"]
-            .map(|k| b.t(k));
+        let headers =
+            ["doc.col.schema", "doc.col.name", "doc.col.start", "doc.col.increment", "doc.col.cycle"]
+                .map(|k| b.t(k));
         let rows = o
             .sequences
             .iter()
@@ -603,8 +604,8 @@ fn write_others(b: &mut Body, o: &DocOthers) {
 /// 设计说明书：修订记录、目录，再按 GB/T 8567 的章节写；“数据库详细设计”一章是设计文档的内容。
 fn write_spec(b: &mut Body, c: &DocContent, spec: &SpecText) {
     b.para(Some("caption"), &b.t("doc.spec.revisions"));
-    let headers =
-        ["doc.spec.rev.version", "doc.spec.rev.date", "doc.spec.rev.author", "doc.spec.rev.note"].map(|k| b.t(k));
+    let headers = ["doc.spec.rev.version", "doc.spec.rev.date", "doc.spec.rev.author", "doc.spec.rev.note"]
+        .map(|k| b.t(k));
     let mut rows: Vec<Vec<Cell>> = spec
         .revisions
         .iter()
@@ -621,8 +622,7 @@ fn write_spec(b: &mut Body, c: &DocContent, spec: &SpecText) {
             Section::Text(level, id) => {
                 b.heading(level, &b.t(&format!("doc.spec.{id}")), None);
                 let body = spec.sections.get(id).map(|t| t.replace("\r\n", "\n")).unwrap_or_default();
-                let paras: Vec<&str> =
-                    body.split("\n\n").map(str::trim).filter(|p| !p.is_empty()).collect();
+                let paras: Vec<&str> = body.split("\n\n").map(str::trim).filter(|p| !p.is_empty()).collect();
                 if paras.is_empty() {
                     b.para(None, &b.t("doc.spec.todo"));
                 }
@@ -992,7 +992,11 @@ mod tests {
         let c = build(o, sample(), vec![d]);
         let parts = unzip(&write(&c, None, Lang::ZhCn).unwrap());
         let doc = &parts["word/document.xml"];
-        let heading1 = |text: &str| doc.contains(&format!("<w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t xml:space=\"preserve\">{text}</w:t>"));
+        let heading1 = |text: &str| {
+            doc.contains(&format!(
+                "<w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t xml:space=\"preserve\">{text}</w:t>"
+            ))
+        };
         // 各章为一级标题，没分到的表在"其他"；不再有总的"表清单""表明细"
         assert!(heading1("订单") && heading1("客户") && heading1("其他") && heading1("其他对象"), "{doc}");
         assert!(!heading1("表明细"));
@@ -1006,20 +1010,40 @@ mod tests {
         let mut o = opts(DocKind::Spec);
         let mut spec = SpecText::default();
         spec.sections.insert("identification".into(), "本系统为商城。\n\n第二段".into());
-        spec.revisions.push(Revision { version: "1.0".into(), date: "2026-12-05".into(), author: "张三".into(), note: "初稿".into() });
+        spec.revisions.push(Revision {
+            version: "1.0".into(),
+            date: "2026-12-05".into(),
+            author: "张三".into(),
+            note: "初稿".into(),
+        });
         o.spec = Some(spec);
         let c = build(o, sample(), vec![diagram()]);
         let doc = &unzip(&write(&c, None, Lang::ZhCn).unwrap())["word/document.xml"];
         let h = |level: u8, text: &str| {
-            doc.contains(&format!("<w:pStyle w:val=\"Heading{level}\"/></w:pPr><w:r><w:t xml:space=\"preserve\">{text}</w:t>"))
+            doc.contains(&format!(
+                "<w:pStyle w:val=\"Heading{level}\"/></w:pPr><w:r><w:t xml:space=\"preserve\">{text}</w:t>"
+            ))
         };
         assert!(h(1, "范围") && h(2, "标识") && h(1, "数据库详细设计") && h(1, "注解"), "{doc}");
         // 设计文档的内容降一级放在“数据库详细设计”下
-        assert!(h(2, "概述") && h(2, "表明细") && doc.contains(r#"Heading3"/></w:pPr><w:bookmarkStart"#) && !h(1, "概述"));
+        assert!(
+            h(2, "概述")
+                && h(2, "表明细")
+                && doc.contains(r#"Heading3"/></w:pPr><w:bookmarkStart"#)
+                && !h(1, "概述")
+        );
         assert!(doc.contains("本系统为商城。") && doc.contains("第二段") && doc.contains("（待填写）"));
         assert!(doc.contains("修订记录") && doc.contains("初稿"));
-        let order = ["范围", "引用文件", "数据库级设计决策", "数据库详细设计", "用于数据库访问", "需求的可追踪性", "注解"]
-            .map(|t| doc.find(t).unwrap_or(usize::MAX));
+        let order = [
+            "范围",
+            "引用文件",
+            "数据库级设计决策",
+            "数据库详细设计",
+            "用于数据库访问",
+            "需求的可追踪性",
+            "注解",
+        ]
+        .map(|t| doc.find(t).unwrap_or(usize::MAX));
         assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
     }
 

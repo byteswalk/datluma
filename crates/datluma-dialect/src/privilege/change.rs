@@ -299,8 +299,14 @@ impl Dialect {
             host: family == Family::MySql,
             drop_cascade: matches!(family, Family::Postgres | Family::Oracle | Family::Dameng),
             global_grant: !matches!(family, Family::Postgres | Family::Informix | Family::Db2),
-            database_grant: matches!(family, Family::Postgres | Family::SqlServer | Family::Informix | Family::Db2),
-            schema_grant: matches!(family, Family::MySql | Family::Postgres | Family::SqlServer | Family::Db2),
+            database_grant: matches!(
+                family,
+                Family::Postgres | Family::SqlServer | Family::Informix | Family::Db2
+            ),
+            schema_grant: matches!(
+                family,
+                Family::MySql | Family::Postgres | Family::SqlServer | Family::Db2
+            ),
             // OceanBase 的 Oracle 租户没有数据文件和配额，只建用户
             user_storage: matches!(family, Family::Oracle | Family::Dameng)
                 && self.variant() != Variant::OceanBaseOracle,
@@ -644,7 +650,10 @@ impl Dialect {
         let role = p.kind == PrincipalKind::Role;
         // Db2 的用户在库外：“删除”就是收回连接权限
         if self.family() == Family::Db2 && !role {
-            return Ok(vec![PrivStatement::plain(format!("REVOKE CONNECT ON DATABASE FROM {}", self.grantee_name(p)))]);
+            return Ok(vec![PrivStatement::plain(format!(
+                "REVOKE CONNECT ON DATABASE FROM {}",
+                self.grantee_name(p)
+            ))]);
         }
         if self.family() == Family::Informix && !role {
             let revoke = format!("REVOKE CONNECT FROM {}", self.grantee_name(p));
@@ -813,7 +822,9 @@ impl Dialect {
                 }
             }
             (Family::Db2, GrantScope::Database) => format!("{privilege} ON DATABASE"),
-            (Family::Db2, GrantScope::Schema) => format!("{privilege} ON SCHEMA {}", self.ident(&need(&t.schema)?)),
+            (Family::Db2, GrantScope::Schema) => {
+                format!("{privilege} ON SCHEMA {}", self.ident(&need(&t.schema)?))
+            }
             (Family::Db2, GrantScope::Object | GrantScope::Column) => {
                 let on = self.qualified(Some(&need(&t.schema)?), &need(&t.object)?);
                 match (scope, kind) {
@@ -1253,7 +1264,8 @@ mod tests {
         };
         assert_eq!(masked(v, &new_user("")), ["GRANT CONNECT ON DATABASE TO USER APP"]);
         assert!(Dialect::new(v).privilege_statements(&new_user("x")).is_err());
-        let table = || GrantTarget { schema: Some("HR".into()), object: Some("EMP".into()), ..Default::default() };
+        let table =
+            || GrantTarget { schema: Some("HR".into()), object: Some("EMP".into()), ..Default::default() };
         let grant = |scope, target: GrantTarget, privilege: &str, with_grant| PrivChange::Grant {
             grantee: user("app", None),
             scope,
@@ -1275,7 +1287,10 @@ mod tests {
             ["GRANT CREATETAB ON DATABASE TO USER APP"]
         );
         let d = Dialect::new(v);
-        assert!(d.privilege_statements(&grant(GrantScope::Database, GrantTarget::default(), "DBADM", true)).is_err());
+        assert!(
+            d.privilege_statements(&grant(GrantScope::Database, GrantTarget::default(), "DBADM", true))
+                .is_err()
+        );
         let schema = GrantTarget { schema: Some("HR".into()), ..Default::default() };
         assert_eq!(
             masked(v, &grant(GrantScope::Schema, schema, "CREATEIN", false)),

@@ -14,8 +14,9 @@ use std::time::Duration;
 use datluma_core::Value;
 use datluma_driver::{ConnectParams, DriverId};
 use datluma_service::{
-    BackupCheck, BackupContent, BackupOrigin, CliBackup, DefaultPolicy, DriverRegistry, Environment, ExecRequest,
-    FileSource, ProfileInput, RestoreRequest, SecretBackend, Secrets, Service, SessionEvent, Store, TaskState,
+    BackupCheck, BackupContent, BackupOrigin, CliBackup, DefaultPolicy, DriverRegistry, Environment,
+    ExecRequest, FileSource, ProfileInput, RestoreRequest, SecretBackend, Secrets, Service, SessionEvent,
+    Store, TaskState,
 };
 
 struct Live {
@@ -104,7 +105,8 @@ async fn flow(url_env: &str, tools_env: &str) {
         eprintln!("跳过 {url_env}：没设连接串或工具目录");
         return;
     };
-    let (a, b) = if l.driver == DriverId::Dameng { ("BK_LIVE_A", "BK_LIVE_B") } else { ("bk_live_a", "bk_live_b") };
+    let (a, b) =
+        if l.driver == DriverId::Dameng { ("BK_LIVE_A", "BK_LIVE_B") } else { ("bk_live_a", "bk_live_b") };
     run(
         &l,
         &[
@@ -156,9 +158,8 @@ async fn flow(url_env: &str, tools_env: &str) {
     let (bk, _) = l.s.backup_to_dir(cli(vec![a.to_string()], None)).await.unwrap();
     assert_eq!(bk.tables, [a]);
     run(&l, &[&format!("DELETE FROM {a}"), &format!("UPDATE {b} SET k = 8")]).await;
-    let id = l
-        .s
-        .start_restore(
+    let id =
+        l.s.start_restore(
             RestoreRequest {
                 profile_id: l.profile.clone(),
                 catalog: None,
@@ -173,7 +174,12 @@ async fn flow(url_env: &str, tools_env: &str) {
     assert_eq!(st.state, TaskState::Done, "{st:?}");
     assert_eq!(int(run_one(&l, &format!("SELECT COUNT(*) FROM {a}")).await), 2);
     assert_eq!(int(run_one(&l, &format!("SELECT k FROM {b}")).await), 8);
-    eprintln!("{url_env}：工具 {}，表级备份 {} 字节，恢复警告 {}", bk.tool.unwrap_or_default(), bk.size.unwrap_or(0), st.warnings);
+    eprintln!(
+        "{url_env}：工具 {}，表级备份 {} 字节，恢复警告 {}",
+        bk.tool.unwrap_or_default(),
+        bk.size.unwrap_or(0),
+        st.warnings
+    );
 
     run(&l, &[&format!("DROP TABLE {a}"), &format!("DROP TABLE {b}")]).await;
 }
@@ -209,11 +215,17 @@ async fn sqlite() {
         std::env::set_var("DATLUMA_TEST_BACKUP_TOOLS_SQLITE", dir.path());
     }
     let l = setup("DATLUMA_TEST_BACKUP_SQLITE_URL", "DATLUMA_TEST_BACKUP_TOOLS_SQLITE").await.unwrap();
-    run(&l, &["CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)", "INSERT INTO t VALUES (1, '中文'), (2, NULL)"]).await;
+    run(
+        &l,
+        &[
+            "CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)",
+            "INSERT INTO t VALUES (1, '中文'), (2, NULL)",
+        ],
+    )
+    .await;
     let out = dir.path().join("out");
-    let (r, _) = l
-        .s
-        .backup_to_dir(CliBackup {
+    let (r, _) =
+        l.s.backup_to_dir(CliBackup {
             profile: "备份实测 DATLUMA_TEST_BACKUP_SQLITE_URL".into(),
             schema: "main".into(),
             tables: vec![],
@@ -223,11 +235,14 @@ async fn sqlite() {
         })
         .await
         .unwrap();
-    assert!(r.path.as_ref().is_some_and(|p| p.ends_with(".db")) && r.tool.as_ref().is_some_and(|t| t.starts_with("SQLite")), "{r:?}");
+    assert!(
+        r.path.as_ref().is_some_and(|p| p.ends_with(".db"))
+            && r.tool.as_ref().is_some_and(|t| t.starts_with("SQLite")),
+        "{r:?}"
+    );
     run(&l, &["DELETE FROM t", "CREATE TABLE junk (x)"]).await;
-    let id = l
-        .s
-        .start_restore(
+    let id =
+        l.s.start_restore(
             RestoreRequest {
                 profile_id: l.profile.clone(),
                 catalog: None,

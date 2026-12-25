@@ -262,7 +262,10 @@ mod tests {
         assert_eq!((g8s.input.driver, g8s.input.product.as_deref()), (DriverId::Informix, Some("gbase8s")));
         // Db2 LUW 按专门的驱动导入，默认端口 50000；z/OS 不认
         let d2 = by("d2");
-        assert_eq!((d2.input.driver, d2.input.port, d2.input.database.as_deref()), (DriverId::Db2, 50000, Some("SAMPLE")));
+        assert_eq!(
+            (d2.input.driver, d2.input.port, d2.input.database.as_deref()),
+            (DriverId::Db2, 50000, Some("SAMPLE"))
+        );
         assert!(by("z").skip.is_some());
         assert_eq!(g8s.input.options["server_name"], "gbase01");
     }

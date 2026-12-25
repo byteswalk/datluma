@@ -9,11 +9,11 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use datluma_core::{ColumnType, LogicalType};
 use datluma_core::schema::{
     CheckConstraint, Column, ForeignKey, Index, IndexColumn, PrimaryKey, Routine, RoutineKind, Schema,
     Sequence, Synonym, Table, Trigger, UniqueConstraint, View,
 };
+use datluma_core::{ColumnType, LogicalType};
 use datluma_dialect::{Dialect, Family};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -421,10 +421,10 @@ impl Builder<'_> {
                         col.nullable = false;
                     }
                 },
-                ColumnOption::DialectSpecific(tokens) => {
-                    if tokens.iter().any(|t| matches!(t, Token::Word(w) if w.value.eq_ignore_ascii_case("AUTO_INCREMENT") || w.value.eq_ignore_ascii_case("AUTOINCREMENT"))) {
-                        col.auto_increment = true;
-                    }
+                ColumnOption::DialectSpecific(tokens)
+                    if tokens.iter().any(|t| matches!(t, Token::Word(w) if w.value.eq_ignore_ascii_case("AUTO_INCREMENT") || w.value.eq_ignore_ascii_case("AUTOINCREMENT"))) =>
+                {
+                    col.auto_increment = true;
                 }
                 _ => {}
             }
@@ -595,7 +595,9 @@ fn expr_name(b: &Builder<'_>, e: &sqlparser::ast::Expr) -> String {
 /// 只写了精度的定点数（`DECIMAL(p)`、`NUMBER(p)`）按 SQL 标准小数位是 0，与读库得到的一致。
 fn decimal_scale(l: LogicalType) -> LogicalType {
     match l {
-        LogicalType::Decimal { precision: Some(p), scale: None } => LogicalType::Decimal { precision: Some(p), scale: Some(0) },
+        LogicalType::Decimal { precision: Some(p), scale: None } => {
+            LogicalType::Decimal { precision: Some(p), scale: Some(0) }
+        }
         other => other,
     }
 }

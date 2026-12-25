@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 use datluma_core::schema::{Routine, Sequence, Synonym, Table, View};
 use datluma_core::{Error, Result, msg};
 use datluma_dialect::Dialect;
-use datluma_dialect::meta::{self, MetaArgs, MetaKey, MetaQuery, MetaRows, ObjectInfo, SchemaInfo, TableRows};
+use datluma_dialect::meta::{
+    self, MetaArgs, MetaKey, MetaQuery, MetaRows, ObjectInfo, SchemaInfo, TableRows,
+};
 use datluma_driver::{Connection, collect_all};
 use tokio::sync::Semaphore;
 
@@ -384,7 +386,8 @@ impl MetadataService {
                     ..Default::default()
                 };
                 let rows = self.run(profile, MetaKey::Ddl, &args, |_| Ok(Some(q))).await?.unwrap_or_default();
-                t.distribution = datluma_dialect::ddl_text(&rows).and_then(|d| dialect.distribution_from_ddl(&d));
+                t.distribution =
+                    datluma_dialect::ddl_text(&rows).and_then(|d| dialect.distribution_from_ddl(&d));
             }
         }
         Ok(out)

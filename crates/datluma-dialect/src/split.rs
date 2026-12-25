@@ -211,7 +211,10 @@ impl StreamSplitter {
                 open += 1;
             } else if w.eq_ignore_ascii_case(b"END") {
                 let next = words.get(k + 1).copied().unwrap_or_default();
-                if [&b"IF"[..], b"WHILE", b"LOOP", b"FOR", b"REPEAT"].iter().any(|x| next.eq_ignore_ascii_case(x)) {
+                if [&b"IF"[..], b"WHILE", b"LOOP", b"FOR", b"REPEAT"]
+                    .iter()
+                    .any(|x| next.eq_ignore_ascii_case(x))
+                {
                     k += 1;
                 } else {
                     end += 1;

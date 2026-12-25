@@ -729,7 +729,9 @@ impl Actor {
                 Err(Error::Cancelled) => Outcome::Cancelled,
                 Err(e) => Outcome::Failed { message: e.to_string() },
             };
-            policy.after_execute(ctx, &info, &st.sql, &outcome, Some(started.elapsed().as_millis() as u64)).await;
+            policy
+                .after_execute(ctx, &info, &st.sql, &outcome, Some(started.elapsed().as_millis() as u64))
+                .await;
             done.push(NewHistory {
                 source: None,
                 at,
@@ -1061,10 +1063,14 @@ impl Actor {
                         queue.push_back(SessionEvent::Message { text: hint });
                     }
                     if req.explain && missing_db2_explain_tables(&ctx.dialect, &error) {
-                        queue.push_back(SessionEvent::Message { text: msg!("session.db2_explain_tables").current() });
+                        queue.push_back(SessionEvent::Message {
+                            text: msg!("session.db2_explain_tables").current(),
+                        });
                     }
                     if db2_reorg_pending(&ctx.dialect, &error) {
-                        queue.push_back(SessionEvent::Message { text: msg!("session.db2_reorg_pending").current() });
+                        queue.push_back(SessionEvent::Message {
+                            text: msg!("session.db2_reorg_pending").current(),
+                        });
                     }
                     queue.push_back(SessionEvent::Failed { index, error, offset });
                     if stop {

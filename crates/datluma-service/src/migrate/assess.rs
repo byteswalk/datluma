@@ -570,8 +570,7 @@ mod tests {
         // 风险：LONG 列、Oracle 空串（非空字符列）、DBLINK
         assert!(s.contains("EMP.NOTE") && s.contains("EMP.NAME") && s.contains("S_REMOTE"), "{s}");
         assert!(!s.contains("EMP.ID|"), "{s}");
-        let tops: Vec<_> =
-            b.iter().filter_map(|x| matches!(x, Block::Heading { level: 1, .. }).then_some(x)).collect();
+        let tops: Vec<_> = b.iter().filter(|x| matches!(x, Block::Heading { level: 1, .. })).collect();
         assert_eq!(tops.len(), 6);
     }
 

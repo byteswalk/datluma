@@ -281,8 +281,11 @@ pub fn write(content: &DocContent, opts: &AppendixOptions, lang: Lang) -> Result
         ws.write_string_with_format(1, 4, &opts.business_contact, &f.center).map_err(xlsx_error)?;
     }
 
-    let source =
-        if opts.data_source.trim().is_empty() { label(lang, "doc.appendix.self_produced") } else { opts.data_source.trim().to_string() };
+    let source = if opts.data_source.trim().is_empty() {
+        label(lang, "doc.appendix.self_produced")
+    } else {
+        opts.data_source.trim().to_string()
+    };
     {
         let ws = book.add_worksheet().set_name(label(lang, "doc.appendix.sheet.b")).map_err(xlsx_error)?;
         header(
@@ -397,7 +400,10 @@ pub fn write(content: &DocContent, opts: &AppendixOptions, lang: Lang) -> Result
                 ws.write_string_with_format(
                     r,
                     5,
-                    label(lang, if identifying { "doc.appendix.identifying" } else { "doc.appendix.non_identifying" }),
+                    label(
+                        lang,
+                        if identifying { "doc.appendix.identifying" } else { "doc.appendix.non_identifying" },
+                    ),
                     &f.center,
                 )
                 .map_err(xlsx_error)?;

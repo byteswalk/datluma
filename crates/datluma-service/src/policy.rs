@@ -12,7 +12,9 @@ use datluma_core::{Error, Msg, Result, msg};
 use datluma_dialect::{Dialect, Family};
 use serde::{Deserialize, Serialize};
 use sqlparser::ast::{ObjectName, Statement, visit_relations};
-use sqlparser::dialect::{GenericDialect, MsSqlDialect, MySqlDialect, OracleDialect, PostgreSqlDialect, SQLiteDialect};
+use sqlparser::dialect::{
+    GenericDialect, MsSqlDialect, MySqlDialect, OracleDialect, PostgreSqlDialect, SQLiteDialect,
+};
 use sqlparser::parser::Parser;
 
 use crate::operator::Operator;
@@ -324,11 +326,12 @@ pub fn classify(dialect: &Dialect, sql: &str) -> StatementInfo {
     }
     let keyword = first_keyword(sql);
     // PL/SQL 匿名块
-    let kind = if keyword == "BEGIN" && matches!(dialect.family(), Family::Oracle | Family::Dameng | Family::Db2) {
-        StatementKind::Block
-    } else {
-        kind_of_keyword(&keyword)
-    };
+    let kind =
+        if keyword == "BEGIN" && matches!(dialect.family(), Family::Oracle | Family::Dameng | Family::Db2) {
+            StatementKind::Block
+        } else {
+            kind_of_keyword(&keyword)
+        };
     let parsed = match dialect.family() {
         Family::MySql => Parser::parse_sql(&MySqlDialect {}, sql).ok(),
         Family::Postgres => Parser::parse_sql(&PostgreSqlDialect {}, sql).ok(),
@@ -347,7 +350,12 @@ pub fn classify(dialect: &Dialect, sql: &str) -> StatementInfo {
                 Some([s @ (Statement::Update(_) | Statement::Delete(_))]) => from_ast(s).0,
                 _ => None,
             };
-            return StatementInfo { kind, keyword: account_keyword(sql, keyword), has_where: where_only, objects: vec![] };
+            return StatementInfo {
+                kind,
+                keyword: account_keyword(sql, keyword),
+                has_where: where_only,
+                objects: vec![],
+            };
         }
         Family::Oracle | Family::Dameng | Family::SqlServer | Family::Db2 | Family::H2 => None,
     };
@@ -576,7 +584,15 @@ mod tests {
             self.0.lock().unwrap().push((ctx.operator.id.clone(), sql.to_string(), ctx.operation));
             Decision::RequireTicket { reason: msg!("policy.ticket_required") }
         }
-        async fn after_execute(&self, _: &ExecContext, _: &StatementInfo, _: &str, _: &Outcome, _: Option<u64>) {}
+        async fn after_execute(
+            &self,
+            _: &ExecContext,
+            _: &StatementInfo,
+            _: &str,
+            _: &Outcome,
+            _: Option<u64>,
+        ) {
+        }
     }
 
     #[tokio::test]
@@ -658,10 +674,18 @@ mod tests {
         }
         let ora = Dialect::new(Variant::Oracle);
         let t = referenced_tables(&ora, "DELETE FROM hr.emp WHERE id IN (SELECT id FROM audit.t)").unwrap();
-        let names: Vec<(Option<&str>, &str)> = t.iter().map(|o| (o.schema.as_deref(), o.name.as_str())).collect();
+        let names: Vec<(Option<&str>, &str)> =
+            t.iter().map(|o| (o.schema.as_deref(), o.name.as_str())).collect();
         assert!(names.contains(&(Some("hr"), "emp")) && names.contains(&(Some("audit"), "t")), "{names:?}");
         assert_eq!(referenced_tables(&ora, "SELECT 1 FROM dual").unwrap().len(), 1);
-        assert_eq!(classify(&ora, "MERGE INTO emp t USING src s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.a = s.a").keyword, "MERGE");
+        assert_eq!(
+            classify(
+                &ora,
+                "MERGE INTO emp t USING src s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.a = s.a"
+            )
+            .keyword,
+            "MERGE"
+        );
     }
 
     #[test]

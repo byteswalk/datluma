@@ -578,7 +578,10 @@ mod tests {
     #[test]
     fn db2_url_names_the_database_and_asks_for_full_messages() {
         let url = db2_url(&params(&[])).unwrap();
-        assert_eq!(url, "jdbc:db2://h:9088/db:retrieveMessagesFromServerOnGetMessage=true;progressiveStreaming=2;");
+        assert_eq!(
+            url,
+            "jdbc:db2://h:9088/db:retrieveMessagesFromServerOnGetMessage=true;progressiveStreaming=2;"
+        );
         let mut p = params(&[]);
         p.database = Some("a;b=c".into());
         assert!(db2_url(&p).is_err());

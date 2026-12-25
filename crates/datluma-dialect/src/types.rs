@@ -287,9 +287,8 @@ pub fn logical_type(family: Family, native: &str) -> LogicalType {
                 L::VarBinary { len }
             }
             "CHAR" | "CHARACTER" | "GRAPHIC" | "NCHAR" => L::Char { len },
-            "VARCHAR" | "CHARACTER VARYING" | "VARGRAPHIC" | "NVARCHAR" | "LONG VARCHAR" | "LONG VARGRAPHIC" => {
-                L::VarChar { len }
-            }
+            "VARCHAR" | "CHARACTER VARYING" | "VARGRAPHIC" | "NVARCHAR" | "LONG VARCHAR"
+            | "LONG VARGRAPHIC" => L::VarChar { len },
             "CLOB" | "DBCLOB" | "NCLOB" | "XML" => L::Text,
             "BINARY" => L::Binary { len },
             "VARBINARY" | "BINARY VARYING" => L::VarBinary { len },

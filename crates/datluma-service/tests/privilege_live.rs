@@ -1010,17 +1010,27 @@ async fn db2_changes(service: &Service, admin: &str, owner: &str) {
     };
     refused(new_user(SENTINEL)).await;
     apply(service, admin, new_user("")).await;
-    apply(service, admin, PrivChange::CreateRole { name: ROLE.into(), level: PrincipalLevel::Database, password: None })
-        .await;
+    apply(
+        service,
+        admin,
+        PrivChange::CreateRole { name: ROLE.into(), level: PrincipalLevel::Database, password: None },
+    )
+    .await;
     apply(service, admin, PrivChange::AddRole { member: user(), role: role(), admin: true }).await;
     let grants = [
         (GrantScope::Object, table(), "SELECT", true),
         (GrantScope::Column, GrantTarget { column: Some("ID".into()), ..table() }, "UPDATE", false),
-        (GrantScope::Schema, GrantTarget { schema: Some(owner.into()), ..Default::default() }, "CREATEIN", false),
+        (
+            GrantScope::Schema,
+            GrantTarget { schema: Some(owner.into()), ..Default::default() },
+            "CREATEIN",
+            false,
+        ),
         (GrantScope::Database, GrantTarget::default(), "CREATETAB", false),
     ];
     for (scope, target, privilege, with_grant) in grants.clone() {
-        let change = PrivChange::Grant { grantee: user(), scope, target, privilege: privilege.into(), with_grant };
+        let change =
+            PrivChange::Grant { grantee: user(), scope, target, privilege: privilege.into(), with_grant };
         apply(service, admin, change).await;
     }
     refused(PrivChange::Grant {
@@ -1058,11 +1068,7 @@ async fn db2_changes(service: &Service, admin: &str, owner: &str) {
         apply(service, admin, change).await;
     }
     let detail = service.principal_privileges(admin, None, USER).await.unwrap();
-    assert!(
-        detail.direct.iter().all(|g| g.privilege == "CONNECT"),
-        "只剩连接权限：{:?}",
-        detail.direct
-    );
+    assert!(detail.direct.iter().all(|g| g.privilege == "CONNECT"), "只剩连接权限：{:?}", detail.direct);
     apply(service, admin, PrivChange::RemoveRole { member: user(), role: role() }).await;
     apply(service, admin, PrivChange::Drop { principal: role(), cascade: false }).await;
     apply(service, admin, PrivChange::Drop { principal: user(), cascade: false }).await;

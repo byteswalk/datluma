@@ -98,13 +98,14 @@ pub(super) fn ethnic(rng: &mut impl rand::Rng, name: bool) -> String {
 /// 固定电话：区号加 7 或 8 位号码。
 pub(super) fn landline(rng: &mut impl rand::Rng) -> String {
     const AREAS: [&str; 16] = [
-        "010", "020", "021", "022", "023", "024", "025", "027", "028", "029", "0411", "0531", "0571", "0731", "0755",
-        "0371",
+        "010", "020", "021", "022", "023", "024", "025", "027", "028", "029", "0411", "0531", "0571", "0731",
+        "0755", "0371",
     ];
     let area = *pick(rng, &AREAS);
     let len = if area.len() == 3 { 8 } else { rng.random_range(7..=8) };
     let first = rng.random_range(2..=8);
-    let rest: String = (1..len).map(|_| char::from_digit(rng.random_range(0..10), 10).unwrap_or('0')).collect();
+    let rest: String =
+        (1..len).map(|_| char::from_digit(rng.random_range(0..10), 10).unwrap_or('0')).collect();
     format!("{area}-{first}{rest}")
 }
 
@@ -243,7 +244,8 @@ mod tests {
         // GB 11643 附录的示例号码
         assert_eq!(id_check("11010519491231002"), 'X');
         let mut rng = rand::rng();
-        let (from, to) = (NaiveDate::from_ymd_opt(1980, 1, 1).unwrap(), NaiveDate::from_ymd_opt(1990, 12, 31).unwrap());
+        let (from, to) =
+            (NaiveDate::from_ymd_opt(1980, 1, 1).unwrap(), NaiveDate::from_ymd_opt(1990, 12, 31).unwrap());
         for _ in 0..200 {
             let id = id_card(&mut rng, from, to);
             assert_eq!(id.len(), 18);

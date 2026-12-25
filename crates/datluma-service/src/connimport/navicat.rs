@@ -251,7 +251,10 @@ mod tests {
             (obo.driver, obo.product.as_deref(), obo.database.as_deref(), obo.port),
             (DriverId::Oracle, Some("oceanbase_oracle"), None, 2881)
         );
-        assert_eq!((obo.options["client"].as_str(), obo.options["jdbc_kind"].as_str()), ("jdbc", "oceanbase"));
+        assert_eq!(
+            (obo.options["client"].as_str(), obo.options["jdbc_kind"].as_str()),
+            ("jdbc", "oceanbase")
+        );
         assert!(!obo.options.contains_key("sid"));
         assert_eq!((c[10].input.driver, c[10].input.product.as_deref()), (DriverId::Postgres, None));
         let prod = |i: usize| (c[i].input.driver, c[i].input.product.as_deref());

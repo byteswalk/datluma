@@ -33,8 +33,8 @@ pub use objects::{ObjectAction, ObjectKey, ObjectState, ObjectWork, ObjectsRun, 
 pub use record::{MigrationPhase, MigrationRecords, MigrationSummary, Mismatch, TableState, Verify};
 pub(crate) use record::{MigrationRecord, TableCopy, TableProgress, now_ms};
 use run::Ctx;
-pub use run::{MigrationProgress, TableView};
 pub(crate) use run::as_u64;
+pub use run::{MigrationProgress, TableView};
 
 /// 迁移的一端：连接和 schema。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

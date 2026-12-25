@@ -426,11 +426,18 @@ impl Context<'_> {
                     n.push(None, Some(&item), NoteLevel::Lossy, msg!("migrate.lob_index"))
                 }
                 // Db2 的唯一约束要求列非空（SQL0542N）：可空列改建排除空键的唯一索引，多个 NULL 照样能存
-                Some(columns) if self.tgt.family() == Family::Db2 && columns.iter().any(|c| nullable(&target, c)) => {
-                    let name = self.constraint(&u.name).unwrap_or_else(|| format!("{}_{}_UK", target.name, columns.join("_")));
+                Some(columns)
+                    if self.tgt.family() == Family::Db2 && columns.iter().any(|c| nullable(&target, c)) =>
+                {
+                    let name = self
+                        .constraint(&u.name)
+                        .unwrap_or_else(|| format!("{}_{}_UK", target.name, columns.join("_")));
                     target.indexes.push(Index {
                         name,
-                        columns: columns.into_iter().map(|name| IndexColumn { name, descending: false }).collect(),
+                        columns: columns
+                            .into_iter()
+                            .map(|name| IndexColumn { name, descending: false })
+                            .collect(),
                         unique: true,
                         method: Some(DB2_EXCLUDE_NULL_KEYS.into()),
                     });
@@ -454,7 +461,11 @@ impl Context<'_> {
             if let Some(mut i) = self.index(x, &cols, &lob, n) {
                 // Db2 的普通唯一索引把 NULL 当相等值，只能有一个；源库允许多个 NULL，排除空键
                 let db2 = self.tgt.family() == Family::Db2;
-                if db2 && i.unique && i.method.is_none() && i.columns.iter().any(|c| nullable(&target, &c.name)) {
+                if db2
+                    && i.unique
+                    && i.method.is_none()
+                    && i.columns.iter().any(|c| nullable(&target, &c.name))
+                {
                     i.method = Some(DB2_EXCLUDE_NULL_KEYS.into());
                 }
                 target.indexes.push(i);

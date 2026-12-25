@@ -215,7 +215,11 @@ fn pair_tables(source: Table, target: Table) -> std::result::Result<Pair, Msg> {
 }
 
 /// 读完一个查询的全部行。
-pub(crate) async fn read_rows(conn: &mut Box<dyn Connection>, sql: &str, params: &[Value]) -> Result<Vec<Vec<Value>>> {
+pub(crate) async fn read_rows(
+    conn: &mut Box<dyn Connection>,
+    sql: &str,
+    params: &[Value],
+) -> Result<Vec<Vec<Value>>> {
     let mut stream = conn.execute(sql, params).await?;
     let mut rows = Vec::new();
     while let Some(ev) = stream.next(1000).await? {
@@ -252,7 +256,11 @@ impl Reader<'_> {
     }
 
     /// 按主键精确取回这些行。
-    pub(crate) async fn by_keys(&mut self, read: &TableRead<'_>, keys: &[Vec<Value>]) -> Result<Vec<Vec<Value>>> {
+    pub(crate) async fn by_keys(
+        &mut self,
+        read: &TableRead<'_>,
+        keys: &[Vec<Value>],
+    ) -> Result<Vec<Vec<Value>>> {
         if keys.is_empty() {
             return Ok(vec![]);
         }

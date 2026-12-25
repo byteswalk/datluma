@@ -595,7 +595,11 @@ pub fn build(opts: BuildOptions, sources: Vec<SourceSchema>, diagrams: Vec<DocDi
 
 /// 按主题分章：每张表只进第一个列出它的主题。
 /// 章的 ER 图从 `diagrams` 中按 schema 和图名取出。返回各章和是否有表出现在多个主题中。
-fn chapters(specs: &[ChapterSpec], schemas: &[DocSchema], diagrams: &mut Vec<DocDiagram>) -> (Vec<DocChapter>, bool) {
+fn chapters(
+    specs: &[ChapterSpec],
+    schemas: &[DocSchema],
+    diagrams: &mut Vec<DocDiagram>,
+) -> (Vec<DocChapter>, bool) {
     let mut placed: BTreeMap<(String, String), ()> = BTreeMap::new();
     let mut shared = false;
     let mut out = Vec::new();
@@ -914,7 +918,11 @@ pub(crate) mod tests {
             r("pkg_order", RoutineKind::Package),
             r("calc", RoutineKind::Function),
         ];
-        let d = DocDiagram { schema: "shop".into(), name: "t1".into(), ..super::super::template::tests::diagram() };
+        let d = DocDiagram {
+            schema: "shop".into(),
+            name: "t1".into(),
+            ..super::super::template::tests::diagram()
+        };
         let c = build(o, src, vec![d]);
         let names: Vec<(&str, Vec<&str>)> = c
             .chapters
@@ -922,7 +930,10 @@ pub(crate) mod tests {
             .map(|ch| (ch.title.as_str(), ch.tables.iter().map(|t| t.name.as_str()).collect()))
             .collect();
         // 表只进第一个主题；没分到的另成一章（章名为空）；不存在的表略过
-        assert_eq!(names, [("订单", vec!["orders", "items"]), ("客户", vec!["customers"]), ("", vec!["regions"])]);
+        assert_eq!(
+            names,
+            [("订单", vec!["orders", "items"]), ("客户", vec!["customers"]), ("", vec!["regions"])]
+        );
         assert!(c.chapters_shared);
         assert_eq!(c.chapters[0].diagram.as_ref().map(|d| d.name.as_str()), Some("t1"));
         assert!(c.diagrams.is_empty());

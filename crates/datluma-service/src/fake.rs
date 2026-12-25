@@ -43,7 +43,14 @@ impl Policy for SpyPolicy {
         }
     }
 
-    async fn after_execute(&self, ctx: &ExecContext, _: &StatementInfo, sql: &str, _: &Outcome, _: Option<u64>) {
+    async fn after_execute(
+        &self,
+        ctx: &ExecContext,
+        _: &StatementInfo,
+        sql: &str,
+        _: &Outcome,
+        _: Option<u64>,
+    ) {
         self.reported.lock().unwrap().push((sql.to_string(), ctx.operation));
     }
 

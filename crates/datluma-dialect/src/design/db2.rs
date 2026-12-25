@@ -3,13 +3,13 @@
 //! 待重组时还不能建索引等，所以这几种改动各自之后紧接一条 `REORG TABLE`。改生成表达式、加去标识由
 //! `design_unsupported` 改为重建。
 
-use datluma_core::{Result, msg};
 use datluma_core::schema::{Column, Index, Table};
+use datluma_core::{Result, msg};
 
 use super::TableChange as C;
 use super::diff::{same_type, text};
-use super::{DB2_EXCLUDE_NULL_KEYS, DesignIssue, IssueSection};
 use super::sql::{DesignStatement, stmt};
+use super::{DB2_EXCLUDE_NULL_KEYS, DesignIssue, IssueSection};
 use crate::Dialect;
 
 impl Dialect {
@@ -66,7 +66,8 @@ impl Dialect {
     pub(crate) fn db2_table(&self, schema: &str, t: &Table) -> String {
         let q = self.qualified(Some(schema), &t.name);
         let pk: &[String] = t.primary_key.as_ref().map_or(&[], |k| &k.columns);
-        let mut items: Vec<String> = t.columns.iter().map(|c| self.db2_column(c, pk.contains(&c.name))).collect();
+        let mut items: Vec<String> =
+            t.columns.iter().map(|c| self.db2_column(c, pk.contains(&c.name))).collect();
         if let Some(k) = &t.primary_key {
             items.push(format!("{}PRIMARY KEY ({})", self.constraint_name(&k.name), self.idents(&k.columns)));
         }
@@ -153,7 +154,12 @@ impl Dialect {
         out
     }
 
-    pub(crate) fn db2_design(&self, schema: &str, table: &str, changes: &[C]) -> Result<Vec<DesignStatement>> {
+    pub(crate) fn db2_design(
+        &self,
+        schema: &str,
+        table: &str,
+        changes: &[C],
+    ) -> Result<Vec<DesignStatement>> {
         let q = self.qualified(Some(schema), table);
         let alter = |clause: String| format!("ALTER TABLE {q} {clause}");
         let drop_constraint = |name: &Option<String>| -> Result<String> {
@@ -165,11 +171,15 @@ impl Dialect {
             let sqls: Vec<String> = match ch {
                 C::CreateTable { table } => self.db2_create(schema, table)?,
                 C::SetDistribution { .. } => vec![],
-                C::SetTableComment { comment } => vec![self.db2_comment(&format!("TABLE {q}"), text(comment))?],
+                C::SetTableComment { comment } => {
+                    vec![self.db2_comment(&format!("TABLE {q}"), text(comment))?]
+                }
                 C::AddColumn { column, .. } => {
                     let mut v = vec![alter(format!("ADD COLUMN {}", self.db2_column(column, false)))];
                     if let Some(cm) = text(&column.comment) {
-                        v.push(self.db2_comment(&format!("COLUMN {q}.{}", self.ident(&column.name)), Some(cm))?);
+                        v.push(
+                            self.db2_comment(&format!("COLUMN {q}.{}", self.ident(&column.name)), Some(cm))?,
+                        );
                     }
                     v
                 }
@@ -207,7 +217,9 @@ impl Dialect {
                     self.constraint_name(&key.name),
                     self.fk_clause(schema, key)
                 ))],
-                C::DropIndex { index } => vec![format!("DROP INDEX {}", self.qualified(Some(schema), &index.name))],
+                C::DropIndex { index } => {
+                    vec![format!("DROP INDEX {}", self.qualified(Some(schema), &index.name))]
+                }
                 C::AddIndex { index } => vec![self.db2_index(schema, table, index)],
                 C::RenameIndex { from, index } => vec![format!(
                     "RENAME INDEX {} TO {}",
@@ -258,7 +270,10 @@ mod tests {
         let d = Dialect::new(Variant::Db2);
         let s = d.db2_identity_restart("HR.T", "ID");
         assert!(s.starts_with("BEGIN") && s.ends_with("END"), "{s}");
-        assert!(s.contains("EXECUTE IMMEDIATE 'ALTER TABLE HR.T ALTER COLUMN ID RESTART WITH ' || VARCHAR(n)"), "{s}");
+        assert!(
+            s.contains("EXECUTE IMMEDIATE 'ALTER TABLE HR.T ALTER COLUMN ID RESTART WITH ' || VARCHAR(n)"),
+            "{s}"
+        );
         assert_eq!(d.db2_reorg("HR", "T").unwrap(), "CALL SYSPROC.ADMIN_CMD('REORG TABLE HR.T')");
     }
 }

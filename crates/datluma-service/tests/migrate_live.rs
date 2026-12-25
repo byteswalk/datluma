@@ -1690,7 +1690,11 @@ async fn perf_large_table() {
         let st = loop {
             let st = s.tasks.status(&id).unwrap();
             if copied_at.is_none()
-                && st.migration.as_ref().and_then(|m| m.tables.first()).is_some_and(|t| t.state == TableState::Done)
+                && st
+                    .migration
+                    .as_ref()
+                    .and_then(|m| m.tables.first())
+                    .is_some_and(|t| t.state == TableState::Done)
             {
                 copied_at = Some(started.elapsed().as_secs_f64());
             }
@@ -1723,7 +1727,10 @@ async fn perf_large_table() {
             )
         });
         // 分两行打：PowerShell 记下的标准错误行太长会被截断
-        eprintln!("[perf] {route} 批 {batch}：搬运 {copy:.1} s（{:.0} 行/秒），整个任务 {total:.1} s", rows as f64 / copy);
+        eprintln!(
+            "[perf] {route} 批 {batch}：搬运 {copy:.1} s（{:.0} 行/秒），整个任务 {total:.1} s",
+            rows as f64 / copy
+        );
         eprintln!("[perf]   {guess}");
     }
 
@@ -1800,8 +1807,11 @@ async fn compare_into_report_pg_to_dameng() {
         let (path, name) = s.tasks.report(&task).unwrap();
         assert!(name.starts_with("迁移报告"), "{name}");
         let mut z = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
-        let part =
-            if format == datluma_service::AssessFormat::Docx { "word/document.xml" } else { "xl/sharedStrings.xml" };
+        let part = if format == datluma_service::AssessFormat::Docx {
+            "word/document.xml"
+        } else {
+            "xl/sharedStrings.xml"
+        };
         let mut text = String::new();
         z.by_name(part).unwrap().read_to_string(&mut text).unwrap();
         for want in ["迁移报告", "概况", "全量比对", "有差异", "一致", "t5r_cust"] {
@@ -1809,6 +1819,9 @@ async fn compare_into_report_pg_to_dameng() {
         }
     }
     // 本地路径输出要桌面版（allow_path）
-    assert!(s.start_migration_report(&record, datluma_service::AssessFormat::Docx, Some("x.docx".into()), false).is_err());
+    assert!(
+        s.start_migration_report(&record, datluma_service::AssessFormat::Docx, Some("x.docx".into()), false)
+            .is_err()
+    );
     cleanup(&s, src, tgt, p, (&src_names, &tgt_names, &seq)).await;
 }

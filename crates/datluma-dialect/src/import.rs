@@ -140,7 +140,14 @@ impl Dialect {
         let per_statement = if merge || self.family() == Family::Informix {
             1
         } else {
-            (self.max_params() / cols.len()).clamp(1, if self.family() == Family::Oracle { ORACLE_ROWS_PER_STATEMENT } else { MAX_ROWS_PER_STATEMENT })
+            (self.max_params() / cols.len()).clamp(
+                1,
+                if self.family() == Family::Oracle {
+                    ORACLE_ROWS_PER_STATEMENT
+                } else {
+                    MAX_ROWS_PER_STATEMENT
+                },
+            )
         };
         let target = self.qualified(Some(schema), &table.name);
         let names: Vec<String> = cols.iter().map(|c| self.ident(&c.name)).collect();

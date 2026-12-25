@@ -387,7 +387,9 @@ async fn workbench_flow(env: &str) {
                 live.submit(id, ExecRequest { explain: true, cursor, ..ExecRequest::new(sql.clone()) }).await;
             if events.iter().any(|e| matches!(e, SessionEvent::Failed { .. })) {
                 assert!(
-                    events.iter().any(|e| matches!(e, SessionEvent::Message { text } if text.contains("SYSINSTALLOBJECTS"))),
+                    events.iter().any(
+                        |e| matches!(e, SessionEvent::Message { text } if text.contains("SYSINSTALLOBJECTS"))
+                    ),
                     "{events:?}"
                 );
                 live.run(id, "CALL SYSPROC.SYSINSTALLOBJECTS('EXPLAIN', 'C', NULL, CURRENT SCHEMA)").await;
@@ -563,7 +565,11 @@ async fn generic_jdbc_db2_metadata() {
     for appendix in [None, Some(datluma_service::document::AppendixOptions::default())] {
         let out = dir.path().join(if appendix.is_some() { "a.xlsx" } else { "d.xlsx" });
         let req = DocumentRequest {
-            source: DocSource::Database { profile: live.profile_id.clone(), catalog: live.catalog(), schema: schema.clone() },
+            source: DocSource::Database {
+                profile: live.profile_id.clone(),
+                catalog: live.catalog(),
+                schema: schema.clone(),
+            },
             tables: Some(vec!["GJ_ORD".into(), "GJ_CUST".into()]),
             kind: DocKind::Dictionary,
             format: DocFormat::Xlsx,
@@ -592,8 +598,13 @@ async fn generic_jdbc_db2_metadata() {
     }))
     .unwrap();
     let ruleset = s.create_lint_ruleset(set).unwrap();
-    let source = datluma_service::LintSource::Database { profile: live.profile_id.clone(), catalog: None, schema };
-    let st = wait_task(s, &s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap()).await;
+    let source =
+        datluma_service::LintSource::Database { profile: live.profile_id.clone(), catalog: None, schema };
+    let st = wait_task(
+        s,
+        &s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap(),
+    )
+    .await;
     let run = s.lint_run(st.lint_run.as_deref().expect("没有检查记录")).unwrap();
     for t in ["GJ_ORD", "GJ_CUST"] {
         live.run(id, &format!("DROP TABLE {t}")).await;
@@ -634,9 +645,14 @@ async fn fake_gov_flow(env: &str) {
     };
     let kinds: Vec<String> =
         ["id", "xm", "sfzh", "xb_dm", "csrq", "mz", "bz", "lxdh"].iter().map(|c| kind(&cols, c)).collect();
-    assert_eq!(kinds, ["sequence", "name", "id_card", "gender", "char_date", "ethnic", "address", "phone"], "{env}");
+    assert_eq!(
+        kinds,
+        ["sequence", "name", "id_card", "gender", "char_date", "ethnic", "address", "phone"],
+        "{env}"
+    );
     let xb = cols.iter_mut().find(|c| c.name == n("xb_dm")).unwrap();
-    xb.generator = datluma_service::Generator::Query { sql: format!("SELECT {} FROM {}", n("dm"), n("fk_dm_xb")) };
+    xb.generator =
+        datluma_service::Generator::Query { sql: format!("SELECT {} FROM {}", n("dm"), n("fk_dm_xb")) };
     let req = datluma_service::FakeRequest {
         profile_id: live.profile_id.clone(),
         catalog: live.catalog(),
@@ -651,7 +667,11 @@ async fn fake_gov_flow(env: &str) {
     assert_eq!((st.state, st.progress.rows_written), (TaskState::Done, 2000), "{env}：{st:?}");
     let one = |sql: &'static str| async move { text(&first_value(&live.run(id, sql).await)) };
     assert_eq!(one("SELECT COUNT(DISTINCT sfzh) FROM fk_ry").await.as_deref(), Some("2000"), "{env}");
-    assert_eq!(one("SELECT COUNT(*) FROM fk_ry WHERE LENGTH(sfzh) <> 18").await.as_deref(), Some("0"), "{env}");
+    assert_eq!(
+        one("SELECT COUNT(*) FROM fk_ry WHERE LENGTH(sfzh) <> 18").await.as_deref(),
+        Some("0"),
+        "{env}"
+    );
     assert_eq!(
         one("SELECT COUNT(*) FROM fk_ry WHERE xb_dm NOT IN (SELECT dm FROM fk_dm_xb)").await.as_deref(),
         Some("0"),
@@ -685,7 +705,10 @@ async fn fake_batch_flow(env: &str) {
     )
     .await;
     let names: Vec<String> = ["fb_kq", "fb_ry", "fb_bm"].iter().map(|t| n(t)).collect();
-    let sug = s.fake_batch_suggest(&live.profile_id, live.catalog().as_deref(), &live.schema, &names).await.unwrap();
+    let sug = s
+        .fake_batch_suggest(&live.profile_id, live.catalog().as_deref(), &live.schema, &names)
+        .await
+        .unwrap();
     let generator = |t: &str, c: &str| {
         let t = sug.iter().find(|x| x.table == n(t)).unwrap();
         serde_json::to_value(&t.columns.iter().find(|x| x.name == n(c)).unwrap().generator).unwrap()
@@ -705,20 +728,32 @@ async fn fake_batch_flow(env: &str) {
         schema: live.schema.clone(),
         tables: sug
             .iter()
-            .map(|x| datluma_service::FakeBatchTable { table: x.table.clone(), rows: rows(&x.table), columns: x.columns.clone() })
+            .map(|x| datluma_service::FakeBatchTable {
+                table: x.table.clone(),
+                rows: rows(&x.table),
+                columns: x.columns.clone(),
+            })
             .collect(),
     };
     let st = wait_task(s, &s.start_fake_batch(req).await.unwrap()).await;
-    assert_eq!((st.state, st.progress.rows_written, st.progress.statements_done), (TaskState::Done, 1320, 3), "{env}：{st:?}");
+    assert_eq!(
+        (st.state, st.progress.rows_written, st.progress.statements_done),
+        (TaskState::Done, 1320, 3),
+        "{env}：{st:?}"
+    );
     let one = |sql: &'static str| async move { text(&first_value(&live.run(id, sql).await)) };
     assert_eq!(one("SELECT COUNT(*) FROM fb_kq").await.as_deref(), Some("1000"), "{env}");
     assert_eq!(
-        one("SELECT COUNT(*) FROM fb_ry r LEFT JOIN fb_bm b ON r.bm_id = b.id WHERE b.id IS NULL").await.as_deref(),
+        one("SELECT COUNT(*) FROM fb_ry r LEFT JOIN fb_bm b ON r.bm_id = b.id WHERE b.id IS NULL")
+            .await
+            .as_deref(),
         Some("0"),
         "{env}"
     );
     assert_eq!(
-        one("SELECT COUNT(*) FROM fb_kq k LEFT JOIN fb_ry r ON k.ry_id = r.id WHERE r.id IS NULL").await.as_deref(),
+        one("SELECT COUNT(*) FROM fb_kq k LEFT JOIN fb_ry r ON k.ry_id = r.id WHERE r.id IS NULL")
+            .await
+            .as_deref(),
         Some("0"),
         "{env}"
     );
@@ -742,7 +777,10 @@ async fn fake_batch_identity_flow(env: &str, parent_ddl: &str) {
     live.run(id, parent_ddl).await;
     live.run(id, "CREATE TABLE fi_c (id INT NOT NULL PRIMARY KEY, p_id INT NOT NULL, FOREIGN KEY (p_id) REFERENCES fi_p (id))").await;
     let names = vec!["fi_c".to_string(), "fi_p".to_string()];
-    let sug = s.fake_batch_suggest(&live.profile_id, live.catalog().as_deref(), &live.schema, &names).await.unwrap();
+    let sug = s
+        .fake_batch_suggest(&live.profile_id, live.catalog().as_deref(), &live.schema, &names)
+        .await
+        .unwrap();
     let p = sug.iter().find(|x| x.table == "fi_p").unwrap();
     assert_eq!(serde_json::to_value(&p.columns[0].generator).unwrap()["kind"], "skip", "{env}");
     let req = datluma_service::FakeBatchRequest {
@@ -760,7 +798,11 @@ async fn fake_batch_identity_flow(env: &str, parent_ddl: &str) {
     };
     let st = wait_task(s, &s.start_fake_batch(req).await.unwrap()).await;
     assert_eq!((st.state, st.progress.rows_written), (TaskState::Done, 250), "{env}：{st:?}");
-    let orphans = first_value(&live.run(id, "SELECT COUNT(*) FROM fi_c c LEFT JOIN fi_p p ON c.p_id = p.id WHERE p.id IS NULL").await);
+    let orphans = first_value(
+        &live
+            .run(id, "SELECT COUNT(*) FROM fi_c c LEFT JOIN fi_p p ON c.p_id = p.id WHERE p.id IS NULL")
+            .await,
+    );
     assert_eq!(text(&orphans).as_deref(), Some("0"), "{env}");
     for t in ["fi_c", "fi_p"] {
         live.run(id, &format!("DROP TABLE {t}")).await;
@@ -769,12 +811,20 @@ async fn fake_batch_identity_flow(env: &str, parent_ddl: &str) {
 
 #[tokio::test]
 async fn mysql_fake_batch_identity() {
-    fake_batch_identity_flow("DATLUMA_TEST_MYSQL_URL", "CREATE TABLE fi_p (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, mc VARCHAR(20))").await;
+    fake_batch_identity_flow(
+        "DATLUMA_TEST_MYSQL_URL",
+        "CREATE TABLE fi_p (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, mc VARCHAR(20))",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn sqlserver_fake_batch_identity() {
-    fake_batch_identity_flow("DATLUMA_TEST_SQLSERVER_URL", "CREATE TABLE fi_p (id INT IDENTITY(1,1) NOT NULL PRIMARY KEY, mc VARCHAR(20))").await;
+    fake_batch_identity_flow(
+        "DATLUMA_TEST_SQLSERVER_URL",
+        "CREATE TABLE fi_p (id INT IDENTITY(1,1) NOT NULL PRIMARY KEY, mc VARCHAR(20))",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -2509,7 +2559,9 @@ async fn design_flow(env: &str) {
         draft.columns[1].nullable = false;
     }
     // MySQL 8.0.16 以前（含报告 8.0.13 的 PolarDB）只解析不保存检查约束（设计器提示不生效），TiDB 8.0 以前读不回，都不测
-    if (!live.caps().checks && matches!(live.variant, Variant::MySql | Variant::PolarDb)) || live.checks_unreadable() {
+    if (!live.caps().checks && matches!(live.variant, Variant::MySql | Variant::PolarDb))
+        || live.checks_unreadable()
+    {
         draft.checks.clear();
     }
     let request =
@@ -2807,7 +2859,9 @@ async fn design_flow(env: &str) {
         s.design_table(&live.profile_id, live.catalog().as_deref(), &live.schema, &n("m3_t")).await.unwrap();
     let mut d = t.table.clone();
     d.columns.push(col("z", types[1]));
-    if (live.caps().checks || !matches!(live.variant, Variant::MySql | Variant::PolarDb)) && !live.checks_unreadable() {
+    if (live.caps().checks || !matches!(live.variant, Variant::MySql | Variant::PolarDb))
+        && !live.checks_unreadable()
+    {
         d.checks
             .push(CheckConstraint { name: Some(n("ck_m3_bad")), expression: "no_such_column > 0".into() });
     } else {
@@ -4106,7 +4160,8 @@ mod sqlite {
             catalog: None,
             schema: "main".into(),
         };
-        let task = s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap();
+        let task =
+            s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap();
         let st = wait_task(s, &task).await;
         let run = s.lint_run(st.lint_run.as_deref().expect("没有检查记录")).unwrap();
         let result = |rule: &str| run.results.iter().find(|r| r.clause == rule).unwrap();
@@ -4358,7 +4413,11 @@ async fn goldendb_distribution() {
 
     // 目标表的分布方式改掉后，比对报出差异，同步时重建成源的分布方式，数据保留
     live.run(id, &format!("DROP TABLE {other}.gd_h PURGE")).await;
-    live.run(id, &format!("CREATE TABLE {other}.gd_h (id INT PRIMARY KEY, k INT) DISTRIBUTED BY DUPLICATE(g1,g2)")).await;
+    live.run(
+        id,
+        &format!("CREATE TABLE {other}.gd_h (id INT PRIMARY KEY, k INT) DISTRIBUTED BY DUPLICATE(g1,g2)"),
+    )
+    .await;
     live.run(id, &format!("INSERT INTO {other}.gd_h VALUES (1, 10), (2, 20)")).await;
     let compare = CompareRequest {
         source: side(sc),
@@ -4371,20 +4430,31 @@ async fn goldendb_distribution() {
     let kinds: Vec<String> = t
         .items
         .iter()
-        .map(|i| serde_json::to_value(&i.change).unwrap()["change"]["kind"].as_str().unwrap_or("").to_string())
+        .map(|i| {
+            serde_json::to_value(&i.change).unwrap()["change"]["kind"].as_str().unwrap_or("").to_string()
+        })
         .collect();
     assert_eq!(kinds, ["set_distribution"], "{t:?}");
     let selected: BTreeSet<u32> = t.items.iter().map(|i| i.id).collect();
     let sync = SyncRequest { compare, selected, fingerprint: None };
     let p = s.preview_sync(&sync).await.unwrap();
     let st = wait_task(s, &s.start_sync(sync).await.unwrap().task.unwrap()).await;
-    assert_eq!(st.state, TaskState::Done, "{st:?}
-{}", p.text);
+    assert_eq!(
+        st.state,
+        TaskState::Done,
+        "{st:?}
+{}",
+        p.text
+    );
     let theirs = dist(s.metadata.tables(&profile, other, Some("gd_h")).await.unwrap());
     assert_eq!(theirs, [("gd_h".to_string(), "DISTRIBUTED BY HASH(`id`)(g1,g2)".to_string())], "{}", p.text);
     let rows = first_value(&live.run(id, &format!("SELECT COUNT(*) FROM {other}.gd_h")).await);
-    assert!(format!("{rows:?}").contains('2'), "{rows:?}
-{}", p.text);
+    assert!(
+        format!("{rows:?}").contains('2'),
+        "{rows:?}
+{}",
+        p.text
+    );
 
     drop_all().await;
     s.sessions.close(id, false).await.unwrap();
@@ -4416,7 +4486,10 @@ async fn lint_script_flow(env: &str, ddl: &[&str]) {
     let lint = |source: datluma_service::LintSource| {
         let ruleset = ruleset.clone();
         async move {
-            let task = s.start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] }).await.unwrap();
+            let task = s
+                .start_lint(datluma_service::LintRequest { ruleset, source, schemas: vec![] })
+                .await
+                .unwrap();
             let st = wait_task(s, &task).await;
             assert_eq!(st.state, TaskState::Done, "{st:?}");
             s.lint_run(st.lint_run.as_deref().unwrap()).unwrap()
@@ -4424,7 +4497,8 @@ async fn lint_script_flow(env: &str, ddl: &[&str]) {
     };
     let db = lint(db_source.clone()).await;
     let text = ddl.iter().map(|d| format!("{d};")).collect::<Vec<_>>().join("\n");
-    let script = lint(datluma_service::LintSource::Script { dialect: live.variant, name: "t.sql".into(), text }).await;
+    let script =
+        lint(datluma_service::LintSource::Script { dialect: live.variant, name: "t.sql".into(), text }).await;
     let info = script.script.as_ref().unwrap();
     assert_eq!(info.parse.failed_count, 0, "{env}: {:?}", info.parse.failed);
 
@@ -4459,11 +4533,18 @@ async fn lint_script_flow(env: &str, ddl: &[&str]) {
         .flat_map(|r| &r.issues)
         .filter(|i| ours(&i.object))
         .filter_map(|i| i.object.split_once('.'))
-        .map(|(t, c)| datluma_service::CommentFix { table: t.into(), column: Some(c.into()), comment: "整改注释".into() })
+        .map(|(t, c)| datluma_service::CommentFix {
+            table: t.into(),
+            column: Some(c.into()),
+            comment: "整改注释".into(),
+        })
         .collect();
     assert!(!missing.is_empty(), "{env}: 没有缺注释的列");
     let fix = s
-        .lint_comment_script(&db.id, datluma_service::CommentFixRequest { items: missing.clone(), apply_model: false })
+        .lint_comment_script(
+            &db.id,
+            datluma_service::CommentFixRequest { items: missing.clone(), apply_model: false },
+        )
         .await
         .unwrap();
     assert_eq!(fix.missing, Vec::<String>::new(), "{env}");
@@ -4595,14 +4676,23 @@ async fn pg_lint_multi_schema() {
     assert_eq!(st.state, TaskState::Done, "{st:?}");
     let first = s.lint_run(st.lint_run.as_deref().unwrap()).unwrap();
     let batch = first.batch.clone().expect("没有批次");
-    let ids: Vec<String> =
-        s.lint_runs().unwrap().into_iter().filter(|r| r.batch.as_deref() == Some(&batch)).map(|r| r.id).collect();
+    let ids: Vec<String> = s
+        .lint_runs()
+        .unwrap()
+        .into_iter()
+        .filter(|r| r.batch.as_deref() == Some(&batch))
+        .map(|r| r.id)
+        .collect();
     assert_eq!(ids.len(), 2);
     let (html, _) = s.lint_report(&ids, None, datluma_service::ReportFormat::Html).unwrap();
     let html = String::from_utf8(html).unwrap();
     live.run(id, "DROP SCHEMA ls_b CASCADE").await;
     assert!(html.contains("ls_b") && html.contains(&live.schema), "合并报告缺模式");
-    for f in [datluma_service::ReportFormat::Docx, datluma_service::ReportFormat::Xlsx, datluma_service::ReportFormat::Checklist] {
+    for f in [
+        datluma_service::ReportFormat::Docx,
+        datluma_service::ReportFormat::Xlsx,
+        datluma_service::ReportFormat::Checklist,
+    ] {
         assert!(s.lint_report(&ids, None, f).unwrap().0.len() > 1000);
     }
 }

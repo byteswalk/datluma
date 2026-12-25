@@ -303,7 +303,9 @@ impl Service {
 
     pub fn backup_run(&self, id: &str) -> Result<BackupRun> {
         self.store
-            .with(|c| c.query_row("SELECT * FROM backup_runs WHERE id = ?1", params![id], from_row).optional())?
+            .with(|c| {
+                c.query_row("SELECT * FROM backup_runs WHERE id = ?1", params![id], from_row).optional()
+            })?
             .ok_or_else(|| Error::not_found(msg!("backup.runs.not_found", id = id)))
     }
 
@@ -352,7 +354,13 @@ impl Service {
 
     /// 保留份数：这个连接、这个模式在 `dir` 里成功的备份只留最近 `keep` 份，多的删文件（和说明文件）并把记录标为已清理。
     /// 只动本程序记录过的文件。返回清理掉的文件。
-    pub fn prune_backups(&self, profile_id: &str, schema: &str, dir: &Path, keep: usize) -> Result<Vec<String>> {
+    pub fn prune_backups(
+        &self,
+        profile_id: &str,
+        schema: &str,
+        dir: &Path,
+        keep: usize,
+    ) -> Result<Vec<String>> {
         let mut removed = Vec::new();
         let runs = self.backup_runs(Some(profile_id), Some(schema))?;
         let in_dir = runs.into_iter().filter(|r| {
@@ -369,8 +377,9 @@ impl Service {
                     Err(e) => return Err(Error::internal(msg!("backup.runs.delete_failed", error = e))),
                 }
             }
-            self.store
-                .with(|c| c.execute("UPDATE backup_runs SET cleaned = 1 WHERE id = ?1", params![r.id]).map(|_| ()))?;
+            self.store.with(|c| {
+                c.execute("UPDATE backup_runs SET cleaned = 1 WHERE id = ?1", params![r.id]).map(|_| ())
+            })?;
             removed.push(p.display().to_string());
         }
         Ok(removed)

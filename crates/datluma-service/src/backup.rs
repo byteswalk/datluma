@@ -349,11 +349,8 @@ fn dump_args(
 /// 文件写成双引号括起的完整路径、不用 DIRECTORY：实测 DIRECTORY 和 FILE 的值里有空格时都会被拆开（报“无法识别参数”），
 /// 加引号的 DIRECTORY 又被当成路径的一部分；只有带引号的完整路径 FILE 在 dexp、dimp 上都认。
 fn dameng_parfile(t: &Target, file: &Path, content: Option<BackupContent>, restore: bool) -> String {
-    let mut lines = vec![
-        format!("FILE=\"{}\"", file.display()),
-        "NOLOGFILE=Y".to_string(),
-        "DUMMY=Y".to_string(),
-    ];
+    let mut lines =
+        vec![format!("FILE=\"{}\"", file.display()), "NOLOGFILE=Y".to_string(), "DUMMY=Y".to_string()];
     // 表级备份用 TABLES（和 SCHEMAS 互斥）；恢复时文件里有什么就导什么
     if t.tables.is_empty() || restore {
         lines.push(format!("SCHEMAS={}", t.schema));
@@ -421,7 +418,9 @@ fn count_problems(kit: BackupKit, output: &str) -> u64 {
                 let (_, line, msg) = (parts.next(), parts.next(), parts.next());
                 line.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) && msg.is_some()
             }),
-            BackupKit::Dameng => l.starts_with(DM_WARNING_ZH) || l.to_ascii_lowercase().starts_with("[warning]"),
+            BackupKit::Dameng => {
+                l.starts_with(DM_WARNING_ZH) || l.to_ascii_lowercase().starts_with("[warning]")
+            }
             _ => false,
         })
         .count() as u64
@@ -564,7 +563,9 @@ fn tool_hint(output: &str) -> Option<String> {
 /// 达梦的 dexp、dimp 认不认这个文件路径：实测（Windows 版 V8）完整路径超过 128 字节、或有以点开头的目录时报“无效的文件路径”。
 fn dameng_path_ok(p: &Path) -> bool {
     p.as_os_str().to_string_lossy().len() <= 120
-        && !p.components().any(|c| matches!(c, std::path::Component::Normal(n) if n.to_string_lossy().starts_with('.')))
+        && !p
+            .components()
+            .any(|c| matches!(c, std::path::Component::Normal(n) if n.to_string_lossy().starts_with('.')))
 }
 
 /// 达梦认不了的路径换成系统临时目录里的短文件名；路径本身能用时原样返回。
@@ -677,7 +678,9 @@ impl Service {
     /// 备份工具是否比服务器旧：要连库取服务器版本、运行一次 `--version`。不适用或取不到时为 None。
     pub async fn backup_version_warning(&self, profile_id: &str) -> Result<Option<ToolVersionWarning>> {
         let profile = self.profile(profile_id)?;
-        let Some(kit) = BackupKit::of(&profile).filter(|k| matches!(k, BackupKit::Postgres | BackupKit::Mysql)) else {
+        let Some(kit) =
+            BackupKit::of(&profile).filter(|k| matches!(k, BackupKit::Postgres | BackupKit::Mysql))
+        else {
             return Ok(None);
         };
         let Some(program) = find_tool(kit.dump_tool(), self.tool_dir()?.as_deref()) else { return Ok(None) };
@@ -709,8 +712,14 @@ impl Service {
         let (host, port) = self.registry.endpoint(&profile).await?;
         let database =
             profile.input.database.clone().filter(|d| !d.is_empty()).unwrap_or_else(|| "postgres".into());
-        let target =
-            Target { host, port, user: profile.input.user.clone(), database, schema: schema.to_string(), tables: vec![] };
+        let target = Target {
+            host,
+            port,
+            user: profile.input.user.clone(),
+            database,
+            schema: schema.to_string(),
+            tables: vec![],
+        };
         Ok((profile, kit, program, target, password))
     }
 
@@ -861,7 +870,8 @@ impl Service {
             }
             .await;
             let tool = tool_version(kit, &program).await;
-            let result = service.finish_backup_run(&profile, &req, &target.tables, tool, at, started, result).await;
+            let result =
+                service.finish_backup_run(&profile, &req, &target.tables, tool, at, started, result).await;
             let target_name =
                 req.path.as_ref().map(|p| p.display().to_string()).unwrap_or(req.file_name.clone());
             let text = msg!("backup.history", schema = req.schema, file = target_name).current();
@@ -898,7 +908,8 @@ impl Service {
             let result = async {
                 let log = task.report_path("log", format!("{}.log", file.name))?;
                 // 达梦的 dimp 直接读原文件；路径它认不了时先复制成临时目录里的短文件名
-                let source = if kit == BackupKit::Dameng { dameng_staging(&file.path) } else { file.path.clone() };
+                let source =
+                    if kit == BackupKit::Dameng { dameng_staging(&file.path) } else { file.path.clone() };
                 if source != file.path {
                     std::fs::copy(&file.path, &source)
                         .map_err(|e| Error::internal(msg!("backup.run_failed", error = e)))?;
@@ -977,7 +988,10 @@ impl Service {
             at,
             profile_id: profile.id.clone(),
             profile_name: profile.input.name.clone(),
-            driver: profile.variant.map(variant_code).unwrap_or_else(|| driver_name(profile.input.driver).to_string()),
+            driver: profile
+                .variant
+                .map(variant_code)
+                .unwrap_or_else(|| driver_name(profile.input.driver).to_string()),
             schema: req.schema.clone(),
             tables: tables.to_vec(),
             content: req.content,
@@ -1089,7 +1103,8 @@ impl Service {
 mod tests {
     #[test]
     fn native_password_hint() {
-        let out = "mysqldump: Got error: 2059: Authentication plugin 'mysql_native_password' cannot be loaded";
+        let out =
+            "mysqldump: Got error: 2059: Authentication plugin 'mysql_native_password' cannot be loaded";
         assert!(super::tool_hint(out).is_some_and(|h| !h.is_empty()));
         assert!(super::tool_hint("mysqldump: Got error: 1045: Access denied").is_none());
     }
@@ -1102,12 +1117,21 @@ mod tests {
         assert_eq!(pg("pg_dump (PostgreSQL) 14.11", 160003), Some((14, 16)));
         assert_eq!(pg("pg_dump (PostgreSQL) 17.2", 160003), None);
         assert_eq!(pg("pg_dump (PostgreSQL) 16.1", 160003), None);
-        assert_eq!(older_tool(BackupKit::Kingbase, Variant::Kingbase, "sys_dump V8R6 12.1", Some(140000)), None);
+        assert_eq!(
+            older_tool(BackupKit::Kingbase, Variant::Kingbase, "sys_dump V8R6 12.1", Some(140000)),
+            None
+        );
         let my = |line: &str, server| older_tool(BackupKit::Mysql, Variant::MySql, line, Some(server));
         assert_eq!(my("mysqldump  Ver 5.7.44 for Linux on x86_64", 80036), Some((5, 8)));
-        assert_eq!(my("mysqldump  Ver 8.0.36 for Win64 on x86_64 (MySQL Community Server - GPL)", 80400), None);
+        assert_eq!(
+            my("mysqldump  Ver 8.0.36 for Win64 on x86_64 (MySQL Community Server - GPL)", 80400),
+            None
+        );
         assert_eq!(my("mysqldump  Ver 10.19 Distrib 10.6.16-MariaDB, for Linux", 80036), None);
-        assert_eq!(older_tool(BackupKit::Mysql, Variant::MariaDb, "mysqldump  Ver 8.0.36", Some(100611)), None);
+        assert_eq!(
+            older_tool(BackupKit::Mysql, Variant::MariaDb, "mysqldump  Ver 8.0.36", Some(100611)),
+            None
+        );
     }
 
     fn target() -> Target {
@@ -1194,8 +1218,14 @@ mod tests {
 
     #[test]
     fn tools_and_table_level_arguments() {
-        assert_eq!((BackupKit::Kingbase.dump_tool(), BackupKit::Kingbase.restore_tool()), ("sys_dump", "ksql"));
-        assert_eq!((BackupKit::OpenGauss.dump_tool(), BackupKit::OpenGauss.restore_tool()), ("gs_dump", "gsql"));
+        assert_eq!(
+            (BackupKit::Kingbase.dump_tool(), BackupKit::Kingbase.restore_tool()),
+            ("sys_dump", "ksql")
+        );
+        assert_eq!(
+            (BackupKit::OpenGauss.dump_tool(), BackupKit::OpenGauss.restore_tool()),
+            ("gs_dump", "gsql")
+        );
         assert_eq!(BackupKit::Sqlite.extension(), "db");
         assert_eq!(find_tool("", None), None);
 
@@ -1209,7 +1239,8 @@ mod tests {
         assert!(kb.windows(2).any(|w| w == ["-t", "\"Sales\".\"Orders\""]), "{kb:?}");
         assert!(kb.windows(2).any(|w| w == ["-t", "\"Sales\".\"items\""]), "{kb:?}");
         // openGauss：没有 -d、-w、--if-exists，库名在最后，密码走 --pipeline（实测 og7）
-        let og = strs(dump_args(BackupKit::OpenGauss, &target(), BackupContent::All, out, Path::new("/s"), false));
+        let og =
+            strs(dump_args(BackupKit::OpenGauss, &target(), BackupContent::All, out, Path::new("/s"), false));
         assert_eq!(og.last().map(String::as_str), Some("app"));
         assert!(og.contains(&"--pipeline".into()) && og.contains(&"--clean".into()), "{og:?}");
         assert!(!og.iter().any(|a| a == "-d" || a == "-w" || a == "--if-exists"), "{og:?}");

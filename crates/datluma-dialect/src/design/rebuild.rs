@@ -208,7 +208,9 @@ impl Dialect {
             Family::SqlServer => {
                 s.tablespace.as_ref().map(|t| format!(" ON {}", self.ident(t))).unwrap_or_default()
             }
-            Family::Db2 => s.tablespace.as_ref().map(|t| format!(" IN {}", self.ident(t))).unwrap_or_default(),
+            Family::Db2 => {
+                s.tablespace.as_ref().map(|t| format!(" IN {}", self.ident(t))).unwrap_or_default()
+            }
             _ => s.tablespace.as_ref().map(|t| format!(" TABLESPACE {}", self.ident(t))).unwrap_or_default(),
         }
     }

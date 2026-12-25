@@ -304,7 +304,10 @@ pub async fn backup_runs(
 }
 
 /// 备份工具比服务器旧时的提示；不适用时为 null。
-pub async fn backup_version_warning(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+pub async fn backup_version_warning(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
     Ok(Json(json!({ "warning": s.service.backup_version_warning(&id).await? })))
 }
 
@@ -346,7 +349,12 @@ pub async fn export_backup_runs(
     Json(b): Json<BackupRunsExport>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     local_only(&s)?;
-    let id = s.service.start_backup_runs_export(b.profile_id.as_deref(), b.format, b.output, s.config.local_files)?;
+    let id = s.service.start_backup_runs_export(
+        b.profile_id.as_deref(),
+        b.format,
+        b.output,
+        s.config.local_files,
+    )?;
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
 

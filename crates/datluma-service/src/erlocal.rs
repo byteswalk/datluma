@@ -20,7 +20,12 @@ pub struct LocalEr {
 }
 
 impl Service {
-    fn er_row(&self, profile_id: &str, catalog: &str, schema: &str) -> Result<(Option<String>, Option<String>)> {
+    fn er_row(
+        &self,
+        profile_id: &str,
+        catalog: &str,
+        schema: &str,
+    ) -> Result<(Option<String>, Option<String>)> {
         self.store
             .with(|c| {
                 c.query_row(
@@ -34,15 +39,29 @@ impl Service {
     }
 
     /// 读一列（`diagram`、`keys`、`spec` 之一）。
-    pub(crate) fn er_column(&self, profile_id: &str, catalog: &str, schema: &str, column: &str) -> Result<Option<String>> {
+    pub(crate) fn er_column(
+        &self,
+        profile_id: &str,
+        catalog: &str,
+        schema: &str,
+        column: &str,
+    ) -> Result<Option<String>> {
         debug_assert!(matches!(column, "diagram" | "keys" | "spec"));
-        let sql = format!("SELECT {column} FROM er_local WHERE profile_id = ?1 AND catalog = ?2 AND schema = ?3");
+        let sql =
+            format!("SELECT {column} FROM er_local WHERE profile_id = ?1 AND catalog = ?2 AND schema = ?3");
         self.store
             .with(|c| c.query_row(&sql, params![profile_id, catalog, schema], |r| r.get(0)).optional())
             .map(Option::flatten)
     }
 
-    pub(crate) fn er_write(&self, profile_id: &str, catalog: &str, schema: &str, column: &str, value: &str) -> Result<()> {
+    pub(crate) fn er_write(
+        &self,
+        profile_id: &str,
+        catalog: &str,
+        schema: &str,
+        column: &str,
+        value: &str,
+    ) -> Result<()> {
         // 列名是固定的几个之一
         debug_assert!(matches!(column, "diagram" | "keys" | "spec"));
         let sql = format!(
@@ -156,10 +175,17 @@ impl Service {
     }
 
     /// 反向生成模型后，把这个模式的本机布局和逻辑外键转进模型。转不了的（表已不在）跳过。
-    pub(crate) fn copy_er_to_model(&self, model_id: &str, profile_id: &str, catalog: Option<&str>, schema: &str) {
+    pub(crate) fn copy_er_to_model(
+        &self,
+        model_id: &str,
+        profile_id: &str,
+        catalog: Option<&str>,
+        schema: &str,
+    ) {
         let Ok(local) = self.er_local(profile_id, catalog, schema) else { return };
         if let Some(d) = local.diagram {
-            let fp = self.models.read_diagram(model_id, schema, DEFAULT_DIAGRAM).ok().and_then(|v| v.fingerprint);
+            let fp =
+                self.models.read_diagram(model_id, schema, DEFAULT_DIAGRAM).ok().and_then(|v| v.fingerprint);
             if let Err(e) = self.models.save_diagram(model_id, schema, DEFAULT_DIAGRAM, d, fp.as_deref()) {
                 tracing::warn!("local diagram of {schema} not copied into the model: {e}");
             }

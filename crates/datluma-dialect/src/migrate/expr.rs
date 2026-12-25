@@ -504,7 +504,9 @@ pub(super) fn convert_default(
             Some("CURRENT_DATE" | "CURDATE") => today(),
             Some("UUID" | "GEN_RANDOM_UUID" | "SYS_GUID" | "NEWID" | "UUID_GENERATE_V4" | "RANDOM_UUID") => {
                 match tgt.variant() {
-                    crate::Variant::MySql | crate::Variant::PolarDb if mysql_expr => Ok(Some("(UUID())".into())),
+                    crate::Variant::MySql | crate::Variant::PolarDb if mysql_expr => {
+                        Ok(Some("(UUID())".into()))
+                    }
                     // PG 13 起内置，之前要装 pgcrypto
                     crate::Variant::Postgres if !older(crate::Variant::Postgres, 130000) => {
                         Ok(Some("gen_random_uuid()".into()))
@@ -671,7 +673,10 @@ mod tests {
         assert_eq!(conv(Variant::MySql, pg13, "uuid()", "uuid"), Ok(Some("gen_random_uuid()".into())));
         // PolarDB MySQL 版报告 8.0.13，和 MySQL 一样能用 (UUID())
         let polar = d(Variant::PolarDb).with_version(Some(80013));
-        assert_eq!(conv(Variant::Postgres, polar, "gen_random_uuid()", "CHAR(36)"), Ok(Some("(UUID())".into())));
+        assert_eq!(
+            conv(Variant::Postgres, polar, "gen_random_uuid()", "CHAR(36)"),
+            Ok(Some("(UUID())".into()))
+        );
     }
 
     #[test]

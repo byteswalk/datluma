@@ -28,18 +28,14 @@ fn cover(parts: &[Report], l: &impl Fn(&str) -> String) -> Vec<(String, String)>
     names.dedup();
     items.push((l("ruleset"), names.join(&sep)));
     items.push((l("generated"), r.generated.clone()));
-    if !multi {
-        if let Some(n) = r.table_count {
-            items.push((l("table_count"), n.to_string()));
-        }
+    if !multi && let Some(n) = r.table_count {
+        items.push((l("table_count"), n.to_string()));
     }
     if let Some(who) = r.reviewer.filter(|w| !w.is_empty()) {
         items.push((l("reviewer"), who.to_string()));
     }
-    if !multi {
-        if let Some(rate) = r.pass_rate() {
-            items.push((l("pass_rate"), rate));
-        }
+    if !multi && let Some(rate) = r.pass_rate() {
+        items.push((l("pass_rate"), rate));
     }
     items
 }

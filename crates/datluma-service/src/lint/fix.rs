@@ -90,11 +90,11 @@ impl Service {
             for s in dialect.design_sql(&schema, &name, &diff)? {
                 lines.push(s.sql);
             }
-            if req.apply_model {
-                if let LintSource::Model { model, schema } = &source {
-                    self.models.save_table(model, schema, Some(&name), draft, &BTreeMap::new(), None)?;
-                    applied += 1;
-                }
+            if req.apply_model
+                && let LintSource::Model { model, schema } = &source
+            {
+                self.models.save_table(model, schema, Some(&name), draft, &BTreeMap::new(), None)?;
+                applied += 1;
             }
         }
         let statements = lines.len();

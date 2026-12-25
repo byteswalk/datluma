@@ -173,8 +173,8 @@ const NOT_FOR_USERS: [&str; 12] = [
     "#[doc",
 ];
 
-/// 测试专用的支持代码。
-const TEST_SUPPORT: [&str; 3] = ["conformance.rs", "spike.rs", "fake.rs"];
+/// 测试专用的支持代码，`tests.rs` 是 `#[cfg(test)] mod tests;` 的文件。
+const TEST_SUPPORT: [&str; 4] = ["conformance.rs", "spike.rs", "fake.rs", "tests.rs"];
 
 #[test]
 fn no_user_facing_chinese_left_in_source() {

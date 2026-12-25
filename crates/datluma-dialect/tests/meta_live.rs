@@ -1210,7 +1210,11 @@ async fn db2_metadata() {
     assert_eq!(table(&all, "META_PART_T").partition.as_deref(), Some("RANGE (D)"));
     let emp = table(&all, "META_EMP");
     assert!(emp.indexes.iter().any(|i| i.columns.iter().any(|c| has(&c.name, "upper"))), "函数索引");
-    assert!(emp.indexes.iter().all(|i| !i.name.starts_with("SQL")), "约束背后的索引不列出：{:?}", emp.indexes);
+    assert!(
+        emp.indexes.iter().all(|i| !i.name.starts_with("SQL")),
+        "约束背后的索引不列出：{:?}",
+        emp.indexes
+    );
     let col = |n: &str| emp.columns.iter().find(|c| c.name == n).unwrap();
     assert_eq!(col("NAME").default.as_deref(), Some("'无名'"));
     assert_eq!(col("NAME_UPPER").generated.as_deref(), Some("UPPER(NAME)"));

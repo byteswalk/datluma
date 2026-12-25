@@ -252,7 +252,12 @@ fn drop_sql(tgt: &Dialect, schema: &str, name: &str) -> String {
     let q = tgt.qualified(Some(schema), name);
     match tgt.family() {
         // Db2 删表时引用它的外键一起删掉
-        Family::MySql | Family::SqlServer | Family::Informix | Family::Db2 | Family::Sqlite | Family::Jdbc => {
+        Family::MySql
+        | Family::SqlServer
+        | Family::Informix
+        | Family::Db2
+        | Family::Sqlite
+        | Family::Jdbc => {
             format!("DROP TABLE {q}")
         }
         // H2 的 CASCADE 连带删掉引用它的外键和依赖它的视图

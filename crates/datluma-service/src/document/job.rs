@@ -252,7 +252,11 @@ impl Service {
                 let p = self.scoped_profile(profile, catalog.as_deref())?;
                 // 跳过元数据缓存，以库中最新的结构为准
                 let args = MetaArgs { schema: Some(schema.clone()), ..Default::default() };
-                for key in MetaKey::TABLE_DETAIL.into_iter().chain([MetaKey::Views, MetaKey::Sequences, MetaKey::Routines]) {
+                for key in MetaKey::TABLE_DETAIL.into_iter().chain([
+                    MetaKey::Views,
+                    MetaKey::Sequences,
+                    MetaKey::Routines,
+                ]) {
                     self.metadata.cache().forget(&p.id, key, &args);
                 }
                 let tables = self.metadata.tables(&p, schema, None).await?;
@@ -268,7 +272,8 @@ impl Service {
                     (vec![], vec![])
                 };
                 // 库图上建的本机逻辑外键也写进文档
-                let mut local = self.er_local(profile, catalog.as_deref(), schema).map(|l| l.keys).unwrap_or_default();
+                let mut local =
+                    self.er_local(profile, catalog.as_deref(), schema).map(|l| l.keys).unwrap_or_default();
                 out.push(SourceSchema {
                     name: schema.clone(),
                     tables: tables

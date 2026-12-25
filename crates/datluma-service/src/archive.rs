@@ -221,7 +221,11 @@ pub(crate) fn migration_plan(req: &ArchiveRequest) -> MigrationPlan {
         target: req.target.clone(),
         mode: MigrationMode::All,
         settings: Default::default(),
-        data: DataOptions { batch_size: req.batch_size.clamp(100, 100_000), parallel: 1, ..Default::default() },
+        data: DataOptions {
+            batch_size: req.batch_size.clamp(100, 100_000),
+            parallel: 1,
+            ..Default::default()
+        },
         existing: [(req.table.clone(), ExistingAction::Append)].into(),
     };
     plan.settings.tables.insert(
@@ -260,9 +264,19 @@ async fn wait_child(
 impl Service {
     /// 满足条件的行数（`COUNT(*)`，大表会慢）。
     pub async fn archive_estimate(&self, req: &ArchiveEstimate) -> Result<u64> {
-        let side = DataSide { profile: req.profile.clone(), catalog: req.catalog.clone(), schema: req.schema.clone() };
+        let side = DataSide {
+            profile: req.profile.clone(),
+            catalog: req.catalog.clone(),
+            schema: req.schema.clone(),
+        };
         let (_, mut r) = self.open_reader(&side).await?;
-        let read = TableRead { schema: &req.schema, table: &req.table, columns: &[], key: &[], filter: Some(&req.filter) };
+        let read = TableRead {
+            schema: &req.schema,
+            table: &req.table,
+            columns: &[],
+            key: &[],
+            filter: Some(&req.filter),
+        };
         let rows = read_rows(&mut r.conn, &read.count(&r.dialect), &[]).await?;
         Ok(crate::migrate::as_u64(rows.into_iter().next().and_then(|r| r.into_iter().next())))
     }
@@ -304,8 +318,13 @@ impl Service {
         if req.delete {
             let profile = self.scoped_profile(&req.source.profile, req.source.catalog.as_deref())?;
             let dialect = self.metadata.dialect(&profile).await?;
-            let sample = format!("DELETE FROM {} WHERE 1 = 0", dialect.qualified(Some(&req.source.schema), &req.table));
-            if let (Some(reason), _) = self.check_policy(&profile, dialect, Operation::Migrate, &[sample]).await {
+            let sample = format!(
+                "DELETE FROM {} WHERE 1 = 0",
+                dialect.qualified(Some(&req.source.schema), &req.table)
+            );
+            if let (Some(reason), _) =
+                self.check_policy(&profile, dialect, Operation::Migrate, &[sample]).await
+            {
                 return Err(Error::Denied { reason });
             }
         }
@@ -452,15 +471,24 @@ impl Service {
     /// 删掉的行不再满足条件，所以继续时从头读即可。
     async fn archive_verify(&self, task: &TaskHandle, r: &mut ArchiveRecord) -> Result<()> {
         let m = self.migrations.load(r.migration.as_deref().unwrap_or_default())?;
-        let copy = m.copies.first().ok_or_else(|| Error::invalid(msg!("archive.no_key", table = &r.request.table)))?;
+        let copy = m
+            .copies
+            .first()
+            .ok_or_else(|| Error::invalid(msg!("archive.no_key", table = &r.request.table)))?;
         if copy.key.is_empty() {
             return Err(Error::invalid(msg!("archive.no_key", table = &r.request.table)));
         }
         let req = r.request.clone();
-        let src_side =
-            DataSide { profile: req.source.profile.clone(), catalog: req.source.catalog.clone(), schema: req.source.schema.clone() };
-        let tgt_side =
-            DataSide { profile: req.target.profile.clone(), catalog: req.target.catalog.clone(), schema: req.target.schema.clone() };
+        let src_side = DataSide {
+            profile: req.source.profile.clone(),
+            catalog: req.source.catalog.clone(),
+            schema: req.source.schema.clone(),
+        };
+        let tgt_side = DataSide {
+            profile: req.target.profile.clone(),
+            catalog: req.target.catalog.clone(),
+            schema: req.target.schema.clone(),
+        };
         let (_, mut src) = self.open_reader(&src_side).await?;
         let (_, mut tgt) = self.open_reader(&tgt_side).await?;
         let target_names: Vec<String> = copy.target_columns.iter().map(|c| c.name.clone()).collect();
@@ -473,8 +501,13 @@ impl Service {
             key: &source_key,
             filter: Some(&req.filter),
         };
-        let tgt_read =
-            TableRead { schema: &req.target.schema, table: &copy.target, columns: &target_names, key: &target_key, filter: None };
+        let tgt_read = TableRead {
+            schema: &req.target.schema,
+            table: &copy.target,
+            columns: &target_names,
+            key: &target_key,
+            filter: None,
+        };
         let empty_is_null = tgt.dialect.family() == Family::Oracle || tgt.dialect.compat() == Compat::Oracle;
         let n = chunk_rows(copy.key.len()).min(req.delete_batch.max(1));
         task.update(|s| s.phase = TaskPhase::Scanning);
@@ -489,11 +522,17 @@ impl Service {
             if rows.is_empty() {
                 break;
             }
-            let keys: Vec<Vec<Value>> = rows.iter().map(|row| copy.key.iter().map(|&i| row[i].clone()).collect()).collect();
+            let keys: Vec<Vec<Value>> =
+                rows.iter().map(|row| copy.key.iter().map(|&i| row[i].clone()).collect()).collect();
             last = keys.last().cloned();
             let target_keys: Vec<Vec<Value>> = rows
                 .iter()
-                .map(|row| copy.key.iter().map(|&i| to_target(&row[i], &copy.target_columns[i])).collect::<Result<Vec<_>>>())
+                .map(|row| {
+                    copy.key
+                        .iter()
+                        .map(|&i| to_target(&row[i], &copy.target_columns[i]))
+                        .collect::<Result<Vec<_>>>()
+                })
                 .collect::<Result<_>>()?;
             let found = tgt.by_keys(&tgt_read, &target_keys).await?;
             let archived: HashMap<Vec<String>, Vec<String>> = found
@@ -523,7 +562,11 @@ impl Service {
                 if let Err(e) = deleted {
                     let _ = src.conn.rollback().await;
                     self.save_archive(task, r)?;
-                    return Err(Error::invalid(msg!("archive.delete_failed", key = key_text(&keys[0]), error = e.to_string())));
+                    return Err(Error::invalid(msg!(
+                        "archive.delete_failed",
+                        key = key_text(&keys[0]),
+                        error = e.to_string()
+                    )));
                 }
                 r.deleted += rows.len() as u64;
             }
@@ -572,7 +615,8 @@ mod tests {
     use super::*;
 
     fn req() -> ArchiveRequest {
-        let end = |p: &str| MigrationEnd { profile: p.into(), catalog: None, schema: "app".into(), db_type: None };
+        let end =
+            |p: &str| MigrationEnd { profile: p.into(), catalog: None, schema: "app".into(), db_type: None };
         ArchiveRequest {
             source: end("a"),
             table: "orders".into(),
@@ -592,7 +636,10 @@ mod tests {
         assert_eq!(p.sequences, Some(vec![]));
         assert_eq!(p.existing.get("orders"), Some(&ExistingAction::Append));
         let ov = &p.settings.tables["orders"];
-        assert_eq!((ov.name.as_deref(), ov.filter.as_deref()), (Some("orders_arch"), Some("created < DATE '2024-01-01'")));
+        assert_eq!(
+            (ov.name.as_deref(), ov.filter.as_deref()),
+            (Some("orders_arch"), Some("created < DATE '2024-01-01'"))
+        );
         assert_eq!((p.data.batch_size, p.data.parallel), (100, 1), "每批行数至少 100");
     }
 
