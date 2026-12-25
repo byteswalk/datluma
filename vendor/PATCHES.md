@@ -8,12 +8,10 @@ openGauss 用认证请求码 10（与 PostgreSQL 的 SASL 相同）发它自己�
 
 | 库 | 上游版本 | 改动 |
 |---|---|---|
-| `postgres-protocol` | 0.6.12 | 新增 `src/authentication/gauss.rs`（解析请求、计算证明，含单元测试）；`src/authentication/mod.rs` 加 `pub mod gauss;`；`src/message/backend.rs` 中 `AuthenticationSaslBody` 加 `data()`；`Cargo.toml` 加依赖 `sha1 = "0.11"` |
-| `tokio-postgres` | 0.7.18 | `src/connect_raw.rs` 的 `authenticate`：请求码 10 的报文是 openGauss 格式时走 SHA256（或 MD5 存储时走 MD5）；请求码 11 开头的认证（openGauss 的 MD5_SHA256）直接报错说明不支持 |
+| `postgres-protocol` | 0.6.13 | 新增 `src/authentication/gauss.rs`（解析请求、计算证明，含单元测试）；`src/authentication/mod.rs` 加 `pub mod gauss;`；`src/message/backend.rs` 中 `AuthenticationSaslBody` 加 `data()`；`Cargo.toml` 加依赖 `sha1 = "0.11"` |
+| `tokio-postgres` | 0.7.19 | `src/connect_raw.rs` 的 `authenticate`：请求码 10 的报文是 openGauss 格式时走 SHA256（或 MD5 存储时走 MD5）；请求码 11 开头的认证（openGauss 的 MD5_SHA256）直接报错说明不支持 |
 
 不支持的情况：pg_hba 配成 md5、而密码只存了 SHA256 时，openGauss 发请求码 11（MD5_SHA256）。服务端计算 MD5 摘要时包含了存储串末尾的迭代次数后缀，客户端收不到这个后缀，无法通过认证（openGauss 自己的 libpq 也是按不含后缀计算）。补丁让这种情况报出明确的错误，提示改用 sha256。
-
-已知的告警：`tokio-postgres/src/client.rs` 在 Windows 上有一个 unused import（上游代码，只在 unix 下使用），不影响构建。
 
 ## SQL Server 的影响行数、服务器消息和取消
 
@@ -31,7 +29,7 @@ tokio-postgres 发完取消请求就关闭连接，PolarDB 的代理（`rwlb` �
 
 | 库 | 上游版本 | 改动 |
 |---|---|---|
-| `tokio-postgres` | 0.7.18 | `src/cancel_query_raw.rs`：写完取消请求后最多等 2 秒读到连接关闭，再 `shutdown` |
+| `tokio-postgres` | 0.7.19 | `src/cancel_query_raw.rs`：写完取消请求后最多等 2 秒读到连接关闭，再 `shutdown` |
 
 ## 升级步骤
 

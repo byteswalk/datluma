@@ -8,8 +8,8 @@ use std::sync::LazyLock;
 use datluma_core::{Msg, msg};
 use regex::Regex;
 use sqlparser::ast::{
-    BinaryOperator, Expr, FunctionArg, FunctionArgExpr, FunctionArguments, OrderByKind, Query, Select,
-    SelectItem, Statement, Value, Visit, Visitor, visit_expressions,
+    BinaryOperator, Expr, FunctionArg, FunctionArgExpr, FunctionArguments, InTarget, OrderByKind, Query,
+    Select, SelectItem, Statement, Value, Visit, Visitor, visit_expressions,
 };
 
 use super::{Check, Ctx, Finding, RuleDef};
@@ -329,7 +329,9 @@ fn or_operands<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
 fn compared_column(e: &Expr) -> Option<String> {
     match e {
         Expr::BinaryOp { left, op, right } if is_comparison(op) => column(left).or_else(|| column(right)),
-        Expr::InList { expr, .. } | Expr::Like { expr, .. } | Expr::Between { expr, .. } => column(expr),
+        Expr::In { expr, target: InTarget::List(_), .. }
+        | Expr::Like { expr, .. }
+        | Expr::Between { expr, .. } => column(expr),
         Expr::IsNull(x) | Expr::IsNotNull(x) => column(x),
         Expr::Nested(x) => compared_column(x),
         _ => None,
@@ -371,7 +373,7 @@ fn not_in_subquery(ctx: &Ctx, _: &super::Params) -> Check {
     each(ctx, |s, stmt| {
         let mut hit = false;
         walk(stmt, |n| {
-            if let Node::Expr(Expr::InSubquery { negated: true, .. }) = n {
+            if let Node::Expr(Expr::In { negated: true, target: InTarget::Subquery(_), .. }) = n {
                 hit = true;
             }
         });

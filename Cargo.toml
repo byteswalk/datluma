@@ -33,57 +33,57 @@ aes = "0.9.4"
 async-trait = "0.1.92"
 axum = { version = "0.8.9", features = ["ws"] }
 base64 = "0.23.1"
-bytes = "1.12.1"
-calamine = { version = "0.37.0", default-features = false, features = ["chrono"] }
+bytes = "1.12.2"
+calamine = { version = "0.39.0", default-features = false, features = ["chrono"] }
 cbc = { version = "0.2.1", features = ["alloc"] }
 chacha20poly1305 = "0.11.0"
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
 csv = "1.4.0"
 directories = "6.0.0"
-encoding_rs = "0.8.42"
+encoding_rs = "0.8.44"
 encoding_rs_io = "0.1.8"
 futures = "0.3.34"
 http-body-util = "0.1.5"
 insta = "1.49.0"
 keyring = "4.2.0"
-sha2 = "0.11.1"
-libloading = "0.9.0"
-minijinja = "3.0.3"
+sha2 = "0.11.3"
+libloading = "0.9.1"
+minijinja = "3.1.0"
 # TLS 用系统实现（native-tls）：MySQL 5.7 常见的 OpenSSL 1.0.2 编译版只有 DHE、RSA 密钥交换，rustls 不支持
 mysql_async = { version = "0.37.1", default-features = false, features = ["minimal-rust", "derive", "native-tls-tls"] }
 oracle = { version = "0.6.3", features = ["chrono"] }
 percent-encoding = "2.3.2"
 quick-xml = "0.42.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
-rusqlite = { version = "0.41.1", features = ["bundled", "backup"] }
+rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
 # SSH 隧道：加密后端用 aws-lc，和 rustls 一致
-russh = { version = "0.65.4", default-features = false, features = ["aws-lc-rs", "flate2", "rsa"] }
-rust_xlsxwriter = { version = "0.101.0", default-features = false, features = ["constant_memory", "chrono"] }
+russh = { version = "0.66.1", default-features = false, features = ["aws-lc-rs", "flate2", "rsa"] }
+rust_xlsxwriter = { version = "0.105.0", default-features = false, features = ["constant_memory", "chrono"] }
 rust-i18n = "4.2.4"
-rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 semver = "1.0.28"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-regex = "1.13.1"
+regex = "1.13.2"
 fake = "5.1.0"
 rand = "0.10.4"
 rand_regex = "0.19.0"
-serde-saphyr = { version = "2.0.0", default-features = false, features = ["serialize", "deserialize"] }
-sqlparser = { version = "0.63.0", features = ["visitor"] }
+serde-saphyr = { version = "2.2.0", default-features = false, features = ["serialize", "deserialize"] }
+sqlparser = { version = "0.64.0", features = ["visitor"] }
 sys-locale = "0.3.2"
-tauri = "2.12.5"
-tauri-build = "2.7.4"
-tauri-plugin-dialog = "2.8.3"
+tauri = "2.13.0"
+tauri-build = "2.8.0"
+tauri-plugin-dialog = "2.9.0"
 tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-single-instance = "2.5.5"
-tauri-plugin-updater = "2.14.0"
+tauri-plugin-updater = "2.14.1"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 # SQL Server：替换为 vendor/ 中打了补丁的版本（见 vendor/PATCHES.md）
 tiberius = { version = "0.13.0", default-features = false, features = ["tds80", "rustls", "chrono", "sql-browser-tokio", "winauth"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 tokio-socks = "0.5.3"
-tokio-postgres = { version = "0.7.18", features = ["with-chrono-0_4", "with-serde_json-1", "with-uuid-1"] }
+tokio-postgres = { version = "0.7.19", features = ["with-chrono-0_4", "with-serde_json-1", "with-uuid-1"] }
 tokio-postgres-rustls = "0.14.0"
 tokio-tungstenite = "0.30.0"
 tokio-util = { version = "0.7.20", features = ["compat"] }
@@ -91,11 +91,11 @@ tower = { version = "0.5.3", features = ["util"] }
 tracing = "0.1.44"
 tracing-appender = "0.2.5"
 tracing-subscriber = "0.3.23"
-url = "2.5.8"
-uuid = { version = "1.29.0", features = ["serde", "v4"] }
-webpki-roots = "1.0.11"
-windows = "0.62.2"
-zip = { version = "9.1.0", default-features = false, features = ["deflate-flate2"] }
+url = "2.5.9"
+uuid = { version = "1.29.3", features = ["serde", "v4"] }
+webpki-roots = "1.0.12"
+windows = "0.101.0"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
 
 # 打了补丁的第三方库（见 vendor/PATCHES.md）：openGauss 的 SHA256 认证；SQL Server 的影响行数和 INFO 消息
 [patch.crates-io]
