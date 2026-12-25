@@ -71,7 +71,8 @@ async fn syntax_error_has_message_and_position() {
     assert!(at.starts_with("FROM"), "{at}");
     let err = run_err(&mut c, "SELECT * FROM datluma_no_such_table").await;
     let Error::Sql { code, message, .. } = err else { panic!() };
-    assert_eq!(code, "42102");
+    // 42104：库里一张表都没有时的同一个错误
+    assert!(["42102", "42104"].contains(&code.as_str()), "{code}");
     assert!(message.starts_with("Table \"DATLUMA_NO_SUCH_TABLE\" not found"), "{message}");
     c.close().await.unwrap();
 }

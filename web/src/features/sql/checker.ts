@@ -37,7 +37,7 @@ const SEVERITY = {
 
 /** 方言差异提示：同步算，不等 worker。 */
 function setHints(model: Model, ctx: NonNullable<ReturnType<typeof contextOf>>) {
-  const marks = dialectHints(model.getValue(), ctx, (k, o) => t(k as never, o)).map((h) => {
+  const marks = dialectHints(model.getValue(), ctx, (k, o) => String(t(k as never, o as never))).map((h) => {
     const a = model.getPositionAt(h.start)
     const b = model.getPositionAt(h.end)
     return {

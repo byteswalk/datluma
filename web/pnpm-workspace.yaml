@@ -1,3 +1,6 @@
 allowBuilds:
   # 只打印赞助广告，不需要运行
   core-js: false
+# antd 的样式引擎只能有一份：两份时 StyleProvider 的设置（老浏览器兼容）传不到组件
+overrides:
+  '@ant-design/cssinjs': 2.1.2

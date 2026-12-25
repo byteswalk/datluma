@@ -1339,6 +1339,13 @@ body {
   color: var(--text-2);
   margin-left: 4px;
 }
+/* React Flow 13 按 color-scheme 取配色，默认跟随系统；这里跟随界面主题（导出时固定浅色） */
+.react-flow.light {
+  color-scheme: light;
+}
+.react-flow.dark {
+  color-scheme: dark;
+}
 .react-flow__node-frame {
   pointer-events: none !important;
 }

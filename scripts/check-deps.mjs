@@ -17,6 +17,7 @@ const npmRegistry = (process.env.NPM_REGISTRY ?? 'https://registry.npmjs.org').r
 
 /** 有意停在某个版本的依赖：名字 → 原因。复查时列出，不算可升级。 */
 const HOLD = {
+  '@ant-design/cssinjs': '必须和 antd 自己依赖的版本一致（antd 6.7 固定 ~2.1），否则装进两份，样式设置不生效；随 antd 一起升',
   'html-to-image': 'React Flow 文档的导出示例固定 1.11.11，更新的版本导出图片有问题（M4b）',
 }
 
