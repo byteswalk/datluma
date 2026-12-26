@@ -622,6 +622,21 @@ mod tests {
         assert!(gauss.starts_with("COALESCE(") && gauss.contains("d.deptype = 'i'"), "{gauss}");
     }
 
+    /// 达梦 8.1.4 的 ALL_MVIEWS 没有 OWNER 列，引用它会让整棵表列表报 -2207。
+    #[test]
+    fn dameng_never_reads_the_owner_column_of_all_mviews() {
+        let args = MetaArgs {
+            schema: Some("S".into()),
+            name: Some("V".into()),
+            filter: Some("a".into()),
+            ..Default::default()
+        };
+        for key in [MetaKey::Tables, MetaKey::MaterializedViews, MetaKey::ViewDefinition] {
+            let q = Dialect::new(Variant::Dameng).meta_query(key, &args).unwrap().unwrap();
+            assert!(q.sql.contains("ALL_MVIEWS m") && !q.sql.contains("m.OWNER"), "{}", q.sql);
+        }
+    }
+
     #[test]
     fn only_dameng_has_the_basic_tables_query() {
         let args = MetaArgs { schema: Some("S".into()), ..MetaArgs::default() };

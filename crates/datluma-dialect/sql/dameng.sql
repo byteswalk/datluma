@@ -5,7 +5,8 @@
 -- Booleans come back as 'Y'/'N' strings, except schemas.is_system which is an INT 1/0.
 -- ordinal / position / line are CAST to INT (DM returns NUMBER-like columns as Value::Decimal text); min_value / max_value stay Decimal.
 -- CLOB columns (default_value, generated, definition, text) arrive as Value::String, or Value::Lob once they exceed the driver's preview limit.
--- No version-dependent blocks: nothing here was found to differ between DM 8.1.x builds; `version` is 0 for DM anyway.
+-- No version-dependent blocks: `version` is 0 for DM. ALL_MVIEWS differs between builds that report the same DB Version
+-- 0x7000d: 8.1.4.48 has no OWNER column, only SCHID (8.1.5.60 has both), so its schema always comes from SYSOBJECTS.
 
 -- [schemas]
 -- DM separates users and schemas (CTISYS is a schema owned by SYS and has no user). SYSOBJECTS TYPE$='SCH' is the
@@ -31,7 +32,8 @@ LEFT JOIN ALL_TAB_COMMENTS tc ON tc.OWNER = t.OWNER AND tc.TABLE_NAME = t.TABLE_
 WHERE t.OWNER = {{ bind("schema") }}
   AND COALESCE(t.TEMPORARY, 'N') <> 'Y'
   AND t.TABLE_NAME NOT LIKE 'BM$!_%' ESCAPE '!'
-  AND NOT EXISTS (SELECT 1 FROM ALL_MVIEWS m WHERE m.OWNER = t.OWNER AND 'MTAB$_' || m.MVIEW_NAME = t.TABLE_NAME)
+  AND NOT EXISTS (SELECT 1 FROM ALL_MVIEWS m JOIN SYSOBJECTS ms ON ms.ID = m.SCHID AND ms.TYPE$ = 'SCH'
+                  WHERE ms.NAME = t.OWNER AND 'MTAB$_' || m.MVIEW_NAME = t.TABLE_NAME)
 {% if table %}
   AND t.TABLE_NAME = {{ bind("table") }}
 {% endif %}
@@ -43,7 +45,8 @@ ORDER BY t.TABLE_NAME
 
 -- [tables_basic]
 -- The `*_basic` queries are fallbacks for older DM8 builds (seen on 0x7000c) that lack the materialized view and
--- index expression views: metadata retries with them when the full query fails with -2106.
+-- index expression views: metadata retries with them when the full query fails with -2106 (no such view), -2207 or
+-- -2111 (no such column).
 SELECT t.TABLE_NAME AS "name",
        tc.COMMENTS AS "comment",
        (SELECT p.PARTITIONING_TYPE || ' ('
@@ -69,10 +72,13 @@ WHERE t.OWNER = {{ bind("schema") }}
 ORDER BY t.TABLE_NAME
 
 -- [views]
+-- 8.1.4.48 also lists materialized views in ALL_VIEWS (8.1.5.60 does not); they have their own node, so leave them out.
 SELECT v.VIEW_NAME AS "name", tc.COMMENTS AS "comment"
 FROM ALL_VIEWS v
 LEFT JOIN ALL_TAB_COMMENTS tc ON tc.OWNER = v.OWNER AND tc.TABLE_NAME = v.VIEW_NAME
 WHERE v.OWNER = {{ bind("schema") }}
+  AND NOT EXISTS (SELECT 1 FROM ALL_OBJECTS o WHERE o.OWNER = v.OWNER AND o.OBJECT_NAME = v.VIEW_NAME
+                  AND o.OBJECT_TYPE = 'MATERIALIZED VIEW')
 {% if filter %}
   AND (UPPER(v.VIEW_NAME) LIKE UPPER({{ bind("filter") }}) ESCAPE '!'
        OR UPPER(tc.COMMENTS) LIKE UPPER({{ bind("filter") }}) ESCAPE '!')
@@ -84,8 +90,9 @@ ORDER BY v.VIEW_NAME
 -- normally NULL; ALL_TAB_COMMENTS is still joined in case a later version allows it.
 SELECT m.MVIEW_NAME AS "name", tc.COMMENTS AS "comment"
 FROM ALL_MVIEWS m
-LEFT JOIN ALL_TAB_COMMENTS tc ON tc.OWNER = m.OWNER AND tc.TABLE_NAME = m.MVIEW_NAME
-WHERE m.OWNER = {{ bind("schema") }}
+JOIN SYSOBJECTS ms ON ms.ID = m.SCHID AND ms.TYPE$ = 'SCH'
+LEFT JOIN ALL_TAB_COMMENTS tc ON tc.OWNER = ms.NAME AND tc.TABLE_NAME = m.MVIEW_NAME
+WHERE ms.NAME = {{ bind("schema") }}
 {% if filter %}
   AND (UPPER(m.MVIEW_NAME) LIKE UPPER({{ bind("filter") }}) ESCAPE '!'
        OR UPPER(tc.COMMENTS) LIKE UPPER({{ bind("filter") }}) ESCAPE '!')
@@ -331,10 +338,13 @@ ORDER BY g.TABLE_NAME, g.TRIGGER_NAME
 SELECT v.TEXT AS "definition"
 FROM ALL_VIEWS v
 WHERE v.OWNER = {{ bind("schema") }} AND v.VIEW_NAME = {{ bind("name") }}
+  AND NOT EXISTS (SELECT 1 FROM ALL_OBJECTS o WHERE o.OWNER = v.OWNER AND o.OBJECT_NAME = v.VIEW_NAME
+                  AND o.OBJECT_TYPE = 'MATERIALIZED VIEW')
 UNION ALL
 SELECT m.QUERY
 FROM ALL_MVIEWS m
-WHERE m.OWNER = {{ bind("schema") }} AND m.MVIEW_NAME = {{ bind("name") }}
+JOIN SYSOBJECTS ms ON ms.ID = m.SCHID AND ms.TYPE$ = 'SCH'
+WHERE ms.NAME = {{ bind("schema") }} AND m.MVIEW_NAME = {{ bind("name") }}
 
 -- [view_definition_basic]
 SELECT v.TEXT AS "definition"

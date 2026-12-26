@@ -119,6 +119,11 @@ async fn query(
     MetaRows::from_events(events).map(|r| dialect.adapt_rows(key, args, r))
 }
 
+/// 达梦的错误码：-2106 视图不存在，-2207 带别名的列不存在，-2111 不带别名的列不存在。
+fn missing_in_catalog(code: &str) -> bool {
+    matches!(code, "-2106" | "-2207" | "-2111")
+}
+
 pub struct MetadataService {
     registry: Arc<DriverRegistry>,
     credentials: Arc<dyn CredentialSource>,
@@ -178,9 +183,9 @@ impl MetadataService {
         args: &MetaArgs,
     ) -> Result<Option<Arc<MetaRows>>> {
         let result = self.run(profile, key, args, |d| d.meta_query(key, args)).await;
-        // -2106：旧版 DM8 没有某个系统视图，改用不依赖它的查询
+        // 旧版 DM8 没有某个系统视图或视图里没有某一列，改用不依赖它的查询
         let (Err(Error::Sql { code, .. }), Some(fallback)) = (&result, key.fallback()) else { return result };
-        if code != "-2106" {
+        if !missing_in_catalog(code) {
             return result;
         }
         match self.run(profile, key, args, |d| d.meta_query(fallback, args)).await? {
@@ -446,6 +451,13 @@ impl MetadataService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_view_or_column_uses_the_basic_query() {
+        assert!(["-2106", "-2207", "-2111"].into_iter().all(missing_in_catalog));
+        // 权限不足要照原样报出来
+        assert!(!missing_in_catalog("-5504"));
+    }
 
     fn args(schema: &str) -> MetaArgs {
         MetaArgs { schema: Some(schema.into()), ..Default::default() }
